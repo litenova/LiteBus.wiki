@@ -1,0 +1,1 @@
+Here you can read the thoughts, drafts, and explanations of parts of LiteBus design.
