@@ -2,3 +2,5 @@
 ## Configuration
 * ASP.NET Core
 ## Command Module
+## Query Module
+## Event Module
