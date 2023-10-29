@@ -1,3 +1,4 @@
+### Queries
 
 Queries are designed to retrieve data from the system without altering its state. Here's how to utilize the query contracts, handlers, and mediators.
 
@@ -79,7 +80,7 @@ Pre-handlers allow operations to be performed before a query gets processed. Cov
   ```csharp
   public class RetrieveUserPreHandler : IQueryPreHandler<RetrieveUserQuery>
   {
-      public Task PreHandleAsync(RetrieveUserQuery query)
+      public Task PreHandleAsync(IQuery query)
       {
           // Validate or setup prerequisites...
       }
@@ -91,7 +92,7 @@ Pre-handlers allow operations to be performed before a query gets processed. Cov
   ```csharp
   public class GeneralPreHandler : IQueryPreHandler
   {
-      public Task PreHandleAsync(object query)
+      public Task PreHandleAsync(IQuery query)
       {
           // General validation or setup for all queries...
       }
@@ -107,7 +108,7 @@ Post-handlers activate after a query's execution, useful for operations like res
   ```csharp
   public class RetrieveUserPostHandler : IQueryPostHandler<RetrieveUserQuery>
   {
-      public Task PostHandleAsync(RetrieveUserQuery query)
+      public Task PostHandleAsync(IQuery query)
       {
           // Logging, cleanup, or further processing...
       }
@@ -119,21 +120,9 @@ Post-handlers activate after a query's execution, useful for operations like res
   ```csharp
   public class RetrieveUserDetailedPostHandler : IQueryPostHandler<RetrieveUserQuery, UserDetails>
   {
-      public Task PostHandleAsync(RetrieveUserQuery query, UserDetails result)
+      public Task PostHandleAsync(IQuery query, UserDetails result, CancellationToken cancellationToken = default)
       {
           // Processing based on query and result...
-      }
-  }
-  ```
-
-- `IQueryPostHandler`: A general post-handler for all queries.
-
-  ```csharp
-  public class GeneralPostHandler : IQueryPostHandler
-  {
-      public Task PostHandleAsync(object query, object result)
-      {
-          // General post-processing for all queries...
       }
   }
   ```
@@ -147,31 +136,31 @@ These handlers allow interception and handling of errors that might arise during
   ```csharp
   public class RetrieveUserErrorHandler : IQueryErrorHandler<RetrieveUserQuery>
   {
-      public Task HandleErrorAsync(RetrieveUserQuery query, Exception exception)
+      public Task HandleErrorAsync(IQuery query, Exception exception, CancellationToken cancellationToken = default)
       {
           // Handle error for RetrieveUserQuery...
       }
   }
   ```
 
-- `IQueryErrorHandler<TQuery, TQueryResult>`: Invoked when an error occurs during the processing of a specific `TQuery` aiming for a `TQueryResult`.
+- `IQueryErrorHandler<TQuery, TQueryResult>`: Activated when a specific `TQuery` targeting a `TQueryResult` runs into an error.
 
   ```csharp
   public class RetrieveUserDetailedErrorHandler : IQueryErrorHandler<RetrieveUserQuery, UserDetails>
   {
-      public Task HandleErrorAsync(RetrieveUserQuery query, UserDetails result, Exception exception)
+      public Task HandleErrorAsync(IQuery query, UserDetails result, Exception exception, CancellationToken cancellationToken = default)
       {
           // Handle error based on query and result...
       }
   }
   ```
 
-- `IQueryErrorHandler`: Acts as a global error handler for all queries.
+- `IQueryErrorHandler`: Acts as a catch-all error handler for all queries.
 
   ```csharp
   public class GeneralErrorHandler : IQueryErrorHandler
   {
-      public Task HandleErrorAsync(object query, object result, Exception exception)
+      public Task HandleErrorAsync(IQuery query, object result, Exception exception, CancellationToken cancellationToken = default)
       {
           // General error handling for all queries...
       }
