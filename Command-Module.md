@@ -1,22 +1,22 @@
-Commands signify actions meant to alter the state of the system. Below, you'll find the components and particulars for implementing and managing commands in your system.
+Commands represent actions meant to change the state of the system. Below is a guide on how to implement and manage commands in your application.
 
 ### Command Contracts
 
-Commands can either yield a result or not:
+Commands can either produce a result or not:
 
-- `ICommand`: Depicts a command that doesn't return a result.
-- `ICommand<TCommandResult>`: Depicts a command that does return a result.
+- `ICommand`: Represents a command that doesn't return a result.
+- `ICommand<TCommandResult>`: Represents a command that returns a result.
 
 ### Command Handler Contracts
 
-Handlers bear the responsibility for the execution of commands. Here's how you can define them:
+Handlers are responsible for the execution of commands. Here's how you define them:
 
-- `ICommandHandler<TCommand>`: Asynchronous handler that does not return a result.
-- `ICommandHandler<TCommand, TCommandResult>`: Asynchronous handler that does return a result.
+- `ICommandHandler<TCommand>`: An asynchronous handler that does not return a result.
+- `ICommandHandler<TCommand, TCommandResult>`: An asynchronous handler that returns a result.
 
 ### Main Handlers
 
-The primary handlers execute the core logic of the command. 
+The primary handlers perform the main logic of the command. 
 
 ```csharp
 public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand>
@@ -29,7 +29,7 @@ public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand>
 ```
 
 ```csharp
-public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, long>
+public class CreateProductCommandWithResultHandler : ICommandHandler<CreateProductCommand, long>
 {
     public Task<long> HandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
     {
@@ -38,58 +38,76 @@ public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand,
 }
 ```
 
-_Note: Synchronous handlers are on the development roadmap and are not present in the current version._
+### Command Mediator
 
-### Command Mediator/Dispatcher
+The `ICommandMediator` is responsible for sending commands to their respective handlers. 
 
-To execute commands, utilize:
+- `SendAsync(ICommand command)`: Dispatches a command without a result to its appropriate handler.
+- `SendAsync<TCommandResult>(ICommand<TCommandResult> command)`: Sends a command to its handler and returns the result.
 
-- `ICommandMediator`: For mediation.
-- `ICommandDispatcher`: For dispatching commands.
-
-Inject either of the above interfaces into your desired class to use them.
+```csharp
+public interface ICommandMediator
+{
+    Task SendAsync(ICommand command, CancellationToken cancellationToken = default);
+    Task<TCommandResult> SendAsync<TCommandResult>(ICommand<TCommandResult> command, CancellationToken cancellationToken = default);
+}
+```
 
 ### Command Pre Handlers
 
-Pre-handlers function before the main handler gets executed. These are beneficial for tasks like validation, initialization, or setting up resources. 
+Pre-handlers run before the main handler. Useful for actions like validation or setup. 
 
 ```csharp
 public class ProductCommandPreHandler : ICommandPreHandler<CreateProductCommand>
 {
     public Task PreHandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
     {
-        // Actions to perform before the main handler
+        // Actions prior to the main handler
+    }
+}
+```
+
+_Global Pre-Handler_: Acts on every command's pre-handle phase.
+
+```csharp
+public class GlobalCommandPreHandler : ICommandPreHandler
+{
+    public Task PreHandleAsync(ICommand message, CancellationToken cancellationToken = default)
+    {
+        // Global pre-handling actions
     }
 }
 ```
 
 ### Command Post-Handlers
 
-Post-handlers execute after the main handler. They can be used for cleanup actions, logging, notifications, or wrapping up processes like committing a transaction.
-
-Given their covariance support, if you target a type that's less derived, it can handle all the more derived types.
+Post-handlers function after the main handler. Suitable for cleanup, logging, or wrapping up tasks.
 
 ```csharp
 public class ProductCommandPostHandler : ICommandPostHandler<CreateProductCommand>
 {
     public Task PostHandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
     {
-        // Actions to perform after the main handler
+        // Actions after the main handler
     }
 }
+```
 
-public class ProductCommandPostHandlerWithResult : ICommandPostHandler<CreateProductCommand, long>
+_Global Post-Handler_: Acts on every command's post-handle phase.
+
+```csharp
+public class GlobalCommandPostHandler : ICommandPostHandler
 {
-    public Task PostHandleAsync(CreateProductCommand message, long result, CancellationToken cancellationToken = default)
+    public Task PostHandleAsync(ICommand message, CancellationToken cancellationToken = default)
     {
-        // Actions to perform after the main handler with access to the result
+        // Global post-handling actions
     }
 }
 ```
 
 ### Command Error Handlers
 
-Error handlers capture any issues that emerge during all phases of command handling (pre, main, post). They provide a mechanism to gracefully manage errors and ensure system robustness.
+Error handlers catch issues arising during all command handling phases (pre, main, post). They provide a mechanism for graceful error management.
 
 ```csharp
 public class ProductCommandErrorHandler : ICommandErrorHandler<CreateProductCommand>
@@ -101,4 +119,16 @@ public class ProductCommandErrorHandler : ICommandErrorHandler<CreateProductComm
 }
 ```
 
-Thanks to covariance, if you target a type that's less derived, this error handler can manage all more derived types.
+_Global Error Handler_: Captures any error during any phase for all commands.
+
+```csharp
+public class GlobalCommandErrorHandler : ICommandErrorHandler
+{
+    public Task HandleErrorAsync(ICommand message, Exception exception, CancellationToken cancellationToken = default)
+    {
+        // Global error handling logic
+    }
+}
+```
+
+Thanks to their covariance, handlers can act on a type that's less derived, thereby managing all more derived types.
