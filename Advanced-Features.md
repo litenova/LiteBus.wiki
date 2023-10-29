@@ -87,40 +87,52 @@ var cancellationToken = currentExecutionContext?.CancellationToken;
 
 ## Generic Messages Support
 
-LiteBus supports generic messages, enabling you to craft commands, queries, and events that can be tailored based on specific types. This ensures a flexible, type-safe mechanism for structuring your messages with varying payloads.
+LiteBus supports the use of generic messages, allowing for a flexible and dynamic crafting of commands, queries, and events based on specific types. This feature is especially beneficial when working with functionalities that need to cater to different data structures, such as logging diverse activities in an application.
 
-Imagine you're developing an e-commerce system, and you want to log different activities in a unified manner:
+Imagine an application where different user actions lead to distinct activity logs:
 
 ```csharp
-public sealed class ActivityLogCommand<TActivityDetail> : ICommand
+public sealed class LogActivityCommand<TPayload> : ICommand
 {
-    public TActivityDetail Detail { get; set; }
+    public string ActivityName { get; set; }
+    public TPayload Payload { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 }
 
-public sealed class ProductViewedActivity
+// Payload structure for product-related activities
+public class ProductActivityPayload
 {
-    public string ProductName { get; set; }
-    public string ViewerUserId { get; set; }
+    public int ProductId { get; set; }
+    public string Action { get; set; }
 }
 
-public sealed class OrderPlacedActivity
+// Payload structure for user-related activities
+public class UserActivityPayload
 {
-    public string OrderId { get; set; }
-    public decimal TotalAmount { get; set; }
+    public int UserId { get; set; }
+    public string UserName { get; set; }
+    public string UserAction { get; set; }
 }
 
-public sealed class ActivityLogCommandHandler<TActivityDetail> : ICommandHandler<ActivityLogCommand<TActivityDetail>>
+public sealed class LogActivityCommandHandler<TPayload> : ICommandHandler<LogActivityCommand<TPayload>>
 {
-    public Task HandleAsync(ActivityLogCommand<TActivityDetail> command, 
-                            CancellationToken cancellationToken = default)
+    private readonly ActivityLogger _activityLogger;
+
+    public LogActivityCommandHandler(ActivityLogger activityLogger)
     {
-        // ... log the activity to a database or an external service ...
+        _activityLogger = activityLogger;
+    }
+
+    public async Task HandleAsync(LogActivityCommand<TPayload> command, 
+                                  CancellationToken cancellationToken = default)
+    {
+        await _activityLogger.LogAsync(command.ActivityName, command.Payload, cancellationToken);
     }
 }
 ```
 
-Using the generic `ActivityLogCommand`, you can easily log different types of activities without needing separate command definitions for each activity type. The generic handler processes the log command, regardless of the specific activity detail.
+In this example, the `LogActivityCommand` employs a generic approach to log various activities. The handler, `LogActivityCommandHandler`, then processes the command, using the underlying `ActivityLogger` to store the log entry. With this generic command structure, you can effortlessly log various activities with different payload structures without having to create multiple command types and handlers.
 
-Moreover, the associated pre, post, and error handlers for generic messages operate as anticipated, ensuring you have the same reliable functionality and behavior irrespective of the message's generic nature.
+Pre, post, and error handlers for these generic messages will function as expected, providing a consistent handling experience regardless of the payload's nature.
+
 
