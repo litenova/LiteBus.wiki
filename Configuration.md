@@ -1,68 +1,66 @@
-
-Below, you can find the details on configuring litebus in your application.
-
 ## Nuget Packages
 
-LiteBus modules and features are released in separate **Nuget Packages**. Follow the instructions to install packages:
+`LiteBus` has different **Nuget Packages** for its various modules and features. Add these packages to your project as needed:
 
-### Metapackage
+### All-in-One Package
 
-The metapackage contains all the features. You can find the configuration of this package in **Configuration** section.
+* [`LiteBus`](https://www.nuget.org/packages/LiteBus.Commands) - Contains all feature implementations.
+* [`LiteBus.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) - Integrates with Microsoft Dependency Injection. Suitable for ASP.NET Core applications.
 
-* [`LiteBus`](https://www.nuget.org/packages/LiteBus.Commands) contains the implementation of all features
-* [`LiteBus.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection)
-  provides integration with Microsoft Dependency Injection. It's useful for ASP.NET Core applications.
+### Command Module Packages
 
-### Commands
+These packages provide components for handling commands, which include:
 
-The commands feature consists of the following packages:
+  - `ICommand`: A command without a result.
+  - `ICommand<TResult>`: A command that returns a result.
 
-* [`LiteBus.Commands.Abstractions`](https://www.nuget.org/packages/LiteBus.Commands.Abstractions) - contains command
-  abstractions such as `ICommand`, `ICommandHandler`, etc.
-* [`LiteBus.Commands`](https://www.nuget.org/packages/LiteBus.Commands) - contains the implementation of commands
-* [`LiteBus.Commands.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) -
-  provides integration with Microsoft Dependency Injection. It's useful for ASP.NET Core applications.
+* [`LiteBus.Commands.Abstractions`](https://www.nuget.org/packages/LiteBus.Commands.Abstractions) - Holds abstractions like `ICommand`, and `ICommand<TResult>`.
+* [`LiteBus.Commands`](https://www.nuget.org/packages/LiteBus.Commands) - Contains the command implementations.
+* [`LiteBus.Commands.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) - Integrates with Microsoft Dependency Injection. Suitable for ASP.NET Core projects.
 
-### Queries
+### Query Module Packages
 
-The queries feature consists of the following packages:
+These packages provide components for handling queries, including:
 
-* [`LiteBus.Queries.Abstractions`](https://www.nuget.org/packages/LiteBus.Queries.Abstractions) - contains query
-  abstractions such as `IQuery`, `IStreamQuery`, `IQueryHandler`, etc.
-* [`LiteBus.Queries`](https://www.nuget.org/packages/LiteBus.Queries) - contains the implementation of queries
-* [`LiteBus.Queries.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) -
-  provides integration with Microsoft Dependency Injection. It's useful for ASP.NET Core applications.
+  - `IQuery<TResult>`: Standard query.
+  - `IStreamQuery<TResult>`: Query that yields `IAsyncEnumerable<TResult>`.
 
-### Events
+* [`LiteBus.Queries.Abstractions`](https://www.nuget.org/packages/LiteBus.Queries.Abstractions) - Contains abstractions like `IQuery<TResult>` and `IStreamQuery<TResult>`.
+* [`LiteBus.Queries`](https://www.nuget.org/packages/LiteBus.Queries) - Holds the query implementations.
+* [`LiteBus.Queries.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) - Integrates with Microsoft Dependency Injection.
 
-The events feature consists of the following packages:
+### Event Module Packages
 
-* [`LiteBus.Events.Abstractions`](https://www.nuget.org/packages/LiteBus.Events.Abstractions) - contains event
-  abstractions such as `IEvent`, `IEventHandler`, etc.
-* [`LiteBus.Events`](https://www.nuget.org/packages/LiteBus.Events) - contains the implementation of events
-* [`LiteBus.Events.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) -
-  provides integration with Microsoft Dependency Injection. It's useful for ASP.NET Core applications.
+These packages offer components for handling events:
 
-## Microsoft Dependency Injection (ASP.NET Core, etc.)
+  - `IEvent`: Represents an event.
 
-You can configure each module of LiteBus as needed in the `ConfigureServices` method of `Startup.cs`:
+* [`LiteBus.Events.Abstractions`](https://www.nuget.org/packages/LiteBus.Events.Abstractions) - Contains event abstractions like `IEvent`.
+* [`LiteBus.Events`](https://www.nuget.org/packages/LiteBus.Events) - Implements the events.
+* [`LiteBus.Events.Extensions.MicrosoftDependencyInjection`](https://www.nuget.org/packages/LiteBus.Extensions.MicrosoftDependencyInjection) - Integrates with Microsoft Dependency Injection.
+
+## Configuring with Microsoft Dependency Injection (For ASP.NET Core)
+
+To set up `LiteBus` modules for ASP.NET Core, use the `ConfigureServices` method in `Startup.cs`:
 
 ```csharp
 services.AddLiteBus(builder =>
 {
     builder.AddCommandModule(builder =>
-           {
-               builder.RegisterFromAssembly(typeof(CreateProductCommand).Assembly) // Register all handlers from the specified Assembly
-                      .Register<ProductValidationHandler>()
-                      .Register<ProductAuditingHandler>();
-           })
-           .AddQueryModule(builder =>
-           {
-               builder.RegisterFromAssembly(typeof(GetAllProducts).Assembly); 
-           })
-           .AddEventModule(builder =>
-           {
-               builder.RegisterFromAssembly(typeof(NumberCreatedEvent).Assembly);
-           });
+    {
+        builder.RegisterFromAssembly(typeof(CreateProductCommand).Assembly) // Registers all handlers from a specific assembly.
+               .Register<ProductValidationHandler>()
+               .Register<ProductAuditingHandler>();
+    })
+    .AddQueryModule(builder =>
+    {
+        builder.RegisterFromAssembly(typeof(GetAllProducts).Assembly); 
+    })
+    .AddEventModule(builder =>
+    {
+        builder.RegisterFromAssembly(typeof(NumberCreatedEvent).Assembly);
+    });
 });
-```
+
+RegisterFromAssembly: This method registers all handlers from a specified assembly.
+Register: This method registers a specific handler. Any type of handler or message can be registered via this method.
