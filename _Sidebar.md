@@ -30,6 +30,7 @@
 * [Event Error Handlers](https://github.com/litenova/LiteBus/wiki/Event-Module#Event-error-handlers)
 ### [Advanced Features](https://github.com/litenova/LiteBus/wiki/Advanced-Features)
 * [Covariant Handling](https://github.com/litenova/LiteBus/wiki/Advanced-Features#covariant-handling)
-* [ExecutionContext](https://github.com/litenova/LiteBus/wiki/Advanced-Features#executioncontext-in-litebus)
+* [ExecutionContext](https://github.com/litenova/LiteBus/wiki/Advanced-Features#executioncontext)
+* [Generic Messages](https://github.com/litenova/LiteBus/wiki/Advanced-Features#generic-messages-support)
 ### [Extensibility](https://github.com/litenova/LiteBus/wiki/Extensibility)
 ### [Roadmap](https://github.com/litenova/LiteBus/wiki/Roadmap)
