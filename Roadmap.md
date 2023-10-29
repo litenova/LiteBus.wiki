@@ -1,0 +1,7 @@
+- [ ] Providing Out-of-Process Message Handling
+    - [ ] RabbitMQ
+    - [ ] Kafka
+    - [ ] Azure Event Bus
+- [ ] Saga Support
+- [ ] Outbox Support
+- [ ] More Parallel Capabilities
