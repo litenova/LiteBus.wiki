@@ -1,4 +1,3 @@
-# Configuration
 
 Below, you can find the details on configuring litebus in your application.
 
