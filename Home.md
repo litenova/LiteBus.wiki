@@ -4,13 +4,20 @@ LiteBus is a lightweight messaging library that aims to simplify the process of 
 
 ## Features
 
-- **Simple API**: A straightforward API with a low learning curve.
-- **Flexibility**: Supports different types of messages, including commands, events, and queries.
-- **Dependency Injection**: Designed to work well with dependency injection frameworks.
-- **Middleware Support**: Incorporates an optional middleware pipeline, allowing for pre-processing and post-processing of messages.
-- **Inheritance Support**: Dynamically handles messages based on inheritance and type.
-- **Extensibility**: LiteBus is designed to be extensible, allowing you to extend or modify its functionality as required easily.
-
-## Why use LiteBus?
-
-LiteBus provides a clear separation of concerns, promoting the Single Responsibility Principle. It abstracts away the boilerplate code associated with dispatching and handling messages, thus allowing developers to maintain cleaner, more maintainable, and more testable code. Additionally, it is lightweight and can be integrated seamlessly into existing projects without a steep learning curve.
+- Developed with .NET 7
+- Independent (No external dependencies)
+- Reduced use of reflection
+- Provides polymorphic dispatch and handling of messages with support for covariance and contravariance
+- Core Messaging Types include:
+  - `ICommand`: Command without result
+  - `ICommand<TResult>`: Command with a result
+  - `IQuery<TResult>`: Query
+  - `IStreamQuery<TResult>`: Query yielding `IAsyncEnumerable<TResult>`
+  - `IEvent`: Event
+- Designed for flexibility and extensibility
+- Modular architecture: Abstractions and implementations are provided in distinct packages
+- Allows ordering of handlers
+- Can handle plain messages (class types without specific interface implementations)
+- Supports generic messages
+- Features both global and individual pre and post handlers. These handlers also support covariance and contravariance
+- Events do not necessarily need to inherit from `IEvent`, accommodating DDD scenarios. This is beneficial for maintaining clean domain events without binding them to any particular library interface.
