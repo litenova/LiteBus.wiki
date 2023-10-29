@@ -64,4 +64,5 @@ services.AddLiteBus(builder =>
 ```
 
 **RegisterFromAssembly:** This method registers all handlers from a specified assembly.
+
 **Register:** This method registers a specific handler. Any type of handler or message can be registered via this method.
