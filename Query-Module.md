@@ -80,7 +80,7 @@ Pre-handlers allow operations to be performed before a query gets processed. Cov
   ```csharp
   public class RetrieveUserPreHandler : IQueryPreHandler<RetrieveUserQuery>
   {
-      public Task PreHandleAsync(IQuery query)
+      public Task PreHandleAsync(RetrieveUserQuery query, CancellationToken cancellationToken = default)
       {
           // Validate or setup prerequisites...
       }
@@ -92,7 +92,7 @@ Pre-handlers allow operations to be performed before a query gets processed. Cov
   ```csharp
   public class GeneralPreHandler : IQueryPreHandler
   {
-      public Task PreHandleAsync(IQuery query)
+      public Task PreHandleAsync(IQuery query, CancellationToken cancellationToken = default)
       {
           // General validation or setup for all queries...
       }
@@ -108,7 +108,7 @@ Post-handlers activate after a query's execution, useful for operations like res
   ```csharp
   public class RetrieveUserPostHandler : IQueryPostHandler<RetrieveUserQuery>
   {
-      public Task PostHandleAsync(IQuery query)
+      public Task PostHandleAsync(RetrieveUserQuery query, CancellationToken cancellationToken = default)
       {
           // Logging, cleanup, or further processing...
       }
@@ -120,7 +120,7 @@ Post-handlers activate after a query's execution, useful for operations like res
   ```csharp
   public class RetrieveUserDetailedPostHandler : IQueryPostHandler<RetrieveUserQuery, UserDetails>
   {
-      public Task PostHandleAsync(IQuery query, UserDetails result, CancellationToken cancellationToken = default)
+      public Task PostHandleAsync(RetrieveUserQuery query, UserDetails result, CancellationToken cancellationToken = default)
       {
           // Processing based on query and result...
       }
@@ -136,7 +136,7 @@ These handlers allow interception and handling of errors that might arise during
   ```csharp
   public class RetrieveUserErrorHandler : IQueryErrorHandler<RetrieveUserQuery>
   {
-      public Task HandleErrorAsync(IQuery query, Exception exception, CancellationToken cancellationToken = default)
+      public Task HandleErrorAsync(RetrieveUserQuery query, Exception exception, CancellationToken cancellationToken = default)
       {
           // Handle error for RetrieveUserQuery...
       }
@@ -148,7 +148,7 @@ These handlers allow interception and handling of errors that might arise during
   ```csharp
   public class RetrieveUserDetailedErrorHandler : IQueryErrorHandler<RetrieveUserQuery, UserDetails>
   {
-      public Task HandleErrorAsync(IQuery query, UserDetails result, Exception exception, CancellationToken cancellationToken = default)
+      public Task HandleErrorAsync(RetrieveUserQuery query, UserDetails result, Exception exception, CancellationToken cancellationToken = default)
       {
           // Handle error based on query and result...
       }
