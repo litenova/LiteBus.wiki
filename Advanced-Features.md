@@ -1,6 +1,6 @@
 The LiteBus library offers a range of advanced features that can be utilized for more specialized cases, ensuring flexibility and scalability.
 
-### Inheritance Handling
+### Covariant Handling
 
 LiteBus resolves handlers based on the actual type of a message. This offers a lot of flexibility when dealing with base and derived types.
 
