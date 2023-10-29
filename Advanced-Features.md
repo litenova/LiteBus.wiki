@@ -84,13 +84,14 @@ Within your handlers, the current `ExecutionContext` can be accessed through the
 var currentExecutionContext = AmbientExecutionContext.Current;
 var cancellationToken = currentExecutionContext?.CancellationToken;
 ```
+
 ## Generic Messages Support
 
 LiteBus supports generic messages, enabling you to craft commands, queries, and events that can be tailored based on specific types. This ensures a flexible, type-safe mechanism for structuring your messages with varying payloads.
 
 Imagine you're developing an e-commerce system, and you want to log different activities in a unified manner:
 
-\```csharp
+```csharp
 public sealed class ActivityLogCommand<TActivityDetail> : ICommand
 {
     public TActivityDetail Detail { get; set; }
@@ -117,8 +118,9 @@ public sealed class ActivityLogCommandHandler<TActivityDetail> : ICommandHandler
         // ... log the activity to a database or an external service ...
     }
 }
-\```
+```
 
 Using the generic `ActivityLogCommand`, you can easily log different types of activities without needing separate command definitions for each activity type. The generic handler processes the log command, regardless of the specific activity detail.
 
 Moreover, the associated pre, post, and error handlers for generic messages operate as anticipated, ensuring you have the same reliable functionality and behavior irrespective of the message's generic nature.
+
