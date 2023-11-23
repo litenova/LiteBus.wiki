@@ -135,18 +135,18 @@ public class GlobalEventErrorHandler : IEventErrorHandler
     }
 }
 ```
-### Filtering Event Handler
+### Filtering Event Handler on Publish
 
-Event handlers can be filtered based on a custom condition. For example, you should execute only those handlers that implement a specific interface or meet a particular condition.
+Event handlers can be filtered based on a custom condition. For example, you may wish only to execute those event handlers inheriting from the `IHighPriorityEventHandler` interface.
 
 
 ```csharp
 // Example of using EventMediationSettings to filter event handlers
-// that implement the IFilteredEventHandler interface
+// that implement the IHighPriorityEventHandler interface
 
-    await eventMediator.PublishAsync(@event, new EventMediationSettings
-    {
-        HandlerFilter = type => type.IsAssignableTo(typeof(IFilteredEventHandler))
-    });
+await eventMediator.PublishAsync(@event, new EventMediationSettings
+{
+	HandlerFilter = type => type.IsAssignableTo(typeof(IHighPriorityEventHandler))
+});
 
 ```
