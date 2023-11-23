@@ -6,8 +6,6 @@ Events are informative messages designed to notify various parts of a system abo
 
 Defining events in your system involves implementing the `IEvent` interface or using POCO (Plain Old CLR Object) classes. While the interface provides a formal contract, it's not mandatory if your system can identify and handle events through their handlers.
 
-#### Implementing IEvent
-
 For a more explicit contract, implement the `IEvent` interface:
 
 ```csharp
@@ -17,8 +15,6 @@ public class ProductCreatedEvent : IEvent
     public long Id { get; set; }
 }
 ```
-
-#### Using POCO Classes
 
 Alternatively, you can use simple POCO classes as events. These classes don't need to inherit from `IEvent` as long as there are corresponding event handlers defined for them:
 
