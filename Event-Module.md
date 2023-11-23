@@ -135,7 +135,7 @@ public class GlobalEventErrorHandler : IEventErrorHandler
     }
 }
 ```
-### Filtering Event Handler on Publish
+### Filtering Event Handlers on Publish
 
 Event handlers can be filtered based on a custom condition. For example, you may wish only to execute those event handlers inheriting from the `IHighPriorityEventHandler` interface.
 
