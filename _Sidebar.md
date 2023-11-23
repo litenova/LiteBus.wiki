@@ -28,7 +28,7 @@
 * [Event Pre Handlers](https://github.com/litenova/LiteBus/wiki/Event-Module#Event-pre-handlers)
 * [Event Post-Handlers](https://github.com/litenova/LiteBus/wiki/Event-Module#Event-post-handlers)
 * [Event Error Handlers](https://github.com/litenova/LiteBus/wiki/Event-Module#Event-error-handlers)
-* [Filtering Event Handler on Publish](https://github.com/litenova/LiteBus/wiki/Event-Module#filtering-event-handler-on-publish)
+* [Filtering Event Handlers on Publish](https://github.com/litenova/LiteBus/wiki/Event-Module#filtering-event-handlers-on-publish)
 ### [Advanced Features](https://github.com/litenova/LiteBus/wiki/Advanced-Features)
 * [Covariant Handling](https://github.com/litenova/LiteBus/wiki/Advanced-Features#covariant-handling)
 * [ExecutionContext](https://github.com/litenova/LiteBus/wiki/Advanced-Features#executioncontext)
