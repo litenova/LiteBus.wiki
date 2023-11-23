@@ -137,7 +137,8 @@ public class GlobalEventErrorHandler : IEventErrorHandler
 ```
 ### Filtering Event Handler
 
-Event handler filters allow for conditional processing of events. Implementations can specify logic to determine whether an event handler should be executed based on certain criteria, such as event type attributes or specific event data.
+Event handlers can be filtered based on a custom condition. For example, you should execute only those handlers that implement a specific interface or meet a particular condition.
+
 
 ```csharp
 // Example of using EventMediationSettings to filter event handlers
