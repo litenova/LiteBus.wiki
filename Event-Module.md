@@ -148,4 +148,5 @@ public async Task ExampleUsageAsync(IEventMediator eventMediator, IEvent @event)
     {
         FilterHandler = type => type.IsAssignableTo(typeof(IFilteredEventHandler))
     });
+}
 ```
