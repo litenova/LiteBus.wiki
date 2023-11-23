@@ -135,3 +135,17 @@ public class GlobalEventErrorHandler : IEventErrorHandler
     }
 }
 ```
+### Filtering Event Handler
+
+Event handler filters allow for conditional processing of events. Implementations can specify logic to determine whether an event handler should be executed based on certain criteria, such as event type attributes or specific event data.
+
+```csharp
+// Example of using EventMediationSettings to filter event handlers
+// that implement the IFilteredEventHandler interface
+public async Task ExampleUsageAsync(IEventMediator eventMediator, IEvent @event)
+{
+    await eventMediator.PublishAsync(@event, new EventMediationSettings
+    {
+        FilterHandler = type => type.IsAssignableTo(typeof(IFilteredEventHandler))
+    });
+```
