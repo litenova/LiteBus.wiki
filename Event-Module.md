@@ -143,11 +143,10 @@ Event handlers can be filtered based on a custom condition. For example, you sho
 ```csharp
 // Example of using EventMediationSettings to filter event handlers
 // that implement the IFilteredEventHandler interface
-public async Task ExampleUsageAsync(IEventMediator eventMediator, IEvent @event)
-{
+
     await eventMediator.PublishAsync(@event, new EventMediationSettings
     {
-        FilterHandler = type => type.IsAssignableTo(typeof(IFilteredEventHandler))
+        HandlerFilter = type => type.IsAssignableTo(typeof(IFilteredEventHandler))
     });
-}
+
 ```
