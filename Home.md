@@ -4,7 +4,7 @@ LiteBus is a lightweight messaging library that aims to simplify the process of 
 
 ## Features
 
-- Developed with .NET 7
+- Developed with .NET 8
 - Independent (No external dependencies)
 - Reduced use of reflection
 - Provides polymorphic dispatch and handling of messages with support for covariance and contravariance
