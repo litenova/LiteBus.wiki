@@ -58,7 +58,7 @@ services.AddLiteBus(builder =>
     })
     .AddEventModule(builder =>
     {
-        builder.RegisterFromAssembly(typeof(NumberCreatedEvent).Assembly);
+        builder.RegisterFromAssembly(typeof(ProductCreatedEvent).Assembly);
     });
 });
 ```
