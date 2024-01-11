@@ -1,5 +1,3 @@
-# Contextual Scenario Handling
-
 LiteBus provides `HandlerTag` and `HandlerTags` attributes to manage different operational contexts effectively in Command Query Separation (CQS) patterns. These attributes are essential for applications where the execution context varies, such as differentiating between operations initiated from a user interface versus those from a service bus or other sources.
 
 ## Why Contextual Scenario Handling is Useful
