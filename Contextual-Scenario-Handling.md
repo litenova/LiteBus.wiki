@@ -6,7 +6,7 @@ Contextual scenario handling is crucial in complex applications where the same c
 
 ## HandlerTagAttribute
 
-`HandlerTagAttribute` can specify that a particular validator should only be applied to commands tagged with a matching context.
+`HandlerTagAttribute` can specify that a particular handler should only be executed with a matching tag.
 
 ### Example
 
