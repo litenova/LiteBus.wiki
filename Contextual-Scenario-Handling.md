@@ -34,7 +34,7 @@ public class InternalProfileUpdateValidator : ICommandPreHandler<UpdateUserProfi
 
 ## HandlerTagsAttribute for Multi-Context Scenarios
 
-When a validator is relevant to multiple contexts, `HandlerTagsAttribute` allows it to be associated with all applicable scenarios.
+When a handler is relevant to multiple contexts, `HandlerTagsAttribute` allows it to be associated with all applicable scenarios.
 
 ### Example
 
