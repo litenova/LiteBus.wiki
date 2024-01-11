@@ -50,9 +50,9 @@ public class GeneralProfileUpdateValidator : IPreHandler<UpdateUserProfileComman
 }
 ```
 
-## Unconditional Validators
+## Unconditional Scenarios
 
-Validators without `HandlerTag` or `HandlerTags` are considered universal and are applied to all commands, regardless of their context.
+Handlers without `HandlerTag` or `HandlerTags` are considered universal and are executed regardless of their context.
 
 ## Specifying Context When Mediating
 
