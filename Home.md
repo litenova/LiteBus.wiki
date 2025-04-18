@@ -1,23 +1,84 @@
+# Introduction
+
 ## What is LiteBus?
 
-LiteBus is a lightweight messaging library that aims to simplify the process of handling messages, events, and commands within your application. With a clean and intuitive API, LiteBus allows developers to focus on application logic rather than infrastructure concerns.
+LiteBus is a lightweight, in-process mediator implementing Command Query Separation (CQS) patterns in .NET applications. It provides a structured approach to handling commands, queries, and events.
 
-## Features
+Key characteristics:
+- Developed for .NET 8
+- No external dependencies
+- Reduced reflection usage
+- Polymorphic message dispatch with covariance/contravariance support
+- Modular architecture with separated abstractions and implementations
 
-- Developed with .NET 8
-- Independent (No external dependencies)
-- Reduced use of reflection
-- Provides polymorphic dispatch and handling of messages with support for covariance and contravariance
-- Core Messaging Types include:
-  - `ICommand`: Command without result
-  - `ICommand<TResult>`: Command with a result
-  - `IQuery<TResult>`: Query
-  - `IStreamQuery<TResult>`: Query yielding `IAsyncEnumerable<TResult>`
-  - `IEvent`: Event
-- Designed for flexibility and extensibility
-- Modular architecture: Abstractions and implementations are provided in distinct packages
-- Allows ordering of handlers
-- Can handle plain messages (class types without specific interface implementations)
-- Supports generic messages
-- Features both global and individual pre and post handlers. These handlers also support covariance and contravariance
-- Events do not necessarily need to inherit from `IEvent`, accommodating DDD scenarios. This is beneficial for maintaining clean domain events without binding them to any particular library interface.
+## Core Concepts
+
+### Commands
+Commands request system state changes:
+- Single handler per command type
+- Can be result-producing (`ICommand<TResult>`) or void (`ICommand`)
+- Processed exactly once
+- Named with imperative verbs (e.g., `CreateProductCommand`)
+
+### Queries
+Queries retrieve data without changing state:
+- Single handler per query type
+- Always return results (`IQuery<TResult>`) or result streams (`IStreamQuery<TResult>`)
+- Side-effect free
+- Named with noun phrases (e.g., `GetProductQuery`)
+
+### Events
+Events notify about system occurrences:
+- Multiple handlers allowed (or none)
+- No required return value
+- Asynchronous processing
+- Named with past tense verbs (e.g., `ProductCreatedEvent`)
+- Can use POCO objects without framework interfaces
+
+### Mediator Pattern
+
+LiteBus implements the Mediator pattern to decouple components by channeling communication through mediators:
+- Message senders don't need direct handler references
+- Handlers focus on specific tasks
+- Pipeline processing with pre/post/error handling capabilities
+
+## Key Features
+
+### Message Types
+- `ICommand` / `ICommand<TResult>`: State-changing operations
+- `IQuery<TResult>`: Data retrieval operations
+- `IStreamQuery<TResult>`: Stream-based data retrieval
+- `IEvent`: Notifications
+
+### Handler Features
+- Pre-handlers for validation, logging, enrichment
+- Post-handlers for notifications, cleanup
+- Error handlers for exception management
+- Covariant type handling for inheritance hierarchies
+- Handler ordering control
+- Tag-based handler filtering
+
+### Execution Features
+- Contextual data sharing between handlers
+- Execution flow control (abort capabilities)
+- Cancellation support
+
+### Integration
+- Microsoft Dependency Injection support
+- Assembly scanning for automatic registration
+
+## Architectural Overview
+
+### Module Structure
+- **Command Module**: State-changing operations
+- **Query Module**: Data retrieval operations
+- **Event Module**: Notification broadcasting
+- **Messaging Module**: Core foundation for all types
+
+### Message Processing Flow
+1. Message sent to mediator
+2. Pre-handlers execute
+3. Main handler processes message
+4. Post-handlers execute
+5. Error handlers catch exceptions
+6. Result returned (if applicable)

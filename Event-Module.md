@@ -1,165 +1,499 @@
-### Events
+# Event Module
 
-Events are informative messages designed to notify various parts of a system about certain occurrences. A distinct feature of events compared to commands and queries is that they can have multiple main handlers, allowing several operations or components of your system to react to a single event.
+## Core Concepts
 
-### Event Contracts
+Events in LiteBus represent notifications that something has occurred within the system. Unlike commands and queries, events:
 
-Defining events in your system involves implementing the `IEvent` interface or using POCO (Plain Old CLR Object) classes. While the interface provides a formal contract, it's not mandatory if your system can identify and handle events through their handlers.
+- Can be handled by multiple handlers (or none at all)
+- Are typically named using past tense verbs (e.g., `ProductCreatedEvent`)
+- Do not expect a return value from handlers
+- Can be processed asynchronously
 
-For a more explicit contract, implement the `IEvent` interface:
+Key event characteristics:
+- Represent something that has already happened
+- Facilitate loose coupling between components
+- Enable event-driven architectures
+- Allow for fan-out notification patterns
+
+## Event Contracts
+
+LiteBus provides two approaches for defining events:
+
+### `IEvent` Interface
 
 ```csharp
-// Explicit event representation
+public interface IEvent : IRegistrableEventConstruct
+{
+}
+```
+
+Using this interface explicitly marks a class as an event.
+
+```csharp
 public class ProductCreatedEvent : IEvent
 {
-    public long Id { get; set; }
+    public Guid ProductId { get; init; }
+    public string ProductName { get; init; }
+    public decimal Price { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 ```
 
-Alternatively, you can use simple POCO classes as events. These classes don't need to inherit from `IEvent` as long as there are corresponding event handlers defined for them:
+### POCO Events
+
+LiteBus also supports Plain Old CLR Objects (POCOs) as events, allowing you to use domain events without depending on the LiteBus framework:
 
 ```csharp
-// POCO class used as an event
-public class ProductCreatedEvent
+// No dependency on IEvent - pure domain event
+public class ProductStockLevelChanged
 {
-    public long Id { get; set; }
+    public Guid ProductId { get; init; }
+    public int OldStockLevel { get; init; }
+    public int NewStockLevel { get; init; }
+    public DateTime ChangedAt { get; init; } = DateTime.UtcNow;
 }
 ```
-This flexibility allows you to define events in a way that best suits your application's architecture, with or without a formal interface-based contract.
 
-### Event Handler Contracts
+This flexibility allows you to keep your domain model clean without reference to infrastructure concerns.
 
-Handlers process or act upon events. Due to the nature of events, they can have multiple handlers, which means different components of your system can respond simultaneously to an event.
+## Event Handlers
 
-#### Asynchronous Event Handler
+### Main Event Handlers
+
+Event handlers process events and execute associated business logic:
 
 ```csharp
-// Sample asynchronous event handler
-public class ProductCreatedEventHandler1 : IEventHandler<ProductCreatedEvent>
+public class NotifyCustomersAboutNewProductHandler : IEventHandler<ProductCreatedEvent>
 {
-    public Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    private readonly IEmailService _emailService;
+    
+    public NotifyCustomersAboutNewProductHandler(IEmailService emailService)
     {
-        // Handle the event here...
+        _emailService = emailService;
     }
-}
-
-// Another sample asynchronous event handler for the same event
-public class ProductCreatedEventHandler2 : IEventHandler<ProductCreatedEvent>
-{
-    public Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    
+    public async Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
     {
-        // Handle the event here...
-    }
-}
-```
-
-### Event Mediator
-
-Use the `IEventMediator` to publish events to their respective handlers. This ensures that all relevant handlers are informed of an event occurrence.
-
-```csharp
-public interface IEventMediator
-{
-    Task PublishAsync(IEvent @event, CancellationToken cancellationToken = default);
-    Task PublishAsync<TEvent>(TEvent @event, CancellationToken cancellationToken = default) where TEvent : IEvent;
-}
-```
-
-### Event Pre-Handlers
-
-Pre-handlers are executed before the main event handlers, useful for activities like validation or logging.
-
-#### Pre-Handler for a Specific Event Type
-
-```csharp
-public class ProductEventPreHandler : IEventPreHandler<ProductCreatedEvent>
-{
-    public Task PreHandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
-    {
-        // Logic before the main event handler...
+        await _emailService.SendNewProductNotificationAsync(
+            @event.ProductId, 
+            @event.ProductName, 
+            cancellationToken);
     }
 }
 ```
 
-#### Global Pre-Handler
+Multiple handlers can be registered for the same event type:
 
 ```csharp
-public class GlobalEventPreHandler : IEventPreHandler
+public class UpdateSearchIndexHandler : IEventHandler<ProductCreatedEvent>
 {
+    private readonly ISearchIndexClient _searchClient;
+    
+    public UpdateSearchIndexHandler(ISearchIndexClient searchClient)
+    {
+        _searchClient = searchClient;
+    }
+    
+    public async Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    {
+        await _searchClient.IndexProductAsync(
+            @event.ProductId, 
+            @event.ProductName, 
+            cancellationToken);
+    }
+}
+```
+
+### Pre-Handlers
+
+Pre-handlers execute before all main event handlers, useful for logging, enrichment, or validation:
+
+#### Type-specific pre-handler:
+
+```csharp
+public class ProductEventEnrichmentHandler : IEventPreHandler<ProductCreatedEvent>
+{
+    private readonly IProductRepository _repository;
+    
+    public ProductEventEnrichmentHandler(IProductRepository repository)
+    {
+        _repository = repository;
+    }
+    
+    public async Task PreHandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    {
+        // Attach additional product data to event context for handlers to access
+        var product = await _repository.GetByIdAsync(@event.ProductId, cancellationToken);
+        AmbientExecutionContext.Current.Items["ProductCategory"] = product?.Category;
+    }
+}
+```
+
+#### Global pre-handler:
+
+```csharp
+public class EventLoggingPreHandler : IEventPreHandler
+{
+    private readonly ILogger<EventLoggingPreHandler> _logger;
+    
+    public EventLoggingPreHandler(ILogger<EventLoggingPreHandler> logger)
+    {
+        _logger = logger;
+    }
+    
     public Task PreHandleAsync(IEvent @event, CancellationToken cancellationToken = default)
     {
-        // Logic before any event handler...
+        _logger.LogInformation("Event of type {@EventType} received at {Timestamp}", 
+                             @event.GetType().Name, DateTime.UtcNow);
+        return Task.CompletedTask;
     }
 }
 ```
 
-### Event Post-Handlers
+### Post-Handlers
 
-Post-handlers run after the main event handlers, typically for activities like logging, notifications, or other follow-up actions.
+Post-handlers execute after all main event handlers have completed:
 
-#### Post-Handler for a Specific Event Type
+#### Type-specific post-handler:
 
 ```csharp
-public class ProductEventPostHandler : IEventPostHandler<ProductCreatedEvent>
+public class ProductEventCompletionNotifier : IEventPostHandler<ProductCreatedEvent>
 {
-    public Task PostHandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    private readonly ILogger<ProductEventCompletionNotifier> _logger;
+    
+    public ProductEventCompletionNotifier(ILogger<ProductEventCompletionNotifier> logger)
     {
-        // Logic after the main event handler...
+        _logger = logger;
+    }
+    
+    public Task PostHandleAsync(ProductCreatedEvent @event, object? messageResult, 
+                              CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("All handlers for product creation {ProductId} completed", 
+                             @event.ProductId);
+        return Task.CompletedTask;
     }
 }
 ```
 
-#### Global Post-Handler
+#### Global post-handler:
 
 ```csharp
-public class GlobalEventPostHandler : IEventPostHandler
+public class EventMetricsPostHandler : IEventPostHandler
 {
-    public Task PostHandleAsync(IEvent @event, CancellationToken cancellationToken = default)
+    private readonly IMetricsRecorder _metrics;
+    
+    public EventMetricsPostHandler(IMetricsRecorder metrics)
     {
-        // Logic after any event handler...
+        _metrics = metrics;
+    }
+    
+    public Task PostHandleAsync(IEvent @event, object? messageResult, 
+                              CancellationToken cancellationToken = default)
+    {
+        _metrics.RecordEventProcessed(@event.GetType().Name);
+        return Task.CompletedTask;
     }
 }
 ```
 
-### Event Error Handlers
+### Error Handlers
 
-These handlers are activated when there's an exception during event processing. They offer a centralized way to manage and respond to errors.
+Error handlers catch and process exceptions thrown during event handling:
 
-#### Error Handler for a Specific Event Type
+#### Type-specific error handler:
 
 ```csharp
 public class ProductEventErrorHandler : IEventErrorHandler<ProductCreatedEvent>
 {
-    public Task HandleErrorAsync(ProductCreatedEvent @event, Exception exception, CancellationToken cancellationToken = default)
+    private readonly ILogger<ProductEventErrorHandler> _logger;
+    
+    public ProductEventErrorHandler(ILogger<ProductEventErrorHandler> logger)
     {
-        // Handle the error for a specific event type here...
+        _logger = logger;
+    }
+    
+    public Task HandleErrorAsync(ProductCreatedEvent @event, object? messageResult,
+                               Exception exception, CancellationToken cancellationToken = default)
+    {
+        _logger.LogError(exception, "Error processing product creation event for {ProductId}", 
+                        @event.ProductId);
+        return Task.CompletedTask;
     }
 }
 ```
 
-#### Global Error Handler
+#### Global error handler:
 
 ```csharp
 public class GlobalEventErrorHandler : IEventErrorHandler
 {
-    public Task HandleErrorAsync(IEvent @event, Exception exception, CancellationToken cancellationToken = default)
+    private readonly ILogger<GlobalEventErrorHandler> _logger;
+    
+    public GlobalEventErrorHandler(ILogger<GlobalEventErrorHandler> logger)
     {
-        // Handle the error for any event type...
+        _logger = logger;
+    }
+    
+    public Task HandleErrorAsync(IEvent @event, object? messageResult,
+                               Exception exception, CancellationToken cancellationToken = default)
+    {
+        _logger.LogError(exception, "Error processing event of type {EventType}", 
+                        @event.GetType().Name);
+        return Task.CompletedTask;
     }
 }
 ```
-### Filtering Event Handlers on Publish
 
-Event handlers can be filtered based on a custom condition. For example, you may wish only to execute those event handlers inheriting from the `IHighPriorityEventHandler` interface.
+## Event Mediator/Publisher
 
+LiteBus provides two interfaces for publishing events:
 
 ```csharp
-// Example of using EventMediationSettings to filter event handlers
-// that implement the IHighPriorityEventHandler interface
-
-await eventMediator.PublishAsync(@event, new EventMediationSettings
+// The full interface
+public interface IEventMediator
 {
-	HandlerFilter = type => type.IsAssignableTo(typeof(IHighPriorityEventHandler))
+    Task PublishAsync(IEvent @event, EventMediationSettings? eventMediationSettings = null, 
+                     CancellationToken cancellationToken = default);
+                     
+    Task PublishAsync<TEvent>(TEvent @event, EventMediationSettings? eventMediationSettings = null, 
+                            CancellationToken cancellationToken = default) where TEvent : notnull;
+}
+
+// A semantic alias for IEventMediator
+public interface IEventPublisher : IEventMediator
+{
+}
+```
+
+The `IEventPublisher` interface is functionally identical to `IEventMediator` but provides more semantic clarity.
+
+### Usage Examples
+
+```csharp
+// Publishing an IEvent object
+await _eventMediator.PublishAsync(new ProductCreatedEvent 
+{
+    ProductId = product.Id,
+    ProductName = product.Name,
+    Price = product.Price
 });
 
+// Publishing a POCO event
+await _eventMediator.PublishAsync(new ProductStockLevelChanged
+{
+    ProductId = product.Id,
+    OldStockLevel = oldStock,
+    NewStockLevel = newStock
+});
+
+// Publishing an event with a specific tag
+await _eventMediator.PublishAsync(new ProductCreatedEvent { /* ... */ }, "Marketing");
 ```
+
+## Advanced Features
+
+### Event Mediation Settings
+
+The `EventMediationSettings` class controls event publication behavior:
+
+```csharp
+// Create settings
+var settings = new EventMediationSettings
+{
+    // Throw if no handler exists for the event
+    ThrowIfNoHandlerFound = true,
+    
+    Filters = 
+    {
+        // Only handlers with specific tags
+        Tags = ["Marketing", "Notifications"],
+        
+        // Filter handlers by predicate
+        HandlerPredicate = type => type.IsAssignableTo(typeof(IHighPriorityEventHandler))
+    }
+};
+
+// Publish with settings
+await _eventMediator.PublishAsync(new ProductCreatedEvent { /* ... */ }, settings);
+```
+
+By default, `ThrowIfNoHandlerFound` is `false`, which means events with no handlers will be silently accepted (useful for optional handling scenarios).
+
+### Handler Filtering
+
+LiteBus allows you to filter which handlers are executed for an event:
+
+#### Tag-Based Filtering
+
+```csharp
+[HandlerTag("Marketing")]
+public class MarketingNotificationHandler : IEventHandler<ProductCreatedEvent>
+{
+    // Only executed when "Marketing" tag is included
+}
+
+[HandlerTag("Inventory")]
+public class InventoryUpdateHandler : IEventHandler<ProductCreatedEvent>
+{
+    // Only executed when "Inventory" tag is included
+}
+
+// Execute only marketing handlers
+await _eventMediator.PublishAsync(new ProductCreatedEvent { /* ... */ }, "Marketing");
+
+// Or using settings:
+await _eventMediator.PublishAsync(new ProductCreatedEvent { /* ... */ }, new EventMediationSettings
+{
+    Filters = { Tags = ["Marketing"] }
+});
+```
+
+#### Predicate-Based Filtering
+
+```csharp
+// Filter by implementing a marker interface
+public interface IHighPriorityEventHandler {}
+
+public class CriticalNotificationHandler : IEventHandler<SystemAlertEvent>, IHighPriorityEventHandler
+{
+    // This handler implements the marker interface
+}
+
+// Only execute high priority handlers
+await _eventMediator.PublishAsync(new SystemAlertEvent { /* ... */ }, new EventMediationSettings
+{
+    Filters = { HandlerPredicate = type => type.IsAssignableTo(typeof(IHighPriorityEventHandler)) }
+});
+```
+
+### Generic Events
+
+LiteBus supports generic events for flexible event modeling:
+
+```csharp
+public class EntityCreatedEvent<TEntity> : IEvent where TEntity : class
+{
+    public required TEntity Entity { get; init; }
+    public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
+}
+
+public class ProductCreatedHandler : IEventHandler<EntityCreatedEvent<Product>>
+{
+    public Task HandleAsync(EntityCreatedEvent<Product> @event, CancellationToken cancellationToken = default)
+    {
+        var product = @event.Entity;
+        // Process product creation
+        return Task.CompletedTask;
+    }
+}
+
+public class UserCreatedHandler : IEventHandler<EntityCreatedEvent<User>>
+{
+    public Task HandleAsync(EntityCreatedEvent<User> @event, CancellationToken cancellationToken = default)
+    {
+        var user = @event.Entity;
+        // Process user creation
+        return Task.CompletedTask;
+    }
+}
+
+// Usage
+await _eventMediator.PublishAsync(new EntityCreatedEvent<Product> 
+{
+    Entity = product
+});
+```
+
+### Execution Context
+
+Events have access to the same execution context as commands and queries:
+
+```csharp
+// Access execution context in any handler
+var executionContext = AmbientExecutionContext.Current;
+```
+
+This allows for:
+- Sharing data between event handlers
+- Accessing tags used when publishing the event
+- Aborting event handling in specific conditions
+
+### Handler Ordering
+
+Control the execution sequence of event handlers using the `HandlerOrder` attribute:
+
+```csharp
+[HandlerOrder(1)]
+public class LoggingHandler : IEventHandler<PaymentReceivedEvent>
+{
+    // Executes first
+}
+
+[HandlerOrder(2)]
+public class EmailNotificationHandler : IEventHandler<PaymentReceivedEvent>
+{
+    // Executes second
+}
+
+[HandlerOrder(3)]
+public class AnalyticsHandler : IEventHandler<PaymentReceivedEvent>
+{
+    // Executes third
+}
+```
+
+This applies to pre-handlers and post-handlers as well:
+
+```csharp
+[HandlerOrder(1)]
+public class SecurityPreHandler : IEventPreHandler<UserLoggedInEvent>
+{
+    // Executes first
+}
+
+[HandlerOrder(2)]
+public class AuditPreHandler : IEventPreHandler<UserLoggedInEvent>
+{
+    // Executes second
+}
+```
+
+### Aborting Event Execution
+
+Event execution can be aborted in pre-handlers:
+
+```csharp
+public class EventThrottlingHandler : IEventPreHandler<FrequentNotificationEvent>
+{
+    private readonly IThrottleService _throttleService;
+    
+    public EventThrottlingHandler(IThrottleService throttleService)
+    {
+        _throttleService = throttleService;
+    }
+    
+    public Task PreHandleAsync(FrequentNotificationEvent @event, CancellationToken cancellationToken = default)
+    {
+        if (_throttleService.ShouldThrottle(@event.NotificationType))
+        {
+            // Abort event handling - no handlers will be executed
+            AmbientExecutionContext.Current.Abort();
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+When event execution is aborted, no main handlers or post-handlers are executed.
+
+## Best Practices
+
+1. **Design events as immutable** - Events represent something that has happened, so their data should not change
+2. **Use past tense for event names** - Events represent completed actions (`UserRegistered` not `RegisterUser`)
+3. **Make event handlers idempotent** - The same event might be processed multiple times in distributed systems
+4. **Keep events focused** - Each event should represent a single, specific occurrence
+5. **Include relevant context** - Events should contain all data handlers need to process them
+6. **Consider event versioning** - Have a strategy for handling schema changes in long-lived events
+7. **Use appropriate error handling** - Define whether event failures should be retried or logged
+8. **Consider async event processing** - For long-running handlers, process events asynchronously

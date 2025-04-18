@@ -1,134 +1,496 @@
-Commands represent actions meant to change the state of the system. Below is a guide on how to implement and manage commands in your application.
+# Command Module
 
-### Command Contracts
+## Core Concepts
 
-Commands can either produce a result or not:
+Commands in LiteBus represent requests to perform actions that change system state. They follow the Command pattern where each command:
 
-- `ICommand`: Represents a command that doesn't return a result.
-- `ICommand<TCommandResult>`: Represents a command that returns a result.
+- Has a single, specific purpose
+- Is handled by exactly one handler
+- Typically modifies system state
+- May or may not return a result
 
-### Command Handler Contracts
+## Command Contracts
 
-Handlers are responsible for the execution of commands. Here's how you define them:
+LiteBus provides two main interfaces for commands:
 
-- `ICommandHandler<TCommand>`: An asynchronous handler that does not return a result.
-- `ICommandHandler<TCommand, TCommandResult>`: An asynchronous handler that returns a result.
+### `ICommand`
+
+```csharp
+public interface ICommand : IRegistrableCommandConstruct
+{
+}
+```
+
+Use this interface for commands that don't need to return a result. They perform an action and complete without returning data.
+
+### `ICommand<TCommandResult>`
+
+```csharp
+public interface ICommand<TCommandResult> : ICommand
+{
+}
+```
+
+Use this interface for commands that need to return data after execution. The type parameter `TCommandResult` defines the return type.
+
+## Command Handlers
 
 ### Main Handlers
 
-The primary handlers perform the main logic of the command. 
+LiteBus provides handler interfaces matching the command types:
+
+#### For void commands:
 
 ```csharp
-public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand>
+public class UpdateInventoryCommandHandler : ICommandHandler<UpdateInventoryCommand>
 {
-    public Task HandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
+    public Task HandleAsync(UpdateInventoryCommand command, CancellationToken cancellationToken = default)
     {
-        // Core command processing logic...
+        // Processing logic here
+        return Task.CompletedTask;
     }
 }
 ```
 
+#### For result-producing commands:
+
 ```csharp
-public class CreateProductCommandWithResultHandler : ICommandHandler<CreateProductCommand, long>
+public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
 {
-    public Task<long> HandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
+    public Task<ProductDto> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
-        // Core command processing logic...
+        // Processing logic here
+        return Task.FromResult(new ProductDto { /* ... */ });
     }
 }
 ```
 
-### Command Mediator
+### Pre-Handlers
 
-The `ICommandMediator` is responsible for sending commands to their respective handlers. 
+Pre-handlers execute before the main handler, useful for validation, logging, or enriching commands:
 
-- `SendAsync(ICommand command)`: Dispatches a command without a result to its appropriate handler.
-- `SendAsync<TCommandResult>(ICommand<TCommandResult> command)`: Sends a command to its handler and returns the result.
-
-```csharp
-public interface ICommandMediator
-{
-    Task SendAsync(ICommand command, CancellationToken cancellationToken = default);
-    Task<TCommandResult> SendAsync<TCommandResult>(ICommand<TCommandResult> command, CancellationToken cancellationToken = default);
-}
-```
-
-### Command Pre Handlers
-
-Pre-handlers run before the main handler. Useful for actions like validation or setup. 
+#### Type-specific pre-handler:
 
 ```csharp
-public class ProductCommandPreHandler : ICommandPreHandler<CreateProductCommand>
+public class CreateProductCommandValidator : ICommandPreHandler<CreateProductCommand>
 {
-    public Task PreHandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
+    public Task PreHandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
-        // Actions prior to the main handler
+        // Validation logic
+        if (string.IsNullOrEmpty(command.Name))
+            throw new ValidationException("Product name is required");
+            
+        return Task.CompletedTask;
     }
 }
 ```
 
-_Global Pre-Handler_: Acts on every command's pre-handle phase.
+#### Global pre-handler:
 
 ```csharp
-public class GlobalCommandPreHandler : ICommandPreHandler
+public class AuditCommandPreHandler : ICommandPreHandler
 {
-    public Task PreHandleAsync(ICommand message, CancellationToken cancellationToken = default)
+    public Task PreHandleAsync(ICommand command, CancellationToken cancellationToken = default)
     {
-        // Global pre-handling actions
+        // Logic applied to all commands
+        Console.WriteLine($"Command of type {command.GetType().Name} received at {DateTime.UtcNow}");
+        return Task.CompletedTask;
     }
 }
 ```
 
-### Command Post-Handlers
+### Post-Handlers
 
-Post-handlers function after the main handler. Suitable for cleanup, logging, or wrapping up tasks.
+Post-handlers execute after the main handler, useful for notifications, cleanup, or additional processing:
+
+#### Type-specific post-handler without result:
 
 ```csharp
-public class ProductCommandPostHandler : ICommandPostHandler<CreateProductCommand>
+public class UpdateInventoryCommandNotifier : ICommandPostHandler<UpdateInventoryCommand>
 {
-    public Task PostHandleAsync(CreateProductCommand message, CancellationToken cancellationToken = default)
+    public Task PostHandleAsync(UpdateInventoryCommand command, object? messageResult, 
+                              CancellationToken cancellationToken = default)
     {
-        // Actions after the main handler
+        // Post-processing logic
+        return Task.CompletedTask;
     }
 }
 ```
 
-_Global Post-Handler_: Acts on every command's post-handle phase.
+#### Type-specific post-handler with result:
 
 ```csharp
-public class GlobalCommandPostHandler : ICommandPostHandler
+public class CreateProductCommandNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
 {
-    public Task PostHandleAsync(ICommand message, CancellationToken cancellationToken = default)
+    public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, 
+                              CancellationToken cancellationToken = default)
     {
-        // Global post-handling actions
+        // Post-processing logic with access to the result
+        return Task.CompletedTask;
     }
 }
 ```
 
-### Command Error Handlers
-
-Error handlers catch issues arising during all command handling phases (pre, main, post). They provide a mechanism for graceful error management.
+#### Global post-handler:
 
 ```csharp
-public class ProductCommandErrorHandler : ICommandErrorHandler<CreateProductCommand>
+public class GlobalCommandLogger : ICommandPostHandler
 {
-    public Task HandleErrorAsync(CreateProductCommand message, Exception exception, CancellationToken cancellationToken = default)
+    public Task PostHandleAsync(ICommand command, object? messageResult, 
+                              CancellationToken cancellationToken = default)
     {
-        // Error handling logic
+        // Logic applied to all commands after handling
+        return Task.CompletedTask;
     }
 }
 ```
 
-_Global Error Handler_: Captures any error during any phase for all commands.
+### Error Handlers
+
+Error handlers catch and process exceptions thrown during command execution:
+
+#### Type-specific error handler:
+
+```csharp
+public class CreateProductCommandErrorHandler : ICommandErrorHandler<CreateProductCommand>
+{
+    public Task HandleErrorAsync(CreateProductCommand command, object? messageResult,
+                               Exception exception, CancellationToken cancellationToken = default)
+    {
+        // Error handling logic for specific command
+        return Task.CompletedTask;
+    }
+}
+```
+
+#### Global error handler:
 
 ```csharp
 public class GlobalCommandErrorHandler : ICommandErrorHandler
 {
-    public Task HandleErrorAsync(ICommand message, Exception exception, CancellationToken cancellationToken = default)
+    public Task HandleErrorAsync(ICommand command, object? messageResult,
+                               Exception exception, CancellationToken cancellationToken = default)
     {
         // Global error handling logic
+        return Task.CompletedTask;
     }
 }
 ```
 
-Thanks to their covariance, handlers can act on a type that's less derived, thereby managing all more derived types.
+## Command Mediator
+
+The `ICommandMediator` interface provides methods to send commands:
+
+```csharp
+public interface ICommandMediator
+{
+    Task SendAsync(ICommand command, CommandMediationSettings? commandMediationSettings = null, 
+                 CancellationToken cancellationToken = default);
+                 
+    Task<TCommandResult?> SendAsync<TCommandResult>(ICommand<TCommandResult> command, 
+                                                 CommandMediationSettings? commandMediationSettings = null, 
+                                                 CancellationToken cancellationToken = default);
+}
+```
+
+### Usage Examples
+
+```csharp
+// Sending a void command
+await _commandMediator.SendAsync(new UpdateInventoryCommand { ProductId = 1, Quantity = 10 });
+
+// Sending a command with result
+var result = await _commandMediator.SendAsync(new CreateProductCommand { Name = "Product 1", Price = 9.99m });
+
+// Sending a command with specific tag
+await _commandMediator.SendAsync(new CreateProductCommand { Name = "Product 1" }, "PublicAPI");
+```
+
+## Advanced Features
+
+### Execution Context
+
+LiteBus provides an ambient execution context that's available throughout the command handling process:
+
+```csharp
+// Access execution context in any handler
+var executionContext = AmbientExecutionContext.Current;
+```
+
+The execution context provides:
+
+- **Cancellation token**: Access to the operation's cancellation token
+- **Data sharing**: A dictionary to share data between handlers
+- **Flow control**: Methods to abort execution
+- **Tag information**: Access to the tags specified during command sending
+
+Example of sharing data between handlers:
+
+```csharp
+public class AuthenticationPreHandler : ICommandPreHandler<UpdateProductCommand>
+{
+    public Task PreHandleAsync(UpdateProductCommand command, CancellationToken cancellationToken = default)
+    {
+        // Store user information for later handlers
+        AmbientExecutionContext.Current.Items["UserId"] = GetCurrentUserId();
+        return Task.CompletedTask;
+    }
+}
+
+public class AuditLogPostHandler : ICommandPostHandler<UpdateProductCommand>
+{
+    public Task PostHandleAsync(UpdateProductCommand command, object? messageResult, CancellationToken cancellationToken = default)
+    {
+        // Retrieve user information from pre-handler
+        if (AmbientExecutionContext.Current.Items.TryGetValue("UserId", out var userId))
+        {
+            // Use the userId for audit logging
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+### Command Validation
+
+LiteBus provides the `ICommandValidator<TCommand>` interface as a specialized pre-handler for validation:
+
+```csharp
+public class CreateProductCommandValidator : ICommandValidator<CreateProductCommand>
+{
+    public Task ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrEmpty(command.Name))
+            throw new ValidationException("Product name is required");
+            
+        return Task.CompletedTask;
+    }
+}
+```
+
+The validator is simply a specialized pre-handler that improves code readability by using a more domain-specific method name.
+
+### Covariant Command Handling
+
+LiteBus supports covariance in command handling, allowing handlers to process derived command types:
+
+```csharp
+// Base command
+public class CreateFileCommand : ICommand
+{
+    public string Name { get; set; }
+}
+
+// Derived command
+public class CreateImageCommand : CreateFileCommand
+{
+    public int Width { get; set; }
+    public int Height { get; set; }
+}
+
+// Handler for base command
+public class CreateFileCommandHandler : ICommandHandler<CreateFileCommand>
+{
+    public Task HandleAsync(CreateFileCommand command, CancellationToken cancellationToken = default)
+    {
+        // Handle any file creation
+    }
+}
+
+// Handler for derived command
+public class CreateImageCommandHandler : ICommandHandler<CreateImageCommand>
+{
+    public Task HandleAsync(CreateImageCommand command, CancellationToken cancellationToken = default)
+    {
+        // Handle image-specific creation
+    }
+}
+```
+
+A `CreateImageCommand` will be handled by `CreateImageCommandHandler` even if cast to `CreateFileCommand`.
+
+### Generic Commands
+
+LiteBus supports generic commands for operations that share behavior but operate on different data types:
+
+```csharp
+public class LogActivityCommand<TPayload> : ICommand
+{
+    public required TPayload Payload { get; init; }
+    public DateTime Timestamp { get; } = DateTime.UtcNow;
+}
+
+public class LogActivityCommandHandler<TPayload> : ICommandHandler<LogActivityCommand<TPayload>>
+{
+    public Task HandleAsync(LogActivityCommand<TPayload> command, CancellationToken cancellationToken = default)
+    {
+        // Generic handling logic for any payload type
+        return Task.CompletedTask;
+    }
+}
+```
+
+Usage example:
+
+```csharp
+await _commandMediator.SendAsync(new LogActivityCommand<UserActivityPayload> 
+{
+    Payload = new UserActivityPayload { UserId = 123, Action = "Login" }
+});
+```
+
+### Tag-Based Command Handling
+
+Use handler tags to conditionally execute handlers based on the execution context:
+
+```csharp
+[HandlerTag("PublicAPI")]
+public class StrictProductValidationHandler : ICommandPreHandler<CreateProductCommand>
+{
+    // Stricter validation for public API
+}
+
+[HandlerTag("Internal")]
+public class BasicProductValidationHandler : ICommandPreHandler<CreateProductCommand>
+{
+    // Basic validation for internal use
+}
+```
+
+You can also apply multiple tags to the same handler:
+
+```csharp
+[HandlerTags("PublicAPI", "ExternalPartner")]
+public class ExternalSecurityValidator : ICommandPreHandler<UpdateUserCommand>
+{
+    // This handler executes for both PublicAPI and ExternalPartner contexts
+}
+
+// Or apply tags individually
+[HandlerTag("PublicAPI")]
+[HandlerTag("ExternalPartner")]
+public class MultiContextValidator : ICommandPreHandler<UpdateUserCommand>
+{
+    // Same as above, applies to both tags
+}
+```
+
+Execute with specific tags:
+
+```csharp
+// Using settings object
+await _commandMediator.SendAsync(command, new CommandMediationSettings 
+{
+    Filters = { Tags = ["PublicAPI"] }
+});
+
+// Or using extension method
+await _commandMediator.SendAsync(command, "PublicAPI");
+```
+
+### Handler Ordering
+
+Control the execution sequence of pre-handlers and post-handlers using the `HandlerOrder` attribute:
+
+```csharp
+// Pre-handlers execute in ascending order
+[HandlerOrder(1)]
+public class ValidationPreHandler : ICommandPreHandler<CreateProductCommand>
+{
+    // Executes first
+}
+
+[HandlerOrder(2)]
+public class EnrichmentPreHandler : ICommandPreHandler<CreateProductCommand>
+{
+    // Executes second
+}
+
+// Post-handlers also execute in ascending order
+[HandlerOrder(1)]
+public class LoggingPostHandler : ICommandPostHandler<CreateProductCommand>
+{
+    // Executes first after main handler
+}
+
+[HandlerOrder(2)]
+public class NotificationPostHandler : ICommandPostHandler<CreateProductCommand>
+{
+    // Executes second after main handler
+}
+```
+
+If no order is specified, handlers default to order 0. Handlers with the same order value may execute in any sequence.
+
+### Aborting Command Execution
+
+Command execution can be aborted during any phase (pre-handlers, main handler, post-handlers) using the execution context:
+
+```csharp
+public class SecurityCommandPreHandler : ICommandPreHandler<UpdateInventoryCommand>
+{
+    public Task PreHandleAsync(UpdateInventoryCommand command, CancellationToken cancellationToken = default)
+    {
+        if (!UserHasPermission())
+        {
+            // Abort command execution from pre-handler
+            AmbientExecutionContext.Current.Abort();
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+When aborting a command that returns a result, you must provide a result value:
+
+```csharp
+public class CacheLookupPreHandler : ICommandPreHandler<GetProductCommand>
+{
+    private readonly ICache _cache;
+    
+    public CacheLookupPreHandler(ICache cache)
+    {
+        _cache = cache;
+    }
+    
+    public Task PreHandleAsync(GetProductCommand command, CancellationToken cancellationToken = default)
+    {
+        var cachedResult = _cache.Get<ProductDto>(command.ProductId.ToString());
+        if (cachedResult != null)
+        {
+            // Abort command execution and return cached result
+            AmbientExecutionContext.Current.Abort(cachedResult);
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+The `Abort` method throws a `LiteBusExecutionAbortedException` which is handled internally by LiteBus, and the execution stops immediately.
+
+## Command Mediation Settings
+
+`CommandMediationSettings` allows you to control how commands are processed:
+
+```csharp
+var settings = new CommandMediationSettings
+{
+    Filters = 
+    {
+        Tags = ["Tag1", "Tag2"]  // Only handlers with these tags will execute
+    }
+};
+
+await _commandMediator.SendAsync(command, settings);
+```
+
+## Best Practices
+
+1. **Keep commands focused** - Each command should represent a single action
+2. **Use meaningful names** - Name commands with verbs describing the action (e.g., `CreateProduct`, not `Product`)
+3. **Implement validation** - Use pre-handlers or validators to ensure command integrity
+4. **Maintain immutability** - Design commands as immutable objects with init-only properties
+5. **Handle errors properly** - Use error handlers for centralized exception handling
+6. **Consider idempotency** - Design commands to be safely retried if needed
+7. **Use typed results** - For commands that return results, use specific types rather than generic objects
+8. **Separate concerns** - Keep pre-handlers, post-handlers, and error handlers focused on their specific roles

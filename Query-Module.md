@@ -1,168 +1,496 @@
-### Queries
+# Query Module
 
-Queries are designed to retrieve data from the system without altering its state. Here's how to utilize the query contracts, handlers, and mediators.
+## Core Concepts
 
-### Query Contracts
+Queries in LiteBus represent requests to retrieve data from the system without modifying state. Following the CQS principle, queries:
 
-Your queries can be articulated using:
+- Return data but don't change state
+- Have exactly one handler per query type
+- Can return single results or streams of data
+- Are typically idempotent (same query produces same result)
 
-- `IQuery<TQueryResult>`: Represents a query expected to return a result. Every query must have a result.
+## Query Contracts
 
-  ```csharp
-  public class RetrieveUserQuery : IQuery<UserDetails>
-  {
-      public int UserId { get; set; }
-  }
-  ```
+LiteBus provides two primary interfaces for queries:
 
-- `IStreamQuery<TQueryResult>`: Represents a query that provides a stream of data as the outcome, encapsulated in the form `IAsyncEnumerable<TQueryResult>`.
-
-  ```csharp
-  public class RetrieveAllUsersQuery : IStreamQuery<UserDetails>
-  {
-  }
-  ```
-
-### Query Handler Contracts
-
-Handlers process the queries. Implement the correct handler based on your specific needs:
-
-- `IQueryHandler<TQuery, TQueryResult>`: An asynchronous handler that caters to a specific query and returns a result. The handler can process more derived types of the specified `TQuery` due to its covariant nature.
-
-  ```csharp
-  public class RetrieveUserHandler : IQueryHandler<RetrieveUserQuery, UserDetails>
-  {
-      public Task<UserDetails> HandleAsync(RetrieveUserQuery query, CancellationToken cancellationToken = default)
-      {
-          // Handle and return user details...
-      }
-  }
-  ```
-
-- `IStreamQueryHandler<TQuery, TQueryResult>`: An asynchronous handler tailored for streaming queries. Returns a stream of data, typically represented as `IAsyncEnumerable<TQueryResult>`. This handler also boasts covariant handling capabilities.
-
-  ```csharp
-  public class RetrieveAllUsersHandler : IStreamQueryHandler<RetrieveAllUsersQuery, UserDetails>
-  {
-      public IAsyncEnumerable<UserDetails> StreamAsync(RetrieveAllUsersQuery query, CancellationToken cancellationToken = default)
-      {
-          // Stream user details...
-      }
-  }
-  ```
-
-### Query Mediator
-
-The `IQueryMediator` serves as a bridge between your queries and their corresponding handlers, ensuring that the right handler is invoked for a given query.
-
-- `QueryAsync<TQueryResult>`: This method mediates a regular query to its corresponding handler and retrieves the result.
-
-- `StreamAsync<TQueryResult>`: Mediates a streaming query, allowing you to fetch a stream of data from the system.
+### `IQuery<TQueryResult>`
 
 ```csharp
-/// <summary>
-///     Mediates a query to its corresponding handler
-/// </summary>
-public interface IQueryMediator : IRegistrableQueryConstruct
+public interface IQuery<TQueryResult> : IQuery
 {
-    Task<TQueryResult> QueryAsync<TQueryResult>(IQuery<TQueryResult> query, CancellationToken cancellationToken = default);
-
-    IAsyncEnumerable<TQueryResult> StreamAsync<TQueryResult>(IStreamQuery<TQueryResult> query, CancellationToken cancellationToken = default);
 }
 ```
 
-### Query Pre Handlers
+Use this interface for queries that return a single result of type `TQueryResult`.
 
-Pre-handlers allow operations to be performed before a query gets processed. Covariant handling ensures these pre-handlers can cater to broader query types:
+### `IStreamQuery<TQueryResult>`
 
-- `IQueryPreHandler<TQuery>`: Triggered before the processing of the designated `TQuery`.
+```csharp
+public interface IStreamQuery<TQueryResult> : IQuery
+{
+}
+```
 
-  ```csharp
-  public class RetrieveUserPreHandler : IQueryPreHandler<RetrieveUserQuery>
-  {
-      public Task PreHandleAsync(RetrieveUserQuery query, CancellationToken cancellationToken = default)
-      {
-          // Validate or setup prerequisites...
-      }
-  }
-  ```
+Use this interface for queries that return multiple results as a stream (`IAsyncEnumerable<TQueryResult>`). This is useful for:
+- Large result sets
+- Paginated data
+- Real-time data streams
 
-- `IQueryPreHandler`: A universal pre-handler that initiates before every query.
+## Query Handlers
 
-  ```csharp
-  public class GeneralPreHandler : IQueryPreHandler
-  {
-      public Task PreHandleAsync(IQuery query, CancellationToken cancellationToken = default)
-      {
-          // General validation or setup for all queries...
-      }
-  }
-  ```
+### Regular Query Handlers
 
-### Query Post Handlers
+For queries returning a single result:
 
-Post-handlers activate after a query's execution, useful for operations like resource cleanup or logging. Covariant handling allows them to cater to more derived query types:
+```csharp
+public class GetProductQueryHandler : IQueryHandler<GetProductQuery, ProductDto>
+{
+    private readonly IProductRepository _repository;
+    
+    public GetProductQueryHandler(IProductRepository repository)
+    {
+        _repository = repository;
+    }
+    
+    public async Task<ProductDto> HandleAsync(GetProductQuery query, CancellationToken cancellationToken = default)
+    {
+        var product = await _repository.GetByIdAsync(query.ProductId, cancellationToken);
+        if (product == null)
+            throw new ProductNotFoundException(query.ProductId);
+            
+        return new ProductDto
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Price = product.Price,
+            Description = product.Description
+        };
+    }
+}
+```
 
-- `IQueryPostHandler<TQuery>`: Activated after the processing of the given `TQuery`.
+### Stream Query Handlers
 
-  ```csharp
-  public class RetrieveUserPostHandler : IQueryPostHandler<RetrieveUserQuery>
-  {
-      public Task PostHandleAsync(RetrieveUserQuery query, CancellationToken cancellationToken = default)
-      {
-          // Logging, cleanup, or further processing...
-      }
-  }
-  ```
+For queries returning multiple results:
 
-- `IQueryPostHandler<TQuery, TQueryResult>`: Designed for a specific `TQuery` producing a `TQueryResult` outcome.
+```csharp
+public class SearchProductsQueryHandler : IStreamQueryHandler<SearchProductsQuery, ProductDto>
+{
+    private readonly IProductRepository _repository;
+    
+    public SearchProductsQueryHandler(IProductRepository repository)
+    {
+        _repository = repository;
+    }
+    
+    public async IAsyncEnumerable<ProductDto> StreamAsync(
+        SearchProductsQuery query, 
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var productStream = _repository.SearchAsync(query.SearchTerm, cancellationToken);
+        
+        await foreach (var product in productStream.WithCancellation(cancellationToken))
+        {
+            yield return new ProductDto
+            {
+                Id = product.Id,
+                Name = product.Name,
+                Price = product.Price,
+                Description = product.Description
+            };
+        }
+    }
+}
+```
 
-  ```csharp
-  public class RetrieveUserDetailedPostHandler : IQueryPostHandler<RetrieveUserQuery, UserDetails>
-  {
-      public Task PostHandleAsync(RetrieveUserQuery query, UserDetails result, CancellationToken cancellationToken = default)
-      {
-          // Processing based on query and result...
-      }
-  }
-  ```
+### Pre-Handlers
 
-### Query Error Handlers
+Pre-handlers execute before the main query handler, useful for validation, logging, or enriching queries:
 
-These handlers allow interception and handling of errors that might arise during the query processing lifecycle.
+#### Type-specific pre-handler:
 
-- `IQueryErrorHandler<TQuery>`: Triggered for a specific query encountering an error.
+```csharp
+public class GetProductQueryValidator : IQueryPreHandler<GetProductQuery>
+{
+    public Task PreHandleAsync(GetProductQuery query, CancellationToken cancellationToken = default)
+    {
+        if (query.ProductId == Guid.Empty)
+            throw new ValidationException("Product ID must be specified");
+            
+        return Task.CompletedTask;
+    }
+}
+```
 
-  ```csharp
-  public class RetrieveUserErrorHandler : IQueryErrorHandler<RetrieveUserQuery>
-  {
-      public Task HandleErrorAsync(RetrieveUserQuery query, Exception exception, CancellationToken cancellationToken = default)
-      {
-          // Handle error for RetrieveUserQuery...
-      }
-  }
-  ```
+#### Global pre-handler:
 
-- `IQueryErrorHandler<TQuery, TQueryResult>`: Activated when a specific `TQuery` targeting a `TQueryResult` runs into an error.
+```csharp
+public class QueryLoggingPreHandler : IQueryPreHandler
+{
+    private readonly ILogger<QueryLoggingPreHandler> _logger;
+    
+    public QueryLoggingPreHandler(ILogger<QueryLoggingPreHandler> logger)
+    {
+        _logger = logger;
+    }
+    
+    public Task PreHandleAsync(IQuery query, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("Query of type {QueryType} received at {Timestamp}", 
+            query.GetType().Name, DateTime.UtcNow);
+        return Task.CompletedTask;
+    }
+}
+```
 
-  ```csharp
-  public class RetrieveUserDetailedErrorHandler : IQueryErrorHandler<RetrieveUserQuery, UserDetails>
-  {
-      public Task HandleErrorAsync(RetrieveUserQuery query, UserDetails result, Exception exception, CancellationToken cancellationToken = default)
-      {
-          // Handle error based on query and result...
-      }
-  }
-  ```
+### Post-Handlers
 
-- `IQueryErrorHandler`: Acts as a catch-all error handler for all queries.
+Post-handlers execute after the main query handler, useful for caching, metrics, or result transformation:
 
-  ```csharp
-  public class GeneralErrorHandler : IQueryErrorHandler
-  {
-      public Task HandleErrorAsync(IQuery query, object result, Exception exception, CancellationToken cancellationToken = default)
-      {
-          // General error handling for all queries...
-      }
-  }
-  ```
+#### Type-specific post-handler:
+
+```csharp
+public class GetProductQueryCacheHandler : IQueryPostHandler<GetProductQuery, ProductDto>
+{
+    private readonly ICache _cache;
+    
+    public GetProductQueryCacheHandler(ICache cache)
+    {
+        _cache = cache;
+    }
+    
+    public Task PostHandleAsync(GetProductQuery query, ProductDto? result, 
+                             CancellationToken cancellationToken = default)
+    {
+        if (result != null)
+        {
+            // Cache the result for future requests
+            _cache.Set($"Product:{result.Id}", result, TimeSpan.FromMinutes(10));
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+#### Global post-handler:
+
+```csharp
+public class QueryMetricsPostHandler : IQueryPostHandler
+{
+    private readonly IMetricsRecorder _metrics;
+    
+    public QueryMetricsPostHandler(IMetricsRecorder metrics)
+    {
+        _metrics = metrics;
+    }
+    
+    public Task PostHandleAsync(IQuery query, object? result, 
+                             CancellationToken cancellationToken = default)
+    {
+        _metrics.RecordQueryExecution(query.GetType().Name);
+        return Task.CompletedTask;
+    }
+}
+```
+
+### Error Handlers
+
+Error handlers catch and process exceptions thrown during query execution:
+
+#### Type-specific error handler:
+
+```csharp
+public class GetProductQueryErrorHandler : IQueryErrorHandler<GetProductQuery>
+{
+    private readonly ILogger<GetProductQueryErrorHandler> _logger;
+    
+    public GetProductQueryErrorHandler(ILogger<GetProductQueryErrorHandler> logger)
+    {
+        _logger = logger;
+    }
+    
+    public Task HandleErrorAsync(GetProductQuery query, object? result,
+                              Exception exception, CancellationToken cancellationToken = default)
+    {
+        if (exception is ProductNotFoundException)
+        {
+            _logger.LogWarning("Product not found: {ProductId}", query.ProductId);
+        }
+        else
+        {
+            _logger.LogError(exception, "Error retrieving product {ProductId}", query.ProductId);
+        }
+        
+        return Task.CompletedTask;
+    }
+}
+```
+
+#### Global error handler:
+
+```csharp
+public class GlobalQueryErrorHandler : IQueryErrorHandler
+{
+    private readonly ILogger<GlobalQueryErrorHandler> _logger;
+    
+    public GlobalQueryErrorHandler(ILogger<GlobalQueryErrorHandler> logger)
+    {
+        _logger = logger;
+    }
+    
+    public Task HandleErrorAsync(IQuery query, object? result,
+                              Exception exception, CancellationToken cancellationToken = default)
+    {
+        _logger.LogError(exception, "Error executing query of type {QueryType}", 
+            query.GetType().Name);
+        return Task.CompletedTask;
+    }
+}
+```
+
+## Query Mediator
+
+The `IQueryMediator` interface provides methods to execute queries:
+
+```csharp
+public interface IQueryMediator : IRegistrableQueryConstruct
+{
+    Task<TQueryResult?> QueryAsync<TQueryResult>(IQuery<TQueryResult> query, 
+                                              QueryMediationSettings? queryMediationSettings = null, 
+                                              CancellationToken cancellationToken = default);
+                                              
+    IAsyncEnumerable<TQueryResult> StreamAsync<TQueryResult>(IStreamQuery<TQueryResult> query, 
+                                                          QueryMediationSettings? queryMediationSettings = null, 
+                                                          CancellationToken cancellationToken = default);
+}
+```
+
+### Usage Examples
+
+```csharp
+// Execute a regular query
+var product = await _queryMediator.QueryAsync(new GetProductQuery { ProductId = productId });
+
+// Execute a stream query
+await foreach (var product in _queryMediator.StreamAsync(
+    new SearchProductsQuery { SearchTerm = "phone" }))
+{
+    // Process each product as it arrives
+    Console.WriteLine(product.Name);
+}
+
+// Execute a query with tag
+var result = await _queryMediator.QueryAsync(
+    new GetProductQuery { ProductId = productId }, 
+    "CacheEnabled");
+```
+
+## Advanced Features
+
+### Execution Context
+
+Like with commands, the execution context is available throughout the query handling process:
+
+```csharp
+// Access execution context in any handler
+var executionContext = AmbientExecutionContext.Current;
+```
+
+Example of using execution context for caching decisions:
+
+```csharp
+public class CachingPreHandler : IQueryPreHandler<GetProductQuery>
+{
+    private readonly ICache _cache;
+    
+    public CachingPreHandler(ICache cache)
+    {
+        _cache = cache;
+    }
+    
+    public Task PreHandleAsync(GetProductQuery query, CancellationToken cancellationToken = default)
+    {
+        // Check if caching is enabled via tag
+        if (AmbientExecutionContext.Current.Tags.Contains("CacheEnabled"))
+        {
+            var cachedProduct = _cache.Get<ProductDto>($"Product:{query.ProductId}");
+            if (cachedProduct != null)
+            {
+                // Return the cached result and skip further processing
+                AmbientExecutionContext.Current.Abort(cachedProduct);
+            }
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+### Generic Queries
+
+LiteBus supports generic queries for flexible data retrieval:
+
+```csharp
+public class GetEntityByIdQuery<TEntity, TKey> : IQuery<TEntity> 
+    where TEntity : class
+{
+    public required TKey Id { get; init; }
+}
+
+public class GetEntityByIdQueryHandler<TEntity, TKey> : IQueryHandler<GetEntityByIdQuery<TEntity, TKey>, TEntity> 
+    where TEntity : class
+{
+    private readonly IRepository<TEntity, TKey> _repository;
+    
+    public GetEntityByIdQueryHandler(IRepository<TEntity, TKey> repository)
+    {
+        _repository = repository;
+    }
+    
+    public Task<TEntity> HandleAsync(GetEntityByIdQuery<TEntity, TKey> query, 
+                                   CancellationToken cancellationToken = default)
+    {
+        return _repository.GetByIdAsync(query.Id, cancellationToken);
+    }
+}
+```
+
+Usage:
+
+```csharp
+var product = await _queryMediator.QueryAsync(
+    new GetEntityByIdQuery<Product, Guid> { Id = productId });
+```
+
+### Tag-Based Query Handling
+
+Filter query handlers based on the execution context using tags:
+
+```csharp
+[HandlerTag("DetailedView")]
+public class DetailedProductQueryHandler : IQueryHandler<GetProductQuery, ProductDto>
+{
+    // Return detailed product information
+}
+
+[HandlerTag("SummaryView")]
+public class SummaryProductQueryHandler : IQueryHandler<GetProductQuery, ProductDto>
+{
+    // Return simplified product information
+}
+```
+
+Execute with specific tag:
+
+```csharp
+// Using settings object
+var result = await _queryMediator.QueryAsync(query, new QueryMediationSettings
+{
+    Filters = { Tags = ["DetailedView"] }
+});
+
+// Or using extension method
+var result = await _queryMediator.QueryAsync(query, "DetailedView");
+```
+
+### Handler Ordering
+
+Control the execution sequence of pre-handlers and post-handlers using the `HandlerOrder` attribute:
+
+```csharp
+// Pre-handlers execute in ascending order
+[HandlerOrder(1)]
+public class SecurityPreHandler : IQueryPreHandler<GetUserQuery>
+{
+    // Executes first - check permissions
+}
+
+[HandlerOrder(2)]
+public class LoggingPreHandler : IQueryPreHandler<GetUserQuery>
+{
+    // Executes second - log the request
+}
+
+// Post-handlers also execute in ascending order
+[HandlerOrder(1)]
+public class MetricsPostHandler : IQueryPostHandler<GetUserQuery, UserDto>
+{
+    // Executes first after main handler - record metrics
+}
+
+[HandlerOrder(2)]
+public class EnrichmentPostHandler : IQueryPostHandler<GetUserQuery, UserDto>
+{
+    // Executes second after main handler - enrich the result
+}
+```
+
+### Aborting Query Execution
+
+Query execution can be aborted during any phase:
+
+```csharp
+public class CacheCheckPreHandler : IQueryPreHandler<GetProductQuery>
+{
+    private readonly ICache _cache;
+    
+    public CacheCheckPreHandler(ICache cache)
+    {
+        _cache = cache;
+    }
+    
+    public Task PreHandleAsync(GetProductQuery query, CancellationToken cancellationToken = default)
+    {
+        var cachedResult = _cache.Get<ProductDto>($"Product:{query.ProductId}");
+        if (cachedResult != null)
+        {
+            // Return cached result and abort query execution
+            AmbientExecutionContext.Current.Abort(cachedResult);
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+For stream queries, aborting will stop the stream generation:
+
+```csharp
+public class AuthorizationPreHandler : IQueryPreHandler<StreamProductsQuery>
+{
+    public Task PreHandleAsync(StreamProductsQuery query, CancellationToken cancellationToken = default)
+    {
+        if (!UserHasPermission())
+        {
+            // Abort the stream query - will return empty stream
+            AmbientExecutionContext.Current.Abort();
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+## Query Mediation Settings
+
+`QueryMediationSettings` controls how queries are processed:
+
+```csharp
+var settings = new QueryMediationSettings
+{
+    Filters = 
+    {
+        Tags = ["DataMart", "ReadOnly"]  // Only handlers with these tags will execute
+    }
+};
+
+var result = await _queryMediator.QueryAsync(query, settings);
+```
+
+## Best Practices
+
+1. **Keep queries focused** - Each query should retrieve a specific set of data
+2. **Use descriptive names** - Name queries with nouns describing the data (e.g., `GetProductQuery`)
+3. **Return DTOs** - Return data transfer objects rather than domain entities
+4. **Consider caching** - Use post-handlers to cache query results when appropriate
+5. **Use stream queries for large datasets** - Avoid loading large result sets into memory at once
+6. **Keep queries side-effect free** - Queries should never modify state
+7. **Consider pagination** - For large collections, implement pagination parameters
+8. **Use appropriate error handling** - Define clear error handling strategies for queries
