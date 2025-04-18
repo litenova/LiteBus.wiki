@@ -1,7 +1,4 @@
-:::thinking
-I'll skip the Migration and Versioning section and provide the next logical page in the wiki structure. Based on the outline provided earlier, the logical next page would be a roadmap or future plans section.
-:::
-# LiteBus Wiki - Roadmap
+# Roadmap
 
 This section outlines the planned future development for LiteBus.
 
