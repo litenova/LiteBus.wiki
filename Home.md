@@ -5,7 +5,7 @@
 LiteBus is a lightweight, in-process mediator implementing Command Query Separation (CQS) patterns in .NET applications. It provides a structured approach to handling commands, queries, and events.
 
 Key characteristics:
-- Developed for .NET 8
+- Developed in .NET 8
 - No external dependencies
 - Reduced reflection usage
 - Polymorphic message dispatch with covariance/contravariance support
