@@ -74,3 +74,6 @@
 
 ### [Scenarios](https://github.com/litenova/LiteBus/wiki/Scenarios)
 * [Contextual Scenario Handling](https://github.com/litenova/LiteBus/wiki/Scenarios#contextual-scenario-handling)
+
+### [LiteBus and MediatR Differences](https://github.com/litenova/LiteBus/wiki/LiteBus-and-MediatR-Differences)
+
