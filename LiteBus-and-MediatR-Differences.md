@@ -2,7 +2,7 @@
 
 ## Philosophical Differences
 
-**LiteBus** was designed with Domain-Driven Design (DDD) and Command Query Separation (CQS) principles as foundational concepts. It provides semantically named interfaces that align with these patterns and offers fine-grained control over the message handling pipeline, prioritizing runtime performance through minimal reflection usage.
+**LiteBus** was designed with Domain-Driven Design (DDD) and Command Query Separation (CQS) principles as foundational concepts. It provides semantically named interfaces that align with these patterns and offers fine-grained control over the message handling pipeline.
 
 **MediatR** describes itself as "a low-ambition library" focused on decoupling message sending from handling. It takes a more unified approach with a simpler API surface, prioritizing developer experience and broad container support.
 
