@@ -468,6 +468,74 @@ public class CacheLookupPreHandler : ICommandPreHandler<GetProductCommand>
 
 The `Abort` method throws a `LiteBusExecutionAbortedException` which is handled internally by LiteBus, and the execution stops immediately.
 
+### Polymorphic Handler Dispatch
+
+LiteBus supports polymorphic handler dispatch in pre-handlers, post-handlers, and error handlers, allowing you to create handlers that process entire hierarchies of commands:
+
+```csharp
+// Base command
+public abstract class DocumentCommand : ICommand
+{
+    public Guid DocumentId { get; set; }
+    public string UserId { get; set; }
+}
+
+// Derived commands
+public class CreateDocumentCommand : DocumentCommand { /* ... */ }
+public class UpdateDocumentCommand : DocumentCommand { /* ... */ }
+public class DeleteDocumentCommand : DocumentCommand { /* ... */ }
+
+// A single pre-handler that handles all document commands
+public class DocumentAuthorizationPreHandler : ICommandPreHandler<DocumentCommand>
+{
+    private readonly IAuthorizationService _authService;
+    
+    public DocumentAuthorizationPreHandler(IAuthorizationService authService)
+    {
+        _authService = authService;
+    }
+    
+    public async Task PreHandleAsync(DocumentCommand command, CancellationToken cancellationToken = default)
+    {
+        // This handler will be invoked for any command that inherits from DocumentCommand
+        if (!await _authService.CanAccessDocument(command.UserId, command.DocumentId))
+        {
+            throw new UnauthorizedAccessException("User does not have permission to access this document");
+        }
+    }
+}
+```
+
+The same principle applies to post-handlers and error handlers:
+
+```csharp
+// Post-handler for all document commands
+public class DocumentAuditPostHandler : ICommandPostHandler<DocumentCommand>
+{
+    private readonly IAuditLogger _auditLogger;
+    
+    public DocumentAuditPostHandler(IAuditLogger auditLogger)
+    {
+        _auditLogger = auditLogger;
+    }
+    
+    public Task PostHandleAsync(DocumentCommand command, object? messageResult, 
+                               CancellationToken cancellationToken = default)
+    {
+        // Log audit information for any document command
+        string action = command switch
+        {
+            CreateDocumentCommand => "Created",
+            UpdateDocumentCommand => "Updated",
+            DeleteDocumentCommand => "Deleted",
+            _ => "Accessed"
+        };
+        
+        return _auditLogger.LogAsync(command.UserId, command.DocumentId, action);
+    }
+}
+```
+
 ## Command Mediation Settings
 
 `CommandMediationSettings` allows you to control how commands are processed:
