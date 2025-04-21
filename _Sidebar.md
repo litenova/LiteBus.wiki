@@ -22,6 +22,7 @@
     * [Tag-Based Command Handling](https://github.com/litenova/LiteBus/wiki/Command-Module#tag-based-command-handling)
     * [Handler Ordering](https://github.com/litenova/LiteBus/wiki/Command-Module#handler-ordering)
     * [Aborting Command Execution](https://github.com/litenova/LiteBus/wiki/Command-Module#aborting-command-execution)
+    * [Polymorphic Handler Dispatch] (https://github.com/litenova/LiteBus/wiki/Command-Module#polymorphic-handler-dispatch)
 * [Best Practices](https://github.com/litenova/LiteBus/wiki/Command-Module#best-practices)
 
 ### [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module)
