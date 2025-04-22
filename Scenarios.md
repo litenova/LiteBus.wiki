@@ -2,7 +2,7 @@
 
 ## Contextual Scenario Handling
 
-In real-world applications, the same message (command, query, or event) often needs to be processed differently depending on the context in which it's invoked. LiteBus provides two powerful mechanisms to handle these contextual scenarios elegantly: tag-based filtering and predicate-based filtering.
+In real-world applications, the same message (command, query, or event) often needs to be processed differently depending on the context in which it's invoked. LiteBus provides two mechanisms to handle these contextual scenarios: tag-based filtering and predicate-based filtering.
 
 ### Understanding Contextual Processing
 
