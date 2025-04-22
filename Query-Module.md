@@ -468,6 +468,120 @@ public class AuthorizationPreHandler : IQueryPreHandler<StreamProductsQuery>
 }
 ```
 
+### Polymorphic Handler Dispatch
+
+LiteBus supports polymorphic handler dispatch in query pre-handlers, post-handlers, and error handlers, allowing you to create handlers that process entire hierarchies of queries:
+
+```csharp
+// Base query for all entity retrieval operations
+public abstract class EntityQuery<TResult> : IQuery<TResult>
+{
+    public Guid Id { get; set; }
+    public bool IncludeDeleted { get; set; }
+}
+
+// Derived queries for specific entity types
+public class GetProductQuery : EntityQuery<ProductDto> { }
+public class GetCustomerQuery : EntityQuery<CustomerDto> { }
+public class GetOrderQuery : EntityQuery<OrderDto> { }
+
+// A single pre-handler that handles all entity queries
+public class EntityQueryCachePreHandler<TResult> : IQueryPreHandler<EntityQuery<TResult>>
+{
+    private readonly ICacheService _cacheService;
+    
+    public EntityQueryCachePreHandler(ICacheService cacheService)
+    {
+        _cacheService = cacheService;
+    }
+    
+    public Task PreHandleAsync(EntityQuery<TResult> query, CancellationToken cancellationToken = default)
+    {
+        var cacheKey = $"{query.GetType().Name}:{query.Id}";
+        var cachedResult = _cacheService.Get<TResult>(cacheKey);
+        
+        if (cachedResult != null && (!query.IncludeDeleted || _cacheService.Get<bool>($"{cacheKey}:IsDeleted") == false))
+        {
+            AmbientExecutionContext.Current.Abort(cachedResult);
+        }
+        
+        return Task.CompletedTask;
+    }
+}
+```
+
+Take the following example of a financial reporting application where polymorphic handler dispatch enables consistent validation and authorization:
+
+```csharp
+// Base financial report query
+public abstract class FinancialReportQuery<TResult> : IQuery<TResult>
+{
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+    public string UserId { get; set; }
+}
+
+// Specific report queries
+public class RevenueForecastQuery : FinancialReportQuery<RevenueForecastDto> 
+{
+    public List<string> ProductLines { get; set; } = new();
+}
+
+public class ExpenseReportQuery : FinancialReportQuery<ExpenseReportDto> 
+{
+    public List<string> Departments { get; set; } = new();
+}
+
+// Permission validation for all financial reports
+public class FinancialReportPermissionPreHandler<TResult> : IQueryPreHandler<FinancialReportQuery<TResult>>
+{
+    private readonly IPermissionService _permissionService;
+    
+    public FinancialReportPermissionPreHandler(IPermissionService permissionService)
+    {
+        _permissionService = permissionService;
+    }
+    
+    public async Task PreHandleAsync(FinancialReportQuery<TResult> query, CancellationToken cancellationToken = default)
+    {
+        var permissions = await _permissionService.GetUserPermissions(query.UserId);
+        
+        if (!permissions.Contains("ViewFinancialReports"))
+        {
+            throw new UnauthorizedAccessException("User does not have permission to view financial reports");
+        }
+        
+        // Additional checks for specific report types
+        if (query is ExpenseReportQuery && !permissions.Contains("ViewExpenseReports"))
+        {
+            throw new UnauthorizedAccessException("User does not have permission to view expense reports");
+        }
+    }
+}
+
+// Date range validation for all financial reports
+public class DateRangeValidationPreHandler<TResult> : IQueryPreHandler<FinancialReportQuery<TResult>>
+{
+    public Task PreHandleAsync(FinancialReportQuery<TResult> query, CancellationToken cancellationToken = default)
+    {
+        if (query.StartDate > query.EndDate)
+        {
+            throw new ValidationException("Start date must be before end date");
+        }
+        
+        var threeYearsAgo = DateTime.UtcNow.AddYears(-3);
+        if (query.StartDate < threeYearsAgo)
+        {
+            throw new ValidationException("Historical data is only available for the past 3 years");
+        }
+        
+        return Task.CompletedTask;
+    }
+}
+```
+
+This polymorphic behavior is enabled by the type system's contravariance, indicated by the `in` keyword in handler interfaces like `IQueryPreHandler<in TQuery>`. When multiple handlers could apply to a query based on its inheritance hierarchy, LiteBus selects the most specific applicable handler first.
+
 ## Query Mediation Settings
 
 `QueryMediationSettings` controls how queries are processed:
