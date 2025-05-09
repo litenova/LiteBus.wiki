@@ -369,34 +369,37 @@ await _eventMediator.PublishAsync(new SystemAlertEvent { /* ... */ }, new EventM
 
 ### Generic Events
 
-LiteBus supports generic events for flexible event modeling:
+LiteBus supports generic events for flexible event modeling. When using generic events, the corresponding handlers must also be generic with matching type parameters:
 
 ```csharp
+// Generic event
 public class EntityCreatedEvent<TEntity> : IEvent where TEntity : class
 {
     public required TEntity Entity { get; init; }
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }
 
-public class ProductCreatedHandler : IEventHandler<EntityCreatedEvent<Product>>
+// Generic handler - must match the generic structure of the event
+public class EntityCreatedHandler<TEntity> : IEventHandler<EntityCreatedEvent<TEntity>> 
+    where TEntity : class
 {
-    public Task HandleAsync(EntityCreatedEvent<Product> @event, CancellationToken cancellationToken = default)
+    public Task HandleAsync(EntityCreatedEvent<TEntity> @event, CancellationToken cancellationToken = default)
     {
-        var product = @event.Entity;
-        // Process product creation
+        var entity = @event.Entity;
+        // Process entity creation
         return Task.CompletedTask;
     }
 }
 
-public class UserCreatedHandler : IEventHandler<EntityCreatedEvent<User>>
+// Registration in module configuration
+services.AddLiteBus(configuration =>
 {
-    public Task HandleAsync(EntityCreatedEvent<User> @event, CancellationToken cancellationToken = default)
+    configuration.AddEventModule(builder =>
     {
-        var user = @event.Entity;
-        // Process user creation
-        return Task.CompletedTask;
-    }
-}
+        // Register the generic handler
+        builder.Register(typeof(EntityCreatedHandler<>));
+    });
+});
 
 // Usage
 await _eventMediator.PublishAsync(new EntityCreatedEvent<Product> 
@@ -405,6 +408,21 @@ await _eventMediator.PublishAsync(new EntityCreatedEvent<Product>
 });
 ```
 
+Note that you cannot currently use a non-generic handler with a generic event. For example, this will cause an error:
+
+```csharp
+// This approach will NOT work
+public class ProductCreatedHandler : IEventHandler<EntityCreatedEvent<Product>>
+{
+    public Task HandleAsync(EntityCreatedEvent<Product> @event, CancellationToken cancellationToken = default)
+    {
+        // This will cause a runtime error
+        return Task.CompletedTask;
+    }
+}
+```
+
+If you need specific handling for different entity types, use the generic handler pattern shown above, or create separate concrete event types for each entity.
 ### Execution Context
 
 Events have access to the same execution context as commands and queries:
