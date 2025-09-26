@@ -1,89 +1,41 @@
 # LiteBus and MediatR Differences
 
+While both LiteBus and MediatR are in-process mediator libraries for .NET, they have different philosophies, architectures, and feature sets.
+
 ## Philosophical Differences
 
-**LiteBus** was designed with Domain-Driven Design (DDD) and Command Query Separation (CQS) principles as foundational concepts. It provides semantically named interfaces that align with these patterns and offers fine-grained control over the message handling pipeline.
-
-**MediatR** describes itself as "a low-ambition library" focused on decoupling message sending from handling. It takes a more unified approach with a simpler API surface.
+- **LiteBus**: Designed with Domain-Driven Design (DDD) and Command Query Separation (CQS) as first-class citizens. It provides a rich, semantic type system and fine-grained control over the message handling pipeline, prioritizing flexibility and performance.
+- **MediatR**: Describes itself as a "low-ambition library" focused on simple in-process messaging. It offers a more unified and simpler API, prioritizing ease of use and broad adoption.
 
 ## Architectural Approaches
 
-### LiteBus
-- Modular architecture with separate abstractions for different message types
-- Semantic interfaces aligned with DDD/CQS patterns (ICommand, IQuery, IEvent)
-- Support for raw messages through the core messaging layer for extensibility
-- Descriptor-based handler resolution with type caching
-
-### MediatR
-- Unified approach with requests and notifications as primary concepts
-- Behavior-based pipeline customization
-- Simpler API with fewer concepts to learn
-- Direct handler resolution through container
-
-## Type System Utilization
-
-### LiteBus
-- Extensive use of contravariance/covariance throughout the type system
-- Support for polymorphic message handling through variance
-- Raw message handling capabilities through the core messaging layer
-
-### MediatR
-- Basic contravariance in handler interfaces
-- Support for generic requests and handlers
-- Unified handler interfaces for different message types
-
-## Message Processing Pipeline
-
-### LiteBus
-- Separate pre-handlers, post-handlers, and error handlers for each message type
-- Contextual execution with ambient context for data sharing
-- Flow control capabilities (abort, skip handlers)
-- Handler filtering through tags and predicates
-
-### MediatR
-- Pipeline behaviors for cross-cutting concerns
-- Pre-processors and post-processors
-- Exception handlers and exception actions
-- Behavior ordering during registration
-
-## Implementation Differences
-
-### LiteBus
-- Minimal reflection usage, primarily during startup/registration
-- Direct method invocation during message handling
-- Lazy handler instantiation
-- Contextual data sharing through execution context
-
-### MediatR
-- More direct use of reflection throughout the pipeline
-- Focus on simplicity over specialized optimizations
-- Support for custom notification publishers
-- Broad container support
+| Aspect | LiteBus | MediatR |
+| :--- | :--- | :--- |
+| **DI Integration** | DI-agnostic runtime with adapters for specific containers (e.g., Microsoft DI, Autofac). | Tightly coupled with DI containers, with broad support for many. |
+| **Modularity** | Highly modular (Commands, Queries, Events are separate). You can use only what you need. | More monolithic. The core concepts of Request/Notification are universal. |
+| **Handler Resolution** | Uses a central `MessageRegistry` with cached descriptors to minimize runtime reflection. | Relies more on the DI container's `IServiceProvider` for handler resolution at runtime. |
 
 ## Feature Comparison
 
-| Aspect | LiteBus | MediatR |
-|--------|---------|---------|
-| **Core Design** | Modular with separate abstractions | Unified with requests and notifications |
-| **Message Types** | Commands, Queries, Events, Raw Messages | Requests, Notifications, Streams |
-| **Pipeline Customization** | Pre/post/error handlers | Behaviors, pre/post processors |
-| **Type System Usage** | Extensive variance support | Basic contravariance |
-| **Reflection Usage** | Minimal, primarily at startup | Throughout the pipeline |
-| **Contextual Processing** | Execution context, tagging, predicates | Limited |
-| **Flow Control** | Abort capabilities, handler filtering | Limited |
-| **Raw Message Support** | Yes, through core messaging layer | No |
-| **Container Support** | Primarily Microsoft DI | Broad container support |
+| Feature | LiteBus | MediatR |
+| :--- | :--- | :--- |
+| **Message Types** | `ICommand`, `IQuery`, `IStreamQuery`, `IEvent`, and POCOs. Clear separation of concerns. | `IRequest<T>`, `IStreamRequest<T>`, `INotification`. More generic. |
+| **Pipeline Customization** | **Pre-handlers, Post-handlers, and Error handlers** for each message type. | **Pipeline Behaviors** (`IPipelineBehavior<,>`) that wrap requests. |
+| **Event Concurrency** | **Advanced control**: `Sequential` or `Parallel` execution for priority groups and handlers within groups. | A single `NotificationPublisher.Strategy` (Parallel, SyncContinueOnException, etc.). |
+| **Handler Filtering** | **Built-in support** for filtering handlers via `[HandlerTag]` attributes and dynamic `HandlerPredicate` functions. | No built-in equivalent. Requires custom logic within a pipeline behavior. |
+| **Polymorphic Dispatch** | **Supported** for pre/post/error handlers, allowing handlers for base types to process derived messages. | Not directly supported. A request for `BaseType` will not trigger a handler for `DerivedType`. |
+| **Durable Messaging** | **Built-in Command Inbox** feature for guaranteed, deferred command execution. | No built-in equivalent. Requires external libraries like MediatR.Extensions.Microsoft.DependencyInjection.Durable. |
+| **Flow Control** | `AmbientExecutionContext.Abort()` allows any handler to terminate the pipeline, optionally returning a result. | Not directly supported. A pipeline behavior can short-circuit by not calling `next()`. |
 
 ## Use Case Considerations
 
-LiteBus may be more suitable when:
-- Building a DDD/CQS-focused application
-- Runtime performance is critical
-- Fine-grained control over message handling is needed
-- Contextual handling for different scenarios is required
-- **LiteBus is not going Commericial**
+**Choose LiteBus when:**
+- You are building a system based on DDD/CQS principles and want a library that reflects that architecture.
+- You need fine-grained control over the execution pipeline, especially for event concurrency.
+- You require advanced features like handler filtering, polymorphic dispatch, or a durable command inbox out of the box.
+- Minimizing runtime reflection and allocations is a primary concern.
 
-MediatR may be more suitable when:
-- A simpler, more unified API is preferred
-- Broad DI container support is needed
-- A larger community and ecosystem is valued
+**Choose MediatR when:**
+- You prefer a simpler, more unified API and have less complex pipeline requirements.
+- You are working on a project that already uses MediatR and benefits from its large ecosystem and community support.
+- You need to support a DI container that LiteBus does not yet have an adapter for.

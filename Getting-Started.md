@@ -1,216 +1,201 @@
 # Getting Started
 
+This guide will walk you through installing LiteBus and implementing your first command, from definition to execution.
+
 ## Installation
 
-LiteBus is distributed as NuGet packages. You can use either the all-in-one package or select specific modules based on your needs.
+LiteBus is DI-agnostic and provides extension packages for specific DI containers. Choose the set of packages that matches your application's container.
 
-### All-in-One Package
-```
-dotnet add package LiteBus
-dotnet add package LiteBus.Extensions.MicrosoftDependencyInjection
-```
+### For Microsoft Dependency Injection (Default)
 
-### Module-Specific Packages
+Install the extension packages for the modules you need. These packages include all necessary dependencies.
 
-**Command Module:**
-```
-dotnet add package LiteBus.Commands.Abstractions
-dotnet add package LiteBus.Commands
-dotnet add package LiteBus.Commands.Extensions.MicrosoftDependencyInjection
-```
+```shell
+# For Commands
+dotnet add package LiteBus.Commands.Extensions.Microsoft.DependencyInjection
 
-**Query Module:**
-```
-dotnet add package LiteBus.Queries.Abstractions
-dotnet add package LiteBus.Queries
-dotnet add package LiteBus.Queries.Extensions.MicrosoftDependencyInjection
+# For Queries
+dotnet add package LiteBus.Queries.Extensions.Microsoft.DependencyInjection
+
+# For Events
+dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 ```
 
-**Event Module:**
-```
-dotnet add package LiteBus.Events.Abstractions
-dotnet add package LiteBus.Events
-dotnet add package LiteBus.Events.Extensions.MicrosoftDependencyInjection
+### For Autofac
+
+Install the Autofac-specific extension packages.
+
+```shell
+# For Commands
+dotnet add package LiteBus.Commands.Extensions.Autofac
+
+# For Queries
+dotnet add package LiteBus.Queries.Extensions.Autofac
+
+# For Events
+dotnet add package LiteBus.Events.Extensions.Autofac
 ```
 
 ## Basic Configuration
 
-### ASP.NET Core Integration
+Register LiteBus and its modules in your application's startup file (e.g., `Program.cs`).
 
-Register LiteBus in your `Program.cs` or `Startup.cs`:
+The `AddCommandModule`, `AddQueryModule`, and `AddEventModule` extensions automatically register the core `MessageModule` if it hasn't been added yet, simplifying configuration.
+
+### Microsoft DI Example (`Program.cs`)
 
 ```csharp
-// Program.cs in ASP.NET Core 8
 var builder = WebApplication.CreateBuilder(args);
 
-// Add LiteBus with all modules
 builder.Services.AddLiteBus(liteBus =>
 {
-    // Register Command Module
+    // Register the Command Module and scan the current assembly for handlers
     liteBus.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
-    
-    // Register Query Module
+
+    // Register the Query Module
     liteBus.AddQueryModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
-    
-    // Register Event Module
+
+    // Register the Event Module
     liteBus.AddEventModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
 });
+
+// ... rest of your configuration
 ```
 
-### Registration Methods
-
-LiteBus provides several ways to register your handlers:
-
-1. **Assembly Scanning** - Register all handlers from an assembly:
-   ```csharp
-   module.RegisterFromAssembly(typeof(Program).Assembly);
-   ```
-
-2. **Individual Registration** - Register specific types:
-   ```csharp
-   module.Register<CreateProductCommandHandler>();
-   module.Register<GetProductQueryHandler>();
-   ```
-
-## Quick Example
-
-Let's implement a simple command to create a product.
-
-### 1. Define the Command
+### Autofac Example
 
 ```csharp
-public class CreateProductCommand : ICommand<ProductDto>
-{
-    public required string Name { get; init; }
-    public required decimal Price { get; init; }
-    public string? Description { get; init; }
-}
+var builder = new ContainerBuilder();
 
-public class ProductDto
+builder.AddLiteBus(liteBus =>
 {
-    public Guid Id { get; set; }
-    public required string Name { get; set; }
-    public required decimal Price { get; set; }
-    public string? Description { get; set; }
-}
+    liteBus.AddCommandModule(module =>
+    {
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+
+var container = builder.Build();
+```
+
+## Quick Example: Creating a Product
+
+Let's implement a complete pipeline for creating a product.
+
+### 1. Define the Command and its Result
+
+The command carries the data, and it specifies what it will return.
+
+```csharp
+// The data transfer object for the result
+public sealed record ProductDto(Guid Id, string Name, decimal Price);
+
+// The command to create a product, which returns a ProductDto
+public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<ProductDto>;
 ```
 
 ### 2. Implement the Command Handler
 
+This class contains the core business logic.
+
 ```csharp
-public class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
+public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
 {
     private readonly IProductRepository _repository;
-    
+
     public CreateProductCommandHandler(IProductRepository repository)
     {
         _repository = repository;
     }
-    
+
     public async Task<ProductDto> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = command.Name,
-            Price = command.Price,
-            Description = command.Description
-        };
-        
-        await _repository.SaveAsync(product, cancellationToken);
-        
-        return new ProductDto
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Price = product.Price,
-            Description = product.Description
-        };
+        var product = new Product(command.Name, command.Price);
+        await _repository.AddAsync(product, cancellationToken);
+        return new ProductDto(product.Id, product.Name, product.Price);
     }
 }
 ```
 
-### 3. Optional Pre-Handler for Validation
+### 3. (Optional) Add a Validator (Pre-Handler)
+
+This pre-handler runs before the main handler to validate the input.
 
 ```csharp
-public class CreateProductCommandValidator : ICommandPreHandler<CreateProductCommand>
+public sealed class CreateProductValidator : ICommandValidator<CreateProductCommand>
 {
-    public Task PreHandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
+    public Task ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrEmpty(command.Name))
-            throw new ValidationException("Product name is required");
-            
+        if (string.IsNullOrWhiteSpace(command.Name))
+        {
+            throw new ValidationException("Product name cannot be empty.");
+        }
         if (command.Price <= 0)
-            throw new ValidationException("Product price must be greater than zero");
-            
+        {
+            throw new ValidationException("Price must be positive.");
+        }
         return Task.CompletedTask;
     }
 }
 ```
 
-### 4. Optional Post-Handler for Additional Actions
+### 4. (Optional) Add a Notifier (Post-Handler)
+
+This post-handler runs after the main handler to perform side effects, like publishing an event.
 
 ```csharp
-public class CreateProductCommandNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
+public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
 {
-    private readonly IEventMediator _eventMediator;
-    
-    public CreateProductCommandNotifier(IEventMediator eventMediator)
+    private readonly IEventPublisher _eventPublisher;
+
+    public ProductCreationNotifier(IEventPublisher eventPublisher)
     {
-        _eventMediator = eventMediator;
+        _eventPublisher = eventPublisher;
     }
-    
-    public async Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
+
+    public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
     {
-        if (result != null)
+        if (result is not null)
         {
-            await _eventMediator.PublishAsync(new ProductCreatedEvent
-            {
-                ProductId = result.Id,
-                ProductName = result.Name
-            }, cancellationToken);
+            // Publish an event to notify other parts of the system
+            return _eventPublisher.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
         }
+        return Task.CompletedTask;
     }
 }
 ```
 
-### 5. Using the Command Mediator
+### 5. Use the Mediator
+
+Inject `ICommandMediator` into your controller or service and send the command.
 
 ```csharp
-// In a controller or service
+[ApiController]
+[Route("products")]
 public class ProductsController : ControllerBase
 {
     private readonly ICommandMediator _commandMediator;
-    
+
     public ProductsController(ICommandMediator commandMediator)
     {
         _commandMediator = commandMediator;
     }
-    
+
     [HttpPost]
-    public async Task<ActionResult<ProductDto>> CreateProduct(CreateProductCommand command)
+    public async Task<ActionResult<ProductDto>> Create(CreateProductCommand command)
     {
-        var product = await _commandMediator.SendAsync(command);
-        return Ok(product);
+        var productDto = await _commandMediator.SendAsync(command);
+        return CreatedAtAction(nameof(GetById), new { id = productDto.Id }, productDto);
     }
 }
 ```
-
-## Next Steps
-
-After setting up LiteBus and implementing your first command, explore:
-
-- Adding queries for data retrieval
-- Publishing events for notifications
-- Implementing error handlers
-- Using handler tags for conditional execution
-- Working with generic commands/queries
+When you send the `CreateProductCommand`, LiteBus will automatically execute the validator, then the handler, and finally the notifier in a single, transactional pipeline.

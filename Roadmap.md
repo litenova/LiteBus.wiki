@@ -23,6 +23,7 @@ Planned support for the outbox pattern to ensure reliable message delivery in di
 ### Enhanced Parallelism
 
 Improved capabilities for parallel message processing, including:
+
 - Configurable parallelism settings
 - Thread-pool optimizations
 - Better control over concurrent execution
@@ -40,8 +41,8 @@ LiteBus welcomes community contributions. Areas where community help would be pa
 
 If you have feature requests or suggestions for LiteBus, please submit them through:
 
-1. GitHub Issues: [https://github.com/litenova/LiteBus/issues](https://github.com/litenova/LiteBus/issues)
-2. Discussions: [https://github.com/litenova/LiteBus/discussions](https://github.com/litenova/LiteBus/discussions)
+1.  GitHub Issues: [https://github.com/litenova/LiteBus/issues](https://github.com/litenova/LiteBus/issues)
+2.  Discussions: [https://github.com/litenova/LiteBus/discussions](https://github.com/litenova/LiteBus/discussions)
 
 All feature requests will be evaluated based on alignment with the project's goals, maintainability, and community benefit.
 
