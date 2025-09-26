@@ -24,7 +24,7 @@ While both LiteBus and MediatR are in-process mediator libraries for .NET, they 
 | **Event Concurrency** | **Advanced control**: `Sequential` or `Parallel` execution for priority groups and handlers within groups. | A single `NotificationPublisher.Strategy` (Parallel, SyncContinueOnException, etc.). |
 | **Handler Filtering** | **Built-in support** for filtering handlers via `[HandlerTag]` attributes and dynamic `HandlerPredicate` functions. | No built-in equivalent. Requires custom logic within a pipeline behavior. |
 | **Polymorphic Dispatch** | **Supported** for pre/post/error handlers, allowing handlers for base types to process derived messages. | Not directly supported. A request for `BaseType` will not trigger a handler for `DerivedType`. |
-| **Durable Messaging** | **Built-in Command Inbox** feature for guaranteed, deferred command execution. | No built-in equivalent. Requires external libraries like MediatR.Extensions.Microsoft.DependencyInjection.Durable. |
+| **Durable Messaging** | **Built-in Command Inbox** feature for guaranteed, deferred command execution. | No built-in equivalent. Requires external libraries. |
 | **Flow Control** | `AmbientExecutionContext.Abort()` allows any handler to terminate the pipeline, optionally returning a result. | Not directly supported. A pipeline behavior can short-circuit by not calling `next()`. |
 
 ## Use Case Considerations
