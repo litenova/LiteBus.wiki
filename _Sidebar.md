@@ -1,6 +1,6 @@
 ### Introduction
 * [Home](https://github.com/litenova/LiteBus/wiki)
-* [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/Cheat-Sheet)
+* [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/LiteBus-Cheat-Sheet)
 * [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started)
 * [Migration Guides](https://github.com/litenova/LiteBus/wiki/Migration-Guides)
   * [v4.0 Migration Guide](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v4)
