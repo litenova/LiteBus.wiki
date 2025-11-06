@@ -199,3 +199,6 @@ public class ProductsController : ControllerBase
 }
 ```
 When you send the `CreateProductCommand`, LiteBus will automatically execute the validator, then the handler, and finally the notifier in a single, transactional pipeline.
+
+---
+Now that you've built your first pipeline, check out the [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/Cheat-Sheet) for a quick reference of all available features.
