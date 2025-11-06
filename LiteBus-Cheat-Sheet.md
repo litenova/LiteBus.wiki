@@ -1,5 +1,3 @@
-# LiteBus Cheat Sheet
-
 This document provides a concise overview of LiteBus's core constructs, features, and APIs.
 
 ---
