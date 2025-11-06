@@ -53,3 +53,7 @@ LiteBus is composed of independent but interoperable modules that you can adopt 
 - **`LiteBus.Commands`**: Adds support for state-changing commands and the durable inbox.
 - **`LiteBus.Queries`**: Adds support for data retrieval queries and streams.
 - **`LiteBus.Events`**: Adds support for publish-subscribe eventing with advanced mediation.
+
+---
+
+For a condensed overview of all features and APIs, see the [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/Cheat-Sheet).
