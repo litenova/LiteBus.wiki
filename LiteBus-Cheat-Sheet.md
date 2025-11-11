@@ -1,4 +1,23 @@
-This document provides a concise overview of LiteBus's core constructs, features, and APIs.
+
+### Architecture & Layers
+
+LiteBus is designed to fit cleanly into modern application architectures. It acts as the "Application Layer" orchestrator, decoupling your API/UI from your business logic.
+
+-   **Presentation Layer (API/UI):** Injects and uses mediator interfaces (`ICommandMediator`, `IQueryMediator`, `IEventPublisher`) to send messages. It is completely unaware of the business logic implementation.
+-   **Application Layer (Your Code + LiteBus):**
+    -   **Messages:** Simple, immutable DTOs (`ICommand`, `IQuery`, `IEvent`) that represent user intent or system facts.
+    -   **Mediators:** The entry point into LiteBus. They find the correct handlers and manage the execution pipeline.
+    -   **Pipeline:** For each message, LiteBus invokes a sequence of handlers: **Pre-Handlers → Main Handler → Post-Handlers**. If an error occurs, **Error Handlers** are invoked.
+    -   **Handlers:** The core of your business logic. They depend on infrastructure contracts (`IRepository`, etc.) but not on the presentation layer.
+-   **Infrastructure/Domain Layer:** Contains your domain model, database access, and external service clients. Handlers use interfaces defined here.
+
+#### NuGet Package Layers
+
+LiteBus is modular, so you only install what you need. The layers are:
+
+1.  **Abstractions (`.Abstractions`):** Contains only the interfaces (`ICommand`, `IQuery`, `IEvent`, `ICommandHandler`, etc.). Your domain and application layers can depend on these without pulling in the full library.
+2.  **Core Logic (`LiteBus.Commands`, `.Queries`, `.Events`):** The main implementation of the mediator and pipeline logic.
+3.  **DI Extensions (`.Extensions.Microsoft.DependencyInjection`, `.Autofac`):** Glue code that integrates LiteBus with a specific dependency injection container.
 
 ---
 
@@ -23,12 +42,14 @@ dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
+// LiteBus is DI-agnostic. This example uses the Microsoft DI extensions.
 builder.Services.AddLiteBus(liteBus =>
 {
     // Scan an assembly for all commands, queries, events, and their handlers
-    liteBus.AddCommandModule(module => module.RegisterFromAssembly(typeof(Program).Assembly));
-    liteBus.AddQueryModule(module => module.RegisterFromAssembly(typeof(Program).Assembly));
-    liteBus.AddEventModule(module => module.RegisterFromAssembly(typeof(Program).Assembly));
+    var appAssembly = typeof(Program).Assembly;
+    liteBus.AddCommandModule(module => module.RegisterFromAssembly(appAssembly));
+    liteBus.AddQueryModule(module => module.RegisterFromAssembly(appAssembly));
+    liteBus.AddEventModule(module => module.RegisterFromAssembly(appAssembly));
 });
 
 var app = builder.Build();
@@ -46,6 +67,8 @@ var app = builder.Build();
 | **Stream Query** | `public sealed record StreamProductsQuery(...) : IStreamQuery<ProductDto>;` | `public sealed class StreamProductsHandler : IStreamQueryHandler<StreamProductsQuery, ProductDto>` |
 | **Event** | `public sealed record OrderShippedEvent(...) : IEvent;` | `public sealed class OrderShippedHandler : IEventHandler<OrderShippedEvent>` |
 | **POCO Event** | `public sealed record OrderShipped { ... };` | `public sealed class OrderShippedHandler : IEventHandler<OrderShipped>` |
+
+*Note: POCO events are published via the generic `_eventPublisher.PublishAsync<TEvent>(myPocoEvent)` method.*
 
 ---
 
@@ -83,14 +106,17 @@ await _eventPublisher.PublishAsync(new OrderShippedEvent(...));
 
 ### Handler Pipeline
 
-Handlers execute in a specific order: **Pre-Handlers → Main Handler → Post-Handlers**.
+Handlers execute in a specific order: **Global Pre-Handlers → Specific Pre-Handlers → Main Handler → Specific Post-Handlers → Global Post-Handlers**.
 
-| Handler Type | Interface / Purpose |
-| :--- | :--- |
-| **Pre-Handler** | `ICommandPreHandler<T>`, `IQueryPreHandler<T>`, `IEventPreHandler<T>`. For validation, permissions, caching checks. |
-| **Validator** | `ICommandValidator<T>`, `IQueryValidator<T>`. Semantic sugar for pre-handlers. |
-| **Post-Handler** | `ICommandPostHandler<T, TResult>`, `IQueryPostHandler<T, TResult>`, `IEventPostHandler<T>`. For side effects like notifications, cache invalidation. |
-| **Error Handler** | `ICommandErrorHandler<T>`, `IQueryErrorHandler<T>`, `IEventErrorHandler<T>`. Centralized exception logic. |
+| Handler Type | Interface / Purpose | Scope |
+| :--- | :--- | :--- |
+| **Pre-Handler** | `ICommandPreHandler<T>`. For validation, permissions, caching checks. | **Specific** (`<MyCommand>`) or **Global** (`<ICommand>`) |
+| **Validator** | `ICommandValidator<T>`. Semantic sugar for pre-handlers. | **Specific** |
+| **Main Handler** | `ICommandHandler<T, TResult>`. Core business logic. | **Specific** |
+| **Post-Handler** | `ICommandPostHandler<T, TResult>`. For side effects like notifications, cache invalidation. | **Specific** (`<MyCommand, MyResult>`) or **Global** (`<ICommand>`) |
+| **Error Handler** | `ICommandErrorHandler<T>`. Centralized exception logic. | **Specific** (`<MyCommand>`) or **Global** (`<ICommand>`) |
+
+*(The same patterns apply to Queries and Events)*
 
 **Example Validator:**
 ```csharp
@@ -129,7 +155,8 @@ Select handlers at runtime.
     public class StrictValidator : ICommandValidator<MyCommand> { /*...*/ }
 
     // Mediate with tag
-    await _commandMediator.SendAsync(command, "PublicAPI");
+    var settings = new CommandMediationSettings { Filters = { Tags = new[] { "PublicAPI" } } };
+    await _commandMediator.SendAsync(command, settings);
     ```
 -   **Predicates**: Dynamic logic (most powerful with events).
     ```csharp
@@ -141,21 +168,21 @@ Select handlers at runtime.
     ```
 
 **Polymorphic Dispatch:**
-A handler for a base type can process derived messages. Applies to **pre/post/error handlers only**.
+A handler for a base type or interface can process any derived message. This is a core mechanism but is most useful for creating cross-cutting handlers (pre, post, error).
 ```csharp
 // 1. Define base interface
-public interface IAuditableCommand : ICommand { }
+public interface IAuditableEvent : IEvent { }
 
-// 2. Implement on commands
-public record CreateProductCmd(...) : IAuditableCommand, ICommand<Guid>;
-public record DeleteUserCmd(...) : IAuditableCommand;
+// 2. Implement on events
+public record ProductCreatedEvent(...) : IAuditableEvent;
+public record UserLoggedInEvent(...) : IAuditableEvent;
 
-// 3. Handle the base interface
-public class AuditingHandler : ICommandPreHandler<IAuditableCommand> { /*...*/ }
+// 3. Handle the base interface (this will run for both events)
+public class AuditingHandler : IEventPostHandler<IAuditableEvent> { /*...*/ }
 ```
 
 **Generic Messages & Handlers:**
-Create reusable components for common operations (e.g., CRUD).
+Create reusable components to reduce boilerplate for common operations (e.g., CRUD).
 ```csharp
 // Generic Message
 public record CreateEntityCommand<T>(T Entity) : ICommand<Guid>;
@@ -163,7 +190,7 @@ public record CreateEntityCommand<T>(T Entity) : ICommand<Guid>;
 // Generic Handler
 public class CreateEntityHandler<T> : ICommandHandler<CreateEntityCommand<T>, Guid> { /*...*/ }
 
-// Register open generic type in module configuration
+// Register the open generic handler type in your module configuration
 module.Register(typeof(CreateEntityHandler<>));
 ```
 
@@ -186,7 +213,7 @@ context.Abort(cachedResult); // For queries or commands with results
 
 ### Durable Command Inbox
 
-Guarantees at-least-once execution for critical commands.
+Guarantees at-least-once execution for critical commands, even if the application restarts.
 -   **Usage**: Add `[StoreInInbox]` attribute to a command.
     ```csharp
     [StoreInInbox]
@@ -195,10 +222,11 @@ Guarantees at-least-once execution for critical commands.
 -   **Behavior**: `SendAsync` persists the command and returns immediately.
     -   For `ICommand<TResult>`, it returns `Task.FromResult(default(TResult))`.
     -   Ideal for returning an `HTTP 202 Accepted` response.
+    -   The command processor will later pick it up and execute it through the normal pipeline, adding an `IsInboxExecution` flag to the context `Items` to prevent re-inboxing.
 -   **Configuration**: Requires implementing and registering:
-    1.  `ICommandInbox` (stores the command)
-    2.  `ICommandInboxProcessor` (fetches and processes commands)
-    3.  `CommandInboxProcessorHostedService` (runs the processor)
+    1.  `ICommandInbox` (stores the command, e.g., in a database).
+    2.  `ICommandInboxProcessor` (fetches and processes commands).
+    3.  `CommandInboxProcessorHostedService` (runs the processor as a background service).
 
 ---
 
@@ -209,6 +237,9 @@ Fine-grained control over event handler execution via `EventMediationSettings`.
 ```csharp
 var settings = new EventMediationSettings
 {
+    // Pass contextual data to all handlers in the pipeline
+    Items = { ["CorrelationId"] = "some-id" },
+
     // How handlers are selected
     Routing = new EventMediationRoutingSettings
     {
@@ -228,12 +259,3 @@ var settings = new EventMediationSettings
 await _eventPublisher.PublishAsync(myEvent, settings);
 ```
 
----
-
-### Testing
-
--   **Unit Tests**: Test handlers in isolation. Mock dependencies (`IRepository`, etc.). No LiteBus infrastructure is needed.
--   **Integration Tests**: Test the full pipeline.
-    -   Inherit from `LiteBusTestBase` (from the `LiteBus.Testing` package) for test isolation.
-    -   Use `ServiceCollection` to register handlers and mock dependencies.
-    -   Resolve and use the real mediator (`ICommandMediator`, etc.) to send messages.
