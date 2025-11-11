@@ -77,7 +77,7 @@ To test the entire mediation pipeline, including pre-handlers, the main handler,
 Consider a pipeline with a validator (pre-handler) and a notifier (post-handler).
 
 ```csharp
-public class CommandIntegrationTests : LiteBusTestBase // Inherit for test isolation
+public class CommandIntegrationTests
 {
     private readonly IServiceProvider _serviceProvider;
 
