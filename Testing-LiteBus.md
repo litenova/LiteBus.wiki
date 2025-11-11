@@ -72,8 +72,6 @@ This same approach applies to pre-handlers, post-handlers, and error handlers.
 
 To test the entire mediation pipeline, including pre-handlers, the main handler, and post-handlers, you can use an in-memory test setup.
 
-The `LiteBus.Testing` package provides a `LiteBusTestBase` class that automatically clears the static `MessageRegistry` between tests to ensure test isolation.
-
 ### Example: Integration Testing a Command Pipeline
 
 Consider a pipeline with a validator (pre-handler) and a notifier (post-handler).
