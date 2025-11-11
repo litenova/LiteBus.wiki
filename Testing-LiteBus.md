@@ -163,4 +163,3 @@ public async Task ProductsController_Create_ShouldReturnCreatedResult()
 2.  **Use Mocks for Dependencies**: When unit testing a handler, mock its dependencies (repositories, services, etc.) to ensure you are only testing the handler's logic.
 3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to ensure that pre-handlers, main handlers, and post-handlers work together correctly.
 4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) to ensure tests are fast and isolated.
-5.  **Inherit from `LiteBusTestBase`**: When writing tests that use the full LiteBus pipeline, inherit from `LiteBusTestBase` to prevent state from leaking between tests.
