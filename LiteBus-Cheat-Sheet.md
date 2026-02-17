@@ -217,7 +217,10 @@ public sealed class CommandMetrics<T> : ICommandPostHandler<T> where T : IComman
     }
 }
 
-// Register with typeof() — order doesn't matter
+// RegisterFromAssembly discovers open generics automatically
+module.RegisterFromAssembly(typeof(Program).Assembly);
+
+// Or register explicitly if the handler is in a different assembly
 module.Register(typeof(CommandLogger<>));
 module.Register(typeof(CommandMetrics<>));
 ```

@@ -101,7 +101,7 @@ var userId = await _commandMediator.SendAsync(new CreateEntityCommand<User, int>
 
 ## Best Practices for Generic Messages
 
-1.  **Register Open Generics**: Always register the open generic type (e.g., `MyHandler<,>`) in the module builder. LiteBus handles the rest.
+1.  **Register Open Generics**: Open generic types (e.g., `MyHandler<,>`) are discovered automatically by `RegisterFromAssembly`. If the handler is in a different assembly, use `module.Register(typeof(MyHandler<,>))`. LiteBus handles the rest.
 2.  **Use Constraints**: Apply generic constraints (`where T : ...`) to your messages and handlers to ensure type safety and provide better IntelliSense.
 3.  **Combine with Generic Repositories**: This pattern works exceptionally well with a generic repository pattern (`IRepository<TEntity>`), as shown in the example.
 
@@ -185,20 +185,32 @@ public sealed class CommandMetricsPostHandler<TCommand> : ICommandPostHandler<TC
 
 #### 3. Register Open Generic Handlers
 
-Register the open generic type definition using `typeof(...)`. This works alongside concrete handlers.
+`RegisterFromAssembly` automatically discovers open generic handlers in the scanned assembly — no separate registration is needed.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
     liteBus.AddCommandModule(module =>
     {
-        // Register open generic handlers — these apply to ALL commands
+        // Assembly scanning picks up open generic AND concrete handlers alike
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+```
+
+If the open generic handler lives in a **different assembly** (e.g., a shared library), register it explicitly alongside assembly scanning:
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(module =>
+    {
+        // Explicit registration — handler is in an external library
         module.Register(typeof(CommandLoggingPreHandler<>));
         module.Register(typeof(CommandMetricsPostHandler<>));
 
-        // Register concrete handlers as usual
-        module.Register<CreateProductCommandHandler>();
-        module.Register<UpdateStockLevelCommandHandler>();
+        // Scan this assembly for concrete handlers
+        module.RegisterFromAssembly(typeof(Program).Assembly);
     });
 });
 ```
@@ -249,9 +261,12 @@ module.Register<CreateProductCommandHandler>();
 module.Register<CreateProductCommandHandler>();
 module.Register(typeof(CommandLoggingPreHandler<>));
 
-// Even with assembly scanning
+// Assembly scanning finds both open generics and concrete handlers
 module.RegisterFromAssembly(typeof(Program).Assembly);
-module.Register(typeof(CommandLoggingPreHandler<>));
+
+// Explicit + assembly scanning (only needed if the handler is in a different assembly)
+module.Register(typeof(CommandLoggingPreHandler<>)); // external assembly
+module.RegisterFromAssembly(typeof(Program).Assembly);
 ```
 
 ### Use Cases for Open Generic Handlers
@@ -273,7 +288,7 @@ Open generic handlers and generic messages work together seamlessly. For example
 
 ## Best Practices
 
-1.  **Register Open Generics with `typeof(...)`**: Always use `module.Register(typeof(MyHandler<>))` for open generics. Concrete handlers can use `module.Register<MyHandler>()`.
+1.  **Prefer `RegisterFromAssembly`**: Open generic handlers are discovered automatically by assembly scanning — no separate `Register(typeof(...))` call is needed when the handler is in the scanned assembly. Use explicit `module.Register(typeof(MyHandler<>))` only for handlers in a different assembly.
 2.  **Use Constraints Liberally**: Apply the most specific constraints possible to limit open generic handlers to only the message types where they make sense.
 3.  **Prefer Open Generics over Repeated Registrations**: If you find yourself creating the same pre/post handler for multiple message types, replace them with a single open generic handler.
 4.  **Combine with [HandlerPriority]**: Use `[HandlerPriority]` to control where open generic handlers run relative to message-specific handlers in the pipeline.

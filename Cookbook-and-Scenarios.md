@@ -128,18 +128,33 @@ public sealed class CommandLoggingPostHandler<TCommand> : ICommandPostHandler<TC
 }
 ```
 
-### 2. Register the Open Generics Once
+### 2. Register
+
+If the open generic handlers are in the same assembly you're scanning, `RegisterFromAssembly` discovers them automatically:
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
     liteBus.AddCommandModule(module =>
     {
-        // Register open generics — they apply to ALL commands automatically
+        // Discovers both open generic and concrete handlers
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+```
+
+If they're in a **different assembly** (e.g., a shared infrastructure library), register them explicitly:
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(module =>
+    {
+        // From external library
         module.Register(typeof(CommandLoggingPreHandler<>));
         module.Register(typeof(CommandLoggingPostHandler<>));
 
-        // Register concrete command handlers as usual
+        // Scan this assembly for concrete command handlers
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
 });
@@ -202,17 +217,33 @@ public sealed class FluentValidationPreHandler<TCommand> : ICommandPreHandler<TC
 
 ### 2. Register
 
+If the open generic validator is in the same assembly you're scanning, `RegisterFromAssembly` discovers it automatically:
+
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
     liteBus.AddCommandModule(module =>
     {
-        module.Register(typeof(FluentValidationPreHandler<>));
-        module.RegisterFromAssembly(typeof(Program).Assembly);
+        module.RegisterFromAssembly(typeof(Program).Assembly); // picks up FluentValidationPreHandler<> too
     });
 });
 
 // Register your FluentValidation validators
+builder.Services.AddValidatorsFromAssemblyContaining<Program>();
+```
+
+If the handler is in a **different assembly**, register it explicitly:
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(module =>
+    {
+        module.Register(typeof(FluentValidationPreHandler<>)); // from external library
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+
 builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 ```
 
