@@ -125,6 +125,7 @@ The Query Module utilizes several advanced features that are shared across all L
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow, for example, to implement caching in a pre-handler.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base query types that can process derived queries.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic queries and handlers.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all queries matching its constraints — ideal for caching, performance monitoring, and authorization.
 
 ## Best Practices
 

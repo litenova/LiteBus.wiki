@@ -28,6 +28,13 @@ This guide provides a consolidated list of best practices and conventions to fol
 - **Use Pre-Handlers for Guard Clauses**: Pre-handlers are the ideal place for validation, permission checks, and other "guard clauses" that should run before any business logic.
 - **Use Post-Handlers for Side Effects**: Post-handlers are perfect for operations that should occur *after* the main transaction has completed, such as publishing integration events, sending notifications, or clearing caches.
 - **Centralize Cross-Cutting Concerns**: Use polymorphic dispatch on base interfaces (e.g., `IAuditableCommand`) to implement cross-cutting concerns like auditing and authorization in a single place.
+- **Use Open Generic Handlers for Universal Concerns**: For cross-cutting logic that should apply to *all* messages of a given type (e.g., logging every command, validating every command), use open generic handlers instead of polymorphic dispatch. This avoids requiring each message to implement a shared interface.
+  ```csharp
+  // Single handler that applies to ALL commands — no interface changes needed
+  public sealed class CommandLogger<T> : ICommandPreHandler<T> where T : ICommand { /* ... */ }
+  module.Register(typeof(CommandLogger<>));
+  ```
+- **Prefer Open Generics over Duplicate Handlers**: If you find yourself writing the same pre/post handler logic for multiple message types, consolidate into a single open generic handler.
 
 ## 4. Error Handling
 

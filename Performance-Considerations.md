@@ -8,6 +8,7 @@ LiteBus heavily optimizes the process of finding handlers for a given message.
 
 - **Startup Analysis**: Handler and message types are analyzed once at startup when you call `AddLiteBus`. The relationships between messages and their handlers are stored in a `MessageRegistry`.
 - **Descriptor Caching**: The `MessageRegistry` creates and caches descriptors for each message type, containing pre-filtered lists of potential handlers. This avoids repeated reflection lookups at runtime.
+- **Open Generic Handler Resolution**: When open generic handlers are registered, LiteBus closes them for every matching concrete message type at startup. This JIT resolution uses `MakeGenericType` and constraint checking, which occurs once during registration — not at runtime. The resulting closed handlers are cached exactly like explicitly registered handlers, so there is **no runtime performance difference** between an open generic handler and a hand-written concrete handler.
 - **Lazy Instantiation**: Handlers are resolved from the DI container only when they are about to be executed. This lazy resolution minimizes upfront object creation, especially in applications with many handlers.
 
 **Recommendation**: Register all your handlers during application startup. While LiteBus supports runtime registration, it is most performant when the registry is built once.

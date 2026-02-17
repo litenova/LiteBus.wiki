@@ -157,6 +157,60 @@ public async Task ProductsController_Create_ShouldReturnCreatedResult()
 }
 ```
 
+## Integration Testing with Open Generic Handlers
+
+Open generic handlers can be verified in integration tests the same way as any other pipeline handler. The key is to register the open generic alongside concrete handlers and assert that it participates in the pipeline.
+
+```csharp
+public class OpenGenericHandlerIntegrationTests
+{
+    [Fact]
+    public async Task OpenGenericPreHandler_ShouldExecuteForAllCommands()
+    {
+        // Arrange
+        var executionLog = new List<string>();
+
+        var services = new ServiceCollection();
+        services.AddSingleton(executionLog);
+
+        services.AddLiteBus(liteBus =>
+        {
+            liteBus.AddCommandModule(module =>
+            {
+                // Register the open generic
+                module.Register(typeof(LoggingPreHandler<>));
+                module.Register<CreateProductCommandHandler>();
+                module.Register<UpdateStockLevelCommandHandler>();
+            });
+        });
+
+        var provider = services.BuildServiceProvider();
+        var mediator = provider.GetRequiredService<ICommandMediator>();
+
+        // Act
+        await mediator.SendAsync(new CreateProductCommand { Name = "Test" });
+        await mediator.SendAsync(new UpdateStockLevelCommand { ProductId = Guid.NewGuid(), NewQuantity = 5 });
+
+        // Assert — open generic ran for both commands
+        executionLog.Should().Contain("PreHandle:CreateProductCommand");
+        executionLog.Should().Contain("PreHandle:UpdateStockLevelCommand");
+    }
+}
+
+// The open generic handler under test
+public sealed class LoggingPreHandler<T> : ICommandPreHandler<T> where T : ICommand
+{
+    private readonly List<string> _log;
+    public LoggingPreHandler(List<string> log) => _log = log;
+
+    public Task PreHandleAsync(T message, CancellationToken cancellationToken = default)
+    {
+        _log.Add($"PreHandle:{typeof(T).Name}");
+        return Task.CompletedTask;
+    }
+}
+```
+
 ## Best Practices
 
 1.  **Unit Test Handlers in Isolation**: The majority of your business logic lives in handlers. Focus your testing efforts here with simple unit tests.

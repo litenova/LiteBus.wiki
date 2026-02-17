@@ -83,4 +83,137 @@ public async Task<IActionResult> UpdateUserFromAdmin(Guid id, UpdateUserCommand 
 **Result**: You have successfully implemented different validation rules for the same command without `if/else` logic in your handlers, keeping them clean and focused.
 
 ---
-*(More recipes can be added here over time, such as "Implementing a Saga," "Cross-cutting Caching," etc.)*
+
+## Recipe: Cross-Cutting Logging with Open Generic Handlers
+
+**Problem**: You want every command in your application to be logged before and after execution, without modifying any existing command handlers.
+
+**Solution**: Use open generic pre- and post-handlers that automatically apply to all commands.
+
+### 1. Define the Open Generic Handlers
+
+```csharp
+public sealed class CommandLoggingPreHandler<TCommand> : ICommandPreHandler<TCommand>
+    where TCommand : ICommand
+{
+    private readonly ILogger<CommandLoggingPreHandler<TCommand>> _logger;
+
+    public CommandLoggingPreHandler(ILogger<CommandLoggingPreHandler<TCommand>> logger)
+    {
+        _logger = logger;
+    }
+
+    public Task PreHandleAsync(TCommand message, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("▶ Starting command: {CommandType}", typeof(TCommand).Name);
+        return Task.CompletedTask;
+    }
+}
+
+public sealed class CommandLoggingPostHandler<TCommand> : ICommandPostHandler<TCommand>
+    where TCommand : ICommand
+{
+    private readonly ILogger<CommandLoggingPostHandler<TCommand>> _logger;
+
+    public CommandLoggingPostHandler(ILogger<CommandLoggingPostHandler<TCommand>> logger)
+    {
+        _logger = logger;
+    }
+
+    public Task PostHandleAsync(TCommand message, object? messageResult, CancellationToken cancellationToken = default)
+    {
+        _logger.LogInformation("✔ Completed command: {CommandType}", typeof(TCommand).Name);
+        return Task.CompletedTask;
+    }
+}
+```
+
+### 2. Register the Open Generics Once
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(module =>
+    {
+        // Register open generics — they apply to ALL commands automatically
+        module.Register(typeof(CommandLoggingPreHandler<>));
+        module.Register(typeof(CommandLoggingPostHandler<>));
+
+        // Register concrete command handlers as usual
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+```
+
+### 3. Result
+
+Every command automatically gets logging:
+
+```
+▶ Starting command: CreateProductCommand
+✔ Completed command: CreateProductCommand
+▶ Starting command: UpdateStockLevelCommand
+✔ Completed command: UpdateStockLevelCommand
+```
+
+No changes to existing handlers or commands are required. New commands added in the future will also be logged automatically.
+
+---
+
+## Recipe: Generic FluentValidation Integration
+
+**Problem**: You have FluentValidation validators for your commands and want them to run automatically in the LiteBus pipeline without writing a pre-handler for each command.
+
+**Solution**: Create a single open generic pre-handler that resolves the correct `IValidator<T>` from DI.
+
+### 1. Define the Generic Validator
+
+```csharp
+public sealed class FluentValidationPreHandler<TCommand> : ICommandPreHandler<TCommand>
+    where TCommand : ICommand
+{
+    private readonly IEnumerable<IValidator<TCommand>> _validators;
+
+    public FluentValidationPreHandler(IEnumerable<IValidator<TCommand>> validators)
+    {
+        _validators = validators;
+    }
+
+    public async Task PreHandleAsync(TCommand message, CancellationToken cancellationToken = default)
+    {
+        if (!_validators.Any()) return;
+
+        var context = new ValidationContext<TCommand>(message);
+        var results = await Task.WhenAll(
+            _validators.Select(v => v.ValidateAsync(context, cancellationToken)));
+
+        var failures = results
+            .SelectMany(r => r.Errors)
+            .Where(f => f is not null)
+            .ToList();
+
+        if (failures.Count > 0)
+        {
+            throw new ValidationException(failures);
+        }
+    }
+}
+```
+
+### 2. Register
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(module =>
+    {
+        module.Register(typeof(FluentValidationPreHandler<>));
+        module.RegisterFromAssembly(typeof(Program).Assembly);
+    });
+});
+
+// Register your FluentValidation validators
+builder.Services.AddValidatorsFromAssemblyContaining<Program>();
+```
+
+**Result**: Every command is validated automatically. Commands without a registered `IValidator<T>` are passed through without validation. Commands with validators are validated before the main handler runs.

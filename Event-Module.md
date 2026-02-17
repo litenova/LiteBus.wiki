@@ -165,6 +165,7 @@ The Event Module utilizes several advanced features that are shared across all L
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow within a single event pipeline.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base event types that can process derived events.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic events and handlers.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all events matching its constraints — useful for auditing, telemetry, and cross-cutting side effects.
 
 ## Best Practices
 

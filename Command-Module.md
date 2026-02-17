@@ -161,6 +161,7 @@ The Command Module utilizes several advanced features that are shared across all
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow within a single command pipeline.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base command types that can process derived commands.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic commands and handlers.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all commands matching its constraints — perfect for cross-cutting concerns like logging, validation, and metrics.
 
 ## Best Practices
 

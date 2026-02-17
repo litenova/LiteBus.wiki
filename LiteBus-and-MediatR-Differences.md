@@ -20,7 +20,7 @@ While both LiteBus and MediatR are in-process mediator libraries for .NET, they 
 | Feature | LiteBus | MediatR |
 | :--- | :--- | :--- |
 | **Message Types** | `ICommand`, `IQuery`, `IStreamQuery`, `IEvent`, and POCOs. Clear separation of concerns. | `IRequest<T>`, `IStreamRequest<T>`, `INotification`. More generic. |
-| **Pipeline Customization** | **Pre-handlers, Post-handlers, and Error handlers** for each message type. | **Pipeline Behaviors** (`IPipelineBehavior<,>`) that wrap requests. |
+| **Pipeline Customization** | **Pre-handlers, Post-handlers, and Error handlers** for each message type. Supports **open generic handlers** that automatically apply to all matching message types. | **Pipeline Behaviors** (`IPipelineBehavior<,>`) that wrap requests. Supports open generic behaviors. |
 | **Event Concurrency** | **Advanced control**: `Sequential` or `Parallel` execution for priority groups and handlers within groups. | A single `NotificationPublisher.Strategy` (Parallel, SyncContinueOnException, etc.). |
 | **Handler Filtering** | **Built-in support** for filtering handlers via `[HandlerTag]` attributes and dynamic `HandlerPredicate` functions. | No built-in equivalent. Requires custom logic within a pipeline behavior. |
 | **Polymorphic Dispatch** | **Supported** for pre/post/error handlers, allowing handlers for base types to process derived messages. | Not directly supported. A request for `BaseType` will not trigger a handler for `DerivedType`. |

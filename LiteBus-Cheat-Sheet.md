@@ -110,11 +110,11 @@ Handlers execute in a specific order: **Global Pre-Handlers → Specific Pre-Han
 
 | Handler Type | Interface / Purpose | Scope |
 | :--- | :--- | :--- |
-| **Pre-Handler** | `ICommandPreHandler<T>`. For validation, permissions, caching checks. | **Specific** (`<MyCommand>`) or **Global** (`<ICommand>`) |
+| **Pre-Handler** | `ICommandPreHandler<T>`. For validation, permissions, caching checks. | **Specific** (`<MyCommand>`), **Global** (`<ICommand>`), or **Open Generic** (`<T> where T : ICommand`) |
 | **Validator** | `ICommandValidator<T>`. Semantic sugar for pre-handlers. | **Specific** |
 | **Main Handler** | `ICommandHandler<T, TResult>`. Core business logic. | **Specific** |
-| **Post-Handler** | `ICommandPostHandler<T, TResult>`. For side effects like notifications, cache invalidation. | **Specific** (`<MyCommand, MyResult>`) or **Global** (`<ICommand>`) |
-| **Error Handler** | `ICommandErrorHandler<T>`. Centralized exception logic. | **Specific** (`<MyCommand>`) or **Global** (`<ICommand>`) |
+| **Post-Handler** | `ICommandPostHandler<T, TResult>`. For side effects like notifications, cache invalidation. | **Specific** (`<MyCommand, MyResult>`), **Global** (`<ICommand>`), or **Open Generic** (`<T> where T : ICommand`) |
+| **Error Handler** | `ICommandErrorHandler<T>`. Centralized exception logic. | **Specific** (`<MyCommand>`), **Global** (`<ICommand>`), or **Open Generic** (`<T> where T : ICommand`) |
 
 *(The same patterns apply to Queries and Events)*
 
@@ -193,6 +193,35 @@ public class CreateEntityHandler<T> : ICommandHandler<CreateEntityCommand<T>, Gu
 // Register the open generic handler type in your module configuration
 module.Register(typeof(CreateEntityHandler<>));
 ```
+
+**Open Generic Handlers:**
+Write a single handler that automatically applies to **all** message types satisfying its constraints. Ideal for cross-cutting concerns like logging, validation, and authorization.
+```csharp
+// Open generic pre-handler — applies to every ICommand
+public sealed class CommandLogger<T> : ICommandPreHandler<T> where T : ICommand
+{
+    public Task PreHandleAsync(T message, CancellationToken ct)
+    {
+        Console.WriteLine($"Executing: {typeof(T).Name}");
+        return Task.CompletedTask;
+    }
+}
+
+// Open generic post-handler — applies to every ICommand
+public sealed class CommandMetrics<T> : ICommandPostHandler<T> where T : ICommand
+{
+    public Task PostHandleAsync(T message, object? result, CancellationToken ct)
+    {
+        // Record metrics...
+        return Task.CompletedTask;
+    }
+}
+
+// Register with typeof() — order doesn't matter
+module.Register(typeof(CommandLogger<>));
+module.Register(typeof(CommandMetrics<>));
+```
+LiteBus automatically closes the generic for each concrete message type at startup. Generic constraints (interface, class, struct, new()) are fully respected.
 
 **Execution Context:**
 Share data and control flow within a single mediation pipeline.
