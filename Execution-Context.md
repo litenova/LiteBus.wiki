@@ -136,6 +136,58 @@ public class ProductQueryHandler : IQueryHandler<GetProductQuery, ProductDto>
 
 The `CancellationToken` for the operation is also available on the execution context, which is the same token passed to the handler methods.
 
+### 5. `MessageResult` — Aborting and Post-Handler Override
+
+The `MessageResult` property (`object? MessageResult { get; set; }`) on `IExecutionContext` serves two distinct purposes:
+
+#### Purpose 1: Carrying the result out of an aborted pipeline
+
+When you call `executionContext.Abort(result)` from a pre-handler, LiteBus stores the supplied value in `MessageResult` and then terminates the pipeline. This is how the mediator knows what value to return when execution is aborted before the main handler runs.
+
+```csharp
+public class CachingPreHandler : IQueryPreHandler<GetProductByIdQuery>
+{
+    public Task PreHandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
+    {
+        if (_cache.TryGetValue(query.ProductId, out ProductDto cachedProduct))
+        {
+            // Abort writes cachedProduct to MessageResult, then throws internally.
+            AmbientExecutionContext.Current.Abort(cachedProduct);
+        }
+        return Task.CompletedTask;
+    }
+}
+```
+
+#### Purpose 2: Replacing the result from a post-handler
+
+Post-handler methods return `Task`, which provides no path to return a new result value to the caller. To work around this, a post-handler can write a replacement result directly to `MessageResult`. After all post-handlers in the chain have executed, the mediator reads this property and — if it is non-null — returns it to the caller in place of the main handler's original result.
+
+```csharp
+public class EnrichResultPostHandler : ICommandPostHandler<MyCommand, Result<MyResponse>>
+{
+    public async Task PostHandleAsync(
+        MyCommand message,
+        Result<MyResponse>? messageResult,
+        CancellationToken cancellationToken = default)
+    {
+        if (messageResult is { IsSuccess: true })
+        {
+            // Replace the result with an enriched version.
+            AmbientExecutionContext.Current.MessageResult =
+                messageResult.WithMetadata("enriched", true);
+        }
+    }
+}
+```
+
+> **Important nuances:**
+> - Writing to `MessageResult` from a pre-handler or the main handler has **no effect** on the value returned to the caller — only the post-handler code path reads it on the normal (non-aborted) flow.
+> - **Last write wins**: if multiple post-handlers write to `MessageResult`, the value present after the final post-handler executes is the one returned.
+> - This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does **not** apply to void commands (`ICommand`) or events — writing to `MessageResult` in those pipelines is silently ignored.
+
+For a complete worked example, see [Overriding the Result from a Post-Handler](Cookbook-and-Scenarios#recipe-overriding-the-result-from-a-post-handler) in the Cookbook.
+
 ## Best Practices
 
 1.  **Use String Constants for Keys**: To avoid typos, define the keys for the `Items` dictionary as `const string` in a shared class.

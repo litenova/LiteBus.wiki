@@ -248,3 +248,51 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 ```
 
 **Result**: Every command is validated automatically. Commands without a registered `IValidator<T>` are passed through without validation. Commands with validators are validated before the main handler runs.
+
+---
+
+## Recipe: Overriding the Result from a Post-Handler
+
+**Problem**: Your post-handler needs to replace the result returned to the caller — for example, to enrich a result with data from a downstream service, or to transform an immutable result object (such as a `FluentResults` `Result<T>`). Post-handler methods return `Task`, so there is no return-value path for replacing the result directly.
+
+**Solution**: Write the replacement result to `AmbientExecutionContext.Current.MessageResult`. After all post-handlers in the pipeline complete, the mediator inspects this property. If it is non-null, the value is cast to `TMessageResult` and returned to the caller in place of the main handler's original result.
+
+### How It Works
+
+1. The main handler runs and produces a result.
+2. Post-handlers execute in priority order.
+3. **After all post-handlers complete**, the mediator checks `AmbientExecutionContext.Current.MessageResult`.
+4. If the property is non-null, its value is returned to the caller instead of the main handler's result.
+
+> **Last Write Wins**: If multiple post-handlers each write to `MessageResult`, the value present after the _final_ post-handler in the chain is the one returned. This is by design — later post-handlers have the full picture and can correct earlier ones.
+
+> **Scope**: This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does not apply to void commands (`ICommand`) or events. Writing to `MessageResult` in a void command pipeline is silently ignored.
+
+### Example
+
+```csharp
+public class EnrichResultPostHandler(IDemoService demoService)
+    : ICommandPostHandler<MyCommand, Result<MyResponse>>
+{
+    public async Task PostHandleAsync(
+        MyCommand message,
+        Result<MyResponse>? messageResult,
+        CancellationToken cancellationToken = default)
+    {
+        if (messageResult is { IsSuccess: true })
+        {
+            var serviceResult = await demoService.DoWork(messageResult.Value, cancellationToken);
+
+            if (serviceResult.IsFailed)
+            {
+                // Write the replacement result to the execution context.
+                // The mediator will return this value to the caller instead of the original result.
+                AmbientExecutionContext.Current.MessageResult =
+                    messageResult.WithErrors(serviceResult.Errors);
+            }
+        }
+    }
+}
+```
+
+**Result**: The caller receives the enriched or transformed result without any changes to the command contract or the main handler.
