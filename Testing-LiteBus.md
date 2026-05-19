@@ -211,9 +211,96 @@ public sealed class LoggingPreHandler<T> : ICommandPreHandler<T> where T : IComm
 }
 ```
 
+## Integration Testing with `WebApplicationFactory`
+
+When using ASP.NET Core's `WebApplicationFactory<TProgram>` for end-to-end integration tests, LiteBus's internal `MessageRegistry` can cause intermittent failures — typically appearing on CI but not locally — with an error like:
+
+```
+System.InvalidOperationException: The required service of type 'MyApp.Application.SignUpUserCommandHandler' is not registered.
+```
+
+### Root Cause
+
+LiteBus stores handler registrations in a process-level singleton (`MessageRegistry`). When `WebApplicationFactory` calls `ConfigureTestServices` to override services, the registry is rebuilt for the new DI container. However, if a previous test run (in the same process) left stale entries in the registry, subsequent test factories can resolve the wrong handler types, leading to `InvalidOperationException` at dispatch time.
+
+This race condition is more likely on CI agents where tests run in parallel or share a single process.
+
+### Solution: Clear the Registry Before Each Test
+
+Call `MessageRegistryAccessor.Instance.Clear()` before (and optionally after) each test that uses a `WebApplicationFactory`. This ensures the registry is in a clean state before LiteBus re-registers all handlers.
+
+```csharp
+public class AppWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
+{
+    private SqliteConnection _connection = null!;
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        // Clear any stale LiteBus handler registrations from previous tests
+        // running in the same process. Required for reliable CI behavior.
+        MessageRegistryAccessor.Instance.Clear();
+
+        _connection = new SqliteConnection("Filename=:memory:");
+        _connection.Open();
+
+        builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<DbContextOptions<AppDbContext>>();
+            services.AddDbContextPool<AppDbContext>(options => options.UseSqlite(_connection));
+
+            services.AddLiteBus(liteBus =>
+            {
+                liteBus.AddCommandModule(module => module.Register<SignUpUserCommandHandler>());
+            });
+
+            EnsureDatabaseCreated(services);
+        });
+    }
+
+    public new void Dispose()
+    {
+        MessageRegistryAccessor.Instance.Clear(); // Clean up after the test
+        base.Dispose();
+        _connection.Dispose();
+    }
+}
+```
+
+Alternatively, inherit from `LiteBusTestBase` in your test class. `LiteBusTestBase` automatically clears the registry in its constructor and `Dispose()`, which covers the lifecycle of each test:
+
+```csharp
+public class UserEndpointTests : LiteBusTestBase, IClassFixture<AppWebApplicationFactory>
+{
+    private readonly AppWebApplicationFactory _factory;
+
+    public UserEndpointTests(AppWebApplicationFactory factory)
+    {
+        _factory = factory;
+        // LiteBusTestBase constructor already called MessageRegistryAccessor.Instance.Clear()
+    }
+
+    [Fact]
+    public async Task Post_SignUp_ShouldReturn201()
+    {
+        var client = _factory.CreateClient();
+        var response = await client.PostAsJsonAsync("/users/sign-up", new { Email = "test@example.com" });
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+    }
+}
+```
+
+### Important Note
+
+`MessageRegistryAccessor` is in the `LiteBus.Messaging.Registry` namespace:
+
+```csharp
+using LiteBus.Messaging.Registry;
+```
+
 ## Best Practices
 
 1.  **Unit Test Handlers in Isolation**: The majority of your business logic lives in handlers. Focus your testing efforts here with simple unit tests.
 2.  **Use Mocks for Dependencies**: When unit testing a handler, mock its dependencies (repositories, services, etc.) to ensure you are only testing the handler's logic.
 3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to ensure that pre-handlers, main handlers, and post-handlers work together correctly.
 4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) to ensure tests are fast and isolated.
+5.  **Clear the Registry in `WebApplicationFactory` Tests**: If your integration tests use `WebApplicationFactory`, call `MessageRegistryAccessor.Instance.Clear()` in the factory setup and teardown to prevent stale handler registrations from causing failures on CI.
