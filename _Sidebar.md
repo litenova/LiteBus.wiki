@@ -3,9 +3,12 @@
 * [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/LiteBus-Cheat-Sheet)
 * [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started)
 * [Migration Guides](https://github.com/litenova/LiteBus/wiki/Migration-Guides)
+  * [v5.0 Migration Guide](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5)
   * [v4.0 Migration Guide](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v4)
 
 ### Core Modules
+* [Architecture](https://github.com/litenova/LiteBus/wiki/Architecture)
+* [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph)
 * [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module)
 * [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module)
 * [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module)
@@ -17,6 +20,7 @@
 * [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch)
 * [Generic Messages & Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers)
 * [Durable Command Inbox](https://github.com/litenova/LiteBus/wiki/Durable-Command-Inbox)
+* [Durable Outbox](https://github.com/litenova/LiteBus/wiki/Durable-Outbox)
 * [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work)
 * [Architecture Decisions](https://github.com/litenova/LiteBus/wiki/Architecture-Decisions)
 

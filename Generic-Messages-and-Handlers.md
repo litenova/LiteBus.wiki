@@ -282,9 +282,39 @@ module.RegisterFromAssembly(typeof(Program).Assembly);
 
 - **Single type parameter**: Open generic handlers are currently supported for handlers with a single generic type parameter. Multi-parameter open generics (e.g., `MyHandler<TCommand, TResult>`) are not yet supported for automatic closing.
 
+## Durable Generic Messages
+
+Generic commands and events can be used with the durable inbox and outbox, but the durable contract must be closed and stable. A stored row needs one contract name, one version, and one concrete CLR type for deserialization.
+
+```csharp
+public sealed record ArchiveCommand<TPayload>(TPayload Payload) : ICommand;
+public sealed record ExportCompletedEvent<TPayload>(Guid ExportId) : IIntegrationEvent;
+
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ArchiveCommand<CustomerSnapshot>>(
+            "archive.commands.customer-snapshot",
+            version: 1);
+    });
+
+    liteBus.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<ExportCompletedEvent<CustomerExport>>(
+            "exports.events.customer-export-completed",
+            version: 1);
+    });
+});
+```
+
+Do not register an open durable contract such as `ArchiveCommand<>`. Open generic messages do not map to a concrete deserialization type, so the registry rejects them at startup.
+
+Use a distinct name for each closed durable message. Treat each name and version pair as persisted data, not as a reflection alias.
+
 ## Combining Both Patterns
 
-Open generic handlers and generic messages work together seamlessly. For example, you can have a `CreateEntityCommand<T>` processed by a `CreateEntityCommandHandler<T>` (Pattern 1), while a `CommandLoggingPreHandler<T>` (Pattern 2) logs the execution for all commands, including generic ones.
+Open generic handlers and generic messages work together. For example, you can have a `CreateEntityCommand<T>` processed by a `CreateEntityCommandHandler<T>` (Pattern 1), while a `CommandLoggingPreHandler<T>` (Pattern 2) logs the execution for all commands, including generic ones.
 
 ## Best Practices
 

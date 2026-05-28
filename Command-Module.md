@@ -114,44 +114,66 @@ public class ProductsController : ControllerBase
 }
 ```
 
-## Durable Command Inbox (v4.0)
+## Durable Command Inbox
 
-The durable command inbox stores `ICommand` instances for deferred, at-least-once execution.
+The durable command inbox stores `ICommand` instances for deferred, at-least-once execution. It is an explicit API, not a command mediator mode.
 
-- **Purpose**: Critical state-changing commands can be accepted into storage before a background processor runs the handler.
-- **Mechanism**: Commands are first persisted to a durable store, such as a database table, and then processed asynchronously by a background service.
+- **Immediate execution**: `ICommandMediator.SendAsync` always executes the command in the current process.
+- **Deferred execution**: `ICommandScheduler.ScheduleAsync` stores the command and returns a `CommandReceipt<TCommand>`.
+- **Processing**: `ICommandInboxProcessor.ProcessPendingAsync` leases due commands and executes them through the normal command pipeline.
 
 ### How to Use
 
-Mark any command with the `[StoreInInbox]` attribute to enable this behavior.
+Define a command without a handler result and register it as a durable contract.
 
 ```csharp
-using LiteBus.Commands.Abstractions;
+public sealed record ProcessPaymentCommand(Guid OrderId, decimal Amount) : ICommand;
+```
 
-/// <summary>
-/// This command will be stored in the inbox before a background worker handles it.
-/// </summary>
-[StoreInInbox]
-public sealed class ProcessPaymentCommand : ICommand
+```csharp
+builder.Services.AddLiteBus(liteBus =>
 {
-    public required Guid OrderId { get; init; }
-    public required decimal Amount { get; init; }
-}
+    liteBus.AddCommandModule(commands =>
+    {
+        commands.Register<ProcessPaymentCommand>();
+        commands.Register<ProcessPaymentCommandHandler>();
+    });
+
+    liteBus.AddCommandInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>(
+            "payments.commands.process-payment",
+            version: 1);
+    });
+});
+```
+
+Schedule the command when the caller should receive acceptance rather than wait for execution.
+
+```csharp
+var receipt = await commandScheduler.ScheduleAsync(
+    new ProcessPaymentCommand(orderId, amount),
+    new CommandScheduleOptions
+    {
+        IdempotencyKey = $"payment:{orderId}"
+    },
+    cancellationToken);
 ```
 
 ### Behavior
 
-- When `SendAsync` is called for an inbox-enabled command, LiteBus awaits the registered `ICommandInbox.StoreAsync` call and returns after storage succeeds.
-- Storage failures are returned to the caller.
-- Missing `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
-- `ICommand<TResult>` with `[StoreInInbox]` throws `ResultCommandInboxNotSupportedException`. Return `HTTP 202 Accepted` tracking data from the API layer, not from a deferred command handler.
+- `ScheduleAsync` stores the command envelope through `ICommandInboxWriter`.
+- `ProcessPendingAsync` leases through `ICommandInboxLeaseStore` and records results through `ICommandInboxStateStore`.
+- `ICommand<TResult>` is not accepted by the scheduler. Return acceptance data from the API layer, then query later state.
+- Closed generic commands are supported when each closed type is registered with a stable contract. Open generic durable contracts are rejected.
 
 ### Configuration
 
 To use the inbox, you must:
-1.  Implement `ICommandInbox` and `ICommandInboxProcessor`.
-2.  Register your implementations in the DI container.
-3.  Register the `CommandInboxProcessorHostedService` to run the background processor.
+1.  Register command handlers in the command module.
+2.  Register durable command contracts in the inbox module.
+3.  Register store roles directly or through a store package such as `LiteBus.Inbox.PostgreSql`.
+4.  Run `ICommandInboxProcessor.ProcessPendingAsync` from a worker, timer, or hosting adapter.
 
 ## Shared Advanced Features
 

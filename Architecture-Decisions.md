@@ -24,13 +24,13 @@ LiteBus mediates work inside a process. Durable command inbox and future outbox 
 
 Status: Accepted
 
-The command inbox stores `ICommand` for later execution. It does not return handler results and does not replace an outbox. Result commands marked with `[StoreInInbox]` fail with `ResultCommandInboxNotSupportedException`.
+The command inbox stores `ICommand` for later execution. It does not return handler results and does not replace an outbox. Durable command submission uses `ICommandScheduler.ScheduleAsync`; `ICommandMediator.SendAsync` always executes in process.
 
 ## ADR-0005: The Outbox Is Separate from Event Mediation
 
 Status: Accepted
 
-Event mediation dispatches handlers in process. An outbox records facts that must be published after a state change. Keeping those responsibilities separate avoids making every in-process event publish pay for durability.
+Event mediation dispatches handlers in process. An outbox records facts that must be published after a state change. `IEventPublisher.PublishAsync` notifies in-process handlers now; `IIntegrationOutbox.AddAsync` stores an integration event for later publication.
 
 ## ADR-0006: Ambient Context Uses AsyncLocal
 
@@ -43,3 +43,9 @@ The execution context uses ambient async flow so pre-handlers, handlers, post-ha
 Status: Accepted
 
 The runtime owns a small dependency registration abstraction. Microsoft DI and Autofac integrations translate LiteBus descriptors into container registrations. The core mediator stays independent of one container.
+
+## ADR-0008: Durable Messages Use Stable Contracts
+
+Status: Accepted
+
+Inbox and outbox storage use stable contract names and integer versions. They do not store assembly-qualified type names as the durable contract. The contract registry maps CLR types to persisted contracts at the application boundary.

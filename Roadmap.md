@@ -6,10 +6,11 @@ LiteBus stays an in-process mediator for application-layer work. The command, qu
 
 The v5 line focuses on failure behavior that can be tested and explained.
 
-- Inbox storage failures must be observed by the caller of `SendAsync`.
-- `[StoreInInbox]` on `ICommand<TResult>` is rejected because deferred work cannot return the handler result to the current caller.
-- `[StoreInInbox]` without an `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
-- Command inbox re-entry uses `CommandInboxExecutionContextKeys.IsInboxExecution`, whose value is `__LiteBus.CommandInbox.IsInboxExecution`.
+- `ICommandMediator.SendAsync` always executes immediately in process.
+- `ICommandScheduler.ScheduleAsync` stores `ICommand` for later execution and returns `CommandReceipt<TCommand>`.
+- `IOutboxWriter.AddAsync` stores events for later publication and returns `OutboxReceipt<TEvent>`.
+- `IIntegrationOutbox.AddAsync` restricts durable external publication to `IIntegrationEvent`.
+- Durable inbox and outbox stores use stable message contracts instead of assembly-qualified type names.
 - Event routing predicates apply to both `PublishAsync(IEvent, settings)` and `PublishAsync<TEvent>(TEvent, settings)`.
 - Descriptor resolution failures throw `MessageDescriptorNotFoundException` with the message type, resolve strategy type, on-the-spot registration flag, and registered descriptor count.
 - The message registry skips only `System` and `System.*` namespaces.
@@ -21,15 +22,23 @@ LiteBus can publish POCO events, so domain models do not need a LiteBus dependen
 
 Command handlers own state changes. Query handlers should not send commands, publish events, or write through repositories. Event handlers should be idempotent when retries or durability are part of the application.
 
-## Outbox Packages
+## Durable Packages
 
-The next reliability package should be an outbox, not a broader inbox. The inbox covers deferred command execution. The outbox covers reliable event publication after a state change.
+The inbox covers deferred command execution. The outbox covers reliable event publication after a state change.
+
+Implemented package names:
+
+- `LiteBus.Inbox.Abstractions`
+- `LiteBus.Inbox`
+- `LiteBus.Inbox.PostgreSql`
+- `LiteBus.Outbox.Abstractions`
+- `LiteBus.Outbox`
+- `LiteBus.Outbox.PostgreSql`
 
 Planned package names:
 
-- `LiteBus.Outbox.Abstractions`
+- `LiteBus.Inbox.EntityFrameworkCore`
 - `LiteBus.Outbox.EntityFrameworkCore`
-- `LiteBus.Outbox.PostgreSql`
 - `LiteBus.Outbox.SqlServer`
 
 Transport adapters such as Kafka, RabbitMQ, Azure Service Bus, or MassTransit should stay outside the core package set.

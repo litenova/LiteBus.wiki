@@ -246,19 +246,27 @@ context.Abort(cachedResult); // For queries or commands with results
 ### Durable Command Inbox
 
 Stores `ICommand` instances for deferred, at-least-once execution.
--   **Usage**: Add `[StoreInInbox]` attribute to a command without a result.
+-   **Usage**: Schedule a command without a result through `ICommandScheduler`.
     ```csharp
-    [StoreInInbox]
-    public sealed record ProcessPaymentCommand(...) : ICommand;
+    public sealed record ProcessPaymentCommand(Guid OrderId, decimal Amount) : ICommand;
+
+    var receipt = await commandScheduler.ScheduleAsync(
+        new ProcessPaymentCommand(orderId, amount),
+        new CommandScheduleOptions
+        {
+            IdempotencyKey = $"payment:{orderId}"
+        },
+        cancellationToken);
     ```
--   **Behavior**: `SendAsync` awaits `ICommandInbox.StoreAsync` and returns after storage succeeds.
-    -   `ICommand<TResult>` with `[StoreInInbox]` throws `ResultCommandInboxNotSupportedException`.
-    -   Missing `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
-    -   The command processor later executes it through the normal pipeline and adds `CommandInboxExecutionContextKeys.IsInboxExecution` to context `Items` to prevent re-inboxing.
+-   **Behavior**: `SendAsync` executes now. `ScheduleAsync` stores for later execution and returns a receipt.
+    -   `ICommand<TResult>` is not scheduled because future execution cannot return a result to the original caller.
+    -   The command processor later executes the command through the normal pipeline and adds `CommandInboxExecutionContextKeys.IsInboxExecution` to context `Items`.
+    -   Closed generic commands are supported when each closed type is registered with a durable contract.
 -   **Configuration**: Requires implementing and registering:
-    1.  `ICommandInbox` (stores the command, e.g., in a database).
-    2.  `ICommandInboxProcessor` (fetches and processes commands).
-    3.  `CommandInboxProcessorHostedService` (runs the processor as a background service).
+    1.  `ICommandInboxWriter` for accepted commands.
+    2.  `ICommandInboxLeaseStore` for worker leases.
+    3.  `ICommandInboxStateStore` for completion, retry, and dead-letter state.
+    4.  `ICommandInboxProcessor` from a worker, timer, or hosting adapter.
 
 ---
 

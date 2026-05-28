@@ -1,84 +1,208 @@
 # Durable Command Inbox
 
-The command inbox stores `ICommand` instances for deferred processing. It is for state-changing work where the caller can accept that the handler will run later.
+The command inbox stores `ICommand` messages for deferred execution. `ICommandMediator.SendAsync` always executes the command in process. Durable submission is explicit through `ICommandScheduler.ScheduleAsync`.
 
 ## Contract
 
-Only `ICommand` is accepted by the inbox. A command marked with `[StoreInInbox]` that also implements `ICommand<TResult>` throws `ResultCommandInboxNotSupportedException`.
+Schedule only commands that do not return a handler result.
 
 ```csharp
-[StoreInInbox]
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
 ```
 
-Do not model `HTTP 202 Accepted` as a default command result. Return the tracking resource from the API layer instead.
+```csharp
+var receipt = await commandScheduler.ScheduleAsync(
+    new ProcessPaymentCommand(paymentId, amount),
+    new CommandScheduleOptions
+    {
+        IdempotencyKey = $"payment:{paymentId}",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+```
+
+The receipt confirms acceptance into durable storage. It does not contain the business result from the command handler.
 
 ```csharp
-public sealed record AcceptedCommand(Guid CommandId, string StatusUrl);
-
-[HttpPost]
-public async Task<ActionResult<AcceptedCommand>> SubmitPayment(ProcessPaymentCommand command)
+public sealed record CommandReceipt<TCommand>
+    where TCommand : ICommand
 {
-    await _commandMediator.SendAsync(command);
-
-    return Accepted(new AcceptedCommand(command.PaymentId, $"/payments/{command.PaymentId}/status"));
+    public required Guid CommandId { get; init; }
+    public required Type CommandType { get; init; }
+    public required string ContractName { get; init; }
+    public required int ContractVersion { get; init; }
+    public required DateTimeOffset AcceptedAt { get; init; }
+    public string? CorrelationId { get; init; }
+    public string? CausationId { get; init; }
+    public string? TenantId { get; init; }
 }
 ```
 
-When an inbox command is sent, LiteBus awaits `ICommandInbox.StoreAsync`. Storage exceptions are returned to the caller. If no `ICommandInbox` service is registered, LiteBus throws `CommandInboxNotConfiguredException`.
+Use a query when a caller needs the final state later.
+
+```csharp
+var status = await queryMediator.QueryAsync(
+    new GetPaymentStatusQuery(paymentId),
+    cancellationToken);
+```
+
+There is no attribute-based inbox path in v5. `SendAsync` executes now; `ScheduleAsync` stores for later execution.
 
 ## Registration
 
-Register an inbox store, a processor, and the hosted service.
+Register command handlers, the inbox module, a store, and durable contracts.
 
 ```csharp
-builder.Services.AddScoped<ICommandInbox, DatabaseCommandInbox>();
-builder.Services.AddScoped<ICommandInboxProcessor, DatabaseCommandInboxProcessor>();
-builder.Services.AddHostedService<CommandInboxProcessorHostedService>();
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(commands =>
+    {
+        commands.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly);
+    });
+
+    liteBus.AddCommandInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>(
+            name: "payments.commands.process-payment",
+            version: 1);
+    });
+});
 ```
 
-The hosted service sends stored commands through the regular `ICommandMediator`. It marks the context with `CommandInboxExecutionContextKeys.IsInboxExecution`, whose value is `__LiteBus.CommandInbox.IsInboxExecution`, so the mediator runs the handler instead of storing the command again.
+The scheduler writes through `ICommandInboxWriter`. The processor leases through `ICommandInboxLeaseStore` and records execution results through `ICommandInboxStateStore`. Applications can provide their own stores or use the PostgreSQL package, whose store implements all three roles against one table.
+
+```csharp
+var dataSource = NpgsqlDataSource.Create(connectionString);
+
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>(
+            "payments.commands.process-payment",
+            version: 1);
+    });
+
+    liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+    {
+        postgres.UseDataSource(dataSource);
+        postgres.UseOptions(new PostgreSqlInboxStoreOptions
+        {
+            SchemaName = "app",
+            TableName = "litebus_inbox_commands"
+        });
+    });
+});
+
+await PostgreSqlInboxSchema.CreateIfNotExistsAsync(
+    dataSource,
+    new PostgreSqlInboxStoreOptions
+    {
+        SchemaName = "app",
+        TableName = "litebus_inbox_commands"
+    },
+    cancellationToken);
+```
+
+The PostgreSQL store uses raw Npgsql commands, `jsonb` payloads, and `FOR UPDATE SKIP LOCKED` leases. It does not depend on EF Core.
 
 ## Processing Flow
 
-1. The caller sends a command marked with `[StoreInInbox]`.
-2. `CommandMediator` verifies that the command is not a result command.
-3. `CommandMediator` resolves `ICommandInbox` and awaits `StoreAsync`.
-4. `ICommandInboxProcessor` fetches a batch from storage.
-5. `CommandInboxProcessorHostedService` creates a DI scope and sends each command with the inbox execution key.
-6. The normal command pipeline runs: pre-handlers, the main handler, post-handlers, and error handlers.
-7. The processor records completion or failure in storage.
+1. The caller schedules a command with `ICommandScheduler.ScheduleAsync`.
+2. The scheduler resolves a stable contract name and version.
+3. The scheduler serializes the command and stores an `InboxCommandEnvelope`.
+4. `ICommandInboxProcessor.ProcessPendingAsync` leases due commands.
+5. The processor resolves the command type from the contract registry.
+6. The processor deserializes the payload and calls `ICommandMediator.SendAsync`.
+7. The normal command pipeline runs: pre-handlers, handler, post-handlers, and error handlers.
+8. The processor marks the command completed, failed for retry, or dead-lettered.
+
+## Store Roles
+
+| Interface | Used by | Responsibility |
+| --- | --- | --- |
+| `ICommandInboxWriter` | `ICommandScheduler` | Append a pending command envelope and return the stored row |
+| `ICommandInboxLeaseStore` | `ICommandInboxProcessor` | Atomically claim due commands for one worker |
+| `ICommandInboxStateStore` | `ICommandInboxProcessor` | Record completed, failed, or dead-lettered execution results |
+
+The role split keeps application services from depending on processor-only operations. A single database implementation can still implement all roles when one table owns the transaction boundary.
+
+## Generic Commands
+
+Closed generic commands are supported when each closed command type is registered with its own stable contract.
+
+```csharp
+public sealed record ArchiveCommand<T> : ICommand
+{
+    public required T Value { get; init; }
+}
+
+inbox.Contracts.Register<ArchiveCommand<string>>(
+    "archive.commands.string",
+    version: 1);
+```
+
+Open generic durable contracts are not supported. Do not register `ArchiveCommand<>` as a persisted contract because the processor must deserialize each row into one concrete CLR type.
 
 ## Storage Record
 
-An inbox implementation should store enough metadata to make at-least-once processing explicit.
+An inbox store persists non-generic envelopes because one table can contain many command types.
 
 | Field | Purpose |
 | --- | --- |
 | command id | Unique stored command identity |
-| command type name | Deserialization and diagnostics |
+| contract name | Stable persisted command name |
+| contract version | Payload version used for deserialization |
 | serialized payload | Command data |
-| schema version | Payload migration support |
-| created timestamp | Age and ordering diagnostics |
-| visible-after timestamp | Delayed retry support |
+| created timestamp | Acceptance time |
+| visible-after timestamp | Delayed processing and retry |
 | attempt count | Retry policy input |
-| last error | Failure diagnostics |
-| processing lease owner | Worker identity |
-| processing lease expiration | Crash recovery |
 | status | pending, processing, completed, failed, dead-lettered |
-| idempotency key | Duplicate detection |
+| idempotency key | Duplicate submission detection |
+| lease owner | Worker identity |
+| lease expiration | Crash recovery |
+| last error | Failure diagnostics |
 | correlation id | Trace grouping |
 | causation id | Parent operation tracking |
-| tenant id | Tenant isolation, when needed |
+| tenant id | Tenant isolation when needed |
+
+## Idempotency
+
+Inbox processing is at least once. A handler can run more than once after a crash, timeout, or retry. Use business keys or an idempotency store around side effects.
+
+```csharp
+public sealed record SubmitPaymentCommand : IIdempotentCommand
+{
+    public required Guid PaymentId { get; init; }
+    public required decimal Amount { get; init; }
+    public required string IdempotencyKey { get; init; }
+}
+```
+
+When `CommandScheduleOptions.IdempotencyKey` is not set, the scheduler reads `IIdempotentCommand.IdempotencyKey`.
 
 ## Retry and Dead Letter
 
-The processor owns retry policy because storage engines and hosting models differ. A reference implementation should include bounded retries, backoff, poison message handling, manual replay, permanent and transient failure classification, and structured failure records.
+`CommandInboxProcessorOptions` contains batch size, lease duration, lease owner, and `DurableRetryOptions`. Failed commands are made visible after the retry delay. Commands that exceed the maximum attempts are moved to `DeadLettered` with the last error.
 
-At-least-once processing means a command handler can run more than once. Handlers that change state should use a business key or an idempotency store. For example, a payment handler can record `PaymentId` before calling the payment provider and skip a later retry with the same key.
+```csharp
+inbox.UseProcessorOptions(new CommandInboxProcessorOptions
+{
+    BatchSize = 50,
+    LeaseDuration = TimeSpan.FromMinutes(2),
+    Retry = new DurableRetryOptions
+    {
+        MaxAttempts = 10,
+        InitialDelay = TimeSpan.FromSeconds(5),
+        MaxDelay = TimeSpan.FromMinutes(5),
+        Backoff = RetryBackoff.Exponential,
+        UseJitter = true
+    }
+});
+```
 
 ## Transaction Boundary
 
-Store an inbox command in the same database transaction as the state change that creates the need for the command. If the command is created from an HTTP request without a preceding state change, storage of the inbox row is the acceptance point for the request.
+Store an inbox command in the same database transaction as the state change that creates the need for the command. If the command is accepted directly from an HTTP request, the inbox row is the acceptance point for the request.
 
-Use an outbox for domain events or integration events that must be published after a state change. The inbox schedules command execution; the outbox records facts that need publication.
+Use the outbox for facts that must be published after a state change. The inbox schedules future command execution; the outbox records events for later publication.
