@@ -39,7 +39,7 @@ public class MyDefaultPriorityHandler : ICommandPreHandler<MyCommand>
 
 ### Use Case: Pre-Handler Ordering
 
-Priority is commonly used to ensure validation runs before enrichment in a pre-handler chain.
+Priority is commonly used to make validation run before enrichment in a pre-handler chain.
 
 ```csharp
 // Priority 1: Validation runs first.
@@ -93,7 +93,7 @@ public class NotifyShippingDepartmentHandler : IEventHandler<OrderPlacedEvent> {
 public class UpdateAnalyticsDashboardHandler : IEventHandler<OrderPlacedEvent> { /* ... */ }
 ```
 
-In the example above, `SaveToReadModelHandler` will complete before the two notification handlers begin. The two notification handlers (both priority 2) form a group and will execute based on the `HandlersWithinSamePriorityConcurrencyMode` setting.
+In the example above, `SaveToReadModelHandler` completes before the two notification handlers begin when `PriorityGroupsConcurrencyMode` is `Sequential`. If priority groups run in `Parallel`, priority is grouping metadata only; the notification handlers can start before `SaveToReadModelHandler` finishes. The two notification handlers, both priority 2, form a group and run based on the `HandlersWithinSamePriorityConcurrencyMode` setting.
 
 For more details, see the **[Event Module](wiki/Event-Module)** documentation.
 

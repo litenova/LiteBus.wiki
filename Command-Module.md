@@ -116,10 +116,10 @@ public class ProductsController : ControllerBase
 
 ## Durable Command Inbox (v4.0)
 
-A major feature introduced in v4.0 is the durable command inbox, which provides guaranteed, fault-tolerant, and deferred command execution.
+The durable command inbox stores `ICommand` instances for deferred, at-least-once execution.
 
-- **Purpose**: To ensure critical commands are eventually processed, even if the application restarts or fails.
-- **Mechanism**: Commands are first persisted to a durable store (e.g., a database table) and then processed asynchronously by a background service.
+- **Purpose**: Critical state-changing commands can be accepted into storage before a background processor runs the handler.
+- **Mechanism**: Commands are first persisted to a durable store, such as a database table, and then processed asynchronously by a background service.
 
 ### How to Use
 
@@ -129,8 +129,7 @@ Mark any command with the `[StoreInInbox]` attribute to enable this behavior.
 using LiteBus.Commands.Abstractions;
 
 /// <summary>
-/// This command is critical and must be processed. It will be stored
-/// in the inbox for guaranteed execution.
+/// This command will be stored in the inbox before a background worker handles it.
 /// </summary>
 [StoreInInbox]
 public sealed class ProcessPaymentCommand : ICommand
@@ -142,8 +141,10 @@ public sealed class ProcessPaymentCommand : ICommand
 
 ### Behavior
 
-- When `SendAsync` is called for an inbox-enabled command, LiteBus stores it via the registered `ICommandInbox` implementation and returns immediately.
-- If the command has a result type (e.g., `ICommand<TResult>`), `SendAsync` will return `Task.FromResult(default(TResult))`. The caller should not expect an immediate result. This pattern is suitable for API endpoints that return an `HTTP 202 Accepted` response.
+- When `SendAsync` is called for an inbox-enabled command, LiteBus awaits the registered `ICommandInbox.StoreAsync` call and returns after storage succeeds.
+- Storage failures are returned to the caller.
+- Missing `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
+- `ICommand<TResult>` with `[StoreInInbox]` throws `ResultCommandInboxNotSupportedException`. Return `HTTP 202 Accepted` tracking data from the API layer, not from a deferred command handler.
 
 ### Configuration
 
@@ -154,14 +155,15 @@ To use the inbox, you must:
 
 ## Shared Advanced Features
 
-The Command Module utilizes several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
+The Command Module uses several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
 
 - **[Handler Priority](wiki/Handler-Priority)**: Control the execution order of pre-handlers and post-handlers using the `[HandlerPriority]` attribute.
 - **[Handler Filtering](wiki/Handler-Filtering)**: Selectively execute handlers based on context using tags or predicates.
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow within a single command pipeline.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base command types that can process derived commands.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic commands and handlers.
-- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all commands matching its constraints — perfect for cross-cutting concerns like logging, validation, and metrics.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all commands matching its constraints, useful for cross-cutting concerns like logging, validation, and metrics.
+- **[Domain Events and Unit of Work](wiki/Domain-Events-and-Unit-of-Work)**: Collect domain events from aggregates and dispatch them near the transaction boundary.
 
 ## Best Practices
 

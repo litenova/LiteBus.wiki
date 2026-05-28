@@ -1,53 +1,98 @@
 # Roadmap
 
-This section outlines the planned future development for LiteBus.
+LiteBus stays an in-process mediator for application-layer work. The command, query, and event APIs remain separate because they model different CQS concepts: a command changes state, a query reads state, and an event reports a fact.
 
-## Planned Features
+## v5 Reliability Baseline
 
-### Out-of-Process Message Handling
+The v5 line focuses on failure behavior that can be tested and explained.
 
-LiteBus is primarily an in-process mediator, but there are plans to provide integrations with distributed messaging systems:
+- Inbox storage failures must be observed by the caller of `SendAsync`.
+- `[StoreInInbox]` on `ICommand<TResult>` is rejected because deferred work cannot return the handler result to the current caller.
+- `[StoreInInbox]` without an `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
+- Command inbox re-entry uses `CommandInboxExecutionContextKeys.IsInboxExecution`, whose value is `__LiteBus.CommandInbox.IsInboxExecution`.
+- Event routing predicates apply to both `PublishAsync(IEvent, settings)` and `PublishAsync<TEvent>(TEvent, settings)`.
+- Descriptor resolution failures throw `MessageDescriptorNotFoundException` with the message type, resolve strategy type, on-the-spot registration flag, and registered descriptor count.
+- The message registry skips only `System` and `System.*` namespaces.
+- Unsupported open generic handler shapes throw `UnsupportedOpenGenericHandlerException` instead of being ignored.
 
-- **RabbitMQ Integration**: Connect LiteBus with RabbitMQ for distributed message processing
-- **Kafka Integration**: Support for publishing and consuming messages with Apache Kafka
-- **Azure Event Bus Integration**: Integration with Microsoft Azure Event Bus
+## Domain Events and Unit of Work
 
-### Saga Support
+LiteBus can publish POCO events, so domain models do not need a LiteBus dependency. The recommended pattern is documented in [Domain Events and Unit of Work](Domain-Events-and-Unit-of-Work.md): aggregates collect domain events, the application layer drains them near the transaction boundary, and an outbox stores cross-process notifications in the same database transaction as the state change.
 
-Long-term plans include adding support for sagas (process managers) to coordinate complex workflows across multiple message handlers.
+Command handlers own state changes. Query handlers should not send commands, publish events, or write through repositories. Event handlers should be idempotent when retries or durability are part of the application.
 
-### Outbox Pattern Support
+## Outbox Packages
 
-Planned support for the outbox pattern to ensure reliable message delivery in distributed systems, helping to maintain data consistency across service boundaries.
+The next reliability package should be an outbox, not a broader inbox. The inbox covers deferred command execution. The outbox covers reliable event publication after a state change.
 
-### Enhanced Parallelism
+Planned package names:
 
-Improved capabilities for parallel message processing, including:
+- `LiteBus.Outbox.Abstractions`
+- `LiteBus.Outbox.EntityFrameworkCore`
+- `LiteBus.Outbox.PostgreSql`
+- `LiteBus.Outbox.SqlServer`
 
-- Configurable parallelism settings
-- Thread-pool optimizations
-- Better control over concurrent execution
+Transport adapters such as Kafka, RabbitMQ, Azure Service Bus, or MassTransit should stay outside the core package set.
 
-## Community Contributions
+## Inbox Processing Contract
 
-LiteBus welcomes community contributions. Areas where community help would be particularly valuable include:
+Reference inbox implementations should define storage records with these fields:
 
-- Additional integration adapters for messaging systems
-- Performance optimizations
-- Enhanced documentation and examples
-- Test coverage improvements
+- command id
+- command type name
+- serialized payload
+- schema version
+- created timestamp
+- visible-after timestamp
+- attempt count
+- last error
+- processing lease owner
+- processing lease expiration
+- status: pending, processing, completed, failed, dead-lettered
+- idempotency key
+- correlation id
+- causation id
+- tenant id, when the application is multi-tenant
 
-## Feature Requests
+Retry policy support should include bounded retries, backoff, poison message handling, manual replay, permanent failure classification, transient failure classification, and structured failure records.
 
-If you have feature requests or suggestions for LiteBus, please submit them through:
+## Idempotency
 
-1.  GitHub Issues: [https://github.com/litenova/LiteBus/issues](https://github.com/litenova/LiteBus/issues)
-2.  Discussions: [https://github.com/litenova/LiteBus/discussions](https://github.com/litenova/LiteBus/discussions)
+At-least-once processing requires duplicate-safe handlers. A future idempotency package should include:
 
-All feature requests will be evaluated based on alignment with the project's goals, maintainability, and community benefit.
+- `IIdempotentCommand`
+- `ICommandIdempotencyStore`
+- an open generic command pre-handler for duplicate detection
+- optional result caching for immediate result commands
+- duplicate keys based on command type and idempotency key
 
-## Release Schedule
+The inbox should use idempotency for state-changing commands. Event handlers that update projections or call external systems should use a similar local key.
 
-LiteBus follows a feature-driven release schedule rather than a time-based one. New versions are released when significant features or improvements are ready.
+## Benchmarks
 
-Minor releases with bug fixes and small improvements are made as needed to address issues reported by the community.
+A BenchmarkDotNet suite should run before a release when runtime code changes. The first suite should measure:
+
+- command send baseline
+- query send baseline
+- event publish with 1, 5, and 20 handlers
+- open generic pre-handler overhead
+- tag filtering overhead
+- event priority group concurrency overhead
+- cold-start registration cost
+- allocations per send
+- direct method call baseline
+
+Any comparison with another mediator should show the benchmark source, runtime version, warmup settings, and allocation data.
+
+## Developer Packages
+
+Future developer packages should stay optional:
+
+- `LiteBus.Analyzers` for duplicate command handlers, query purity checks, inbox misuse, priority conflicts, and unsupported open generic handler shapes.
+- `LiteBus.Testing` as a published package with fake mediators, in-memory inbox and outbox stores, handler invocation recording, and assertion helpers.
+- `LiteBus.OpenTelemetry` with `ActivitySource`, duration metrics, handler tags, exception recording, and correlation or causation propagation through `Items`.
+- `LiteBus.Validation.FluentValidation`, `LiteBus.Authorization`, `LiteBus.Caching`, `LiteBus.EntityFrameworkCore`, `LiteBus.Outbox.EntityFrameworkCore`, and `LiteBus.Inbox.EntityFrameworkCore` for common application concerns.
+
+## Compatibility
+
+Reflection-based registration remains the default developer path. AOT and trimming work should be opt-in and linker-friendly. Source generation is intentionally excluded from this v5 pass.

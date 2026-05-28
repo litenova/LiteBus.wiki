@@ -6,7 +6,7 @@ The Event Module provides the infrastructure for implementing a publish-subscrib
 
 - **Notification**: Events are facts about something that has already happened (e.g., `ProductCreatedEvent`, `OrderShippedEvent`).
 - **Zero-to-Many Handlers**: An event can have any number of handlers, including zero. If no handlers are registered for an event, LiteBus will silently ignore it by default.
-- **Decoupling**: Events are a powerful tool for decoupling components. The publisher of an event does not need to know about its subscribers.
+- **Decoupling**: Events are a useful way to decouple components. The publisher of an event does not need to know about its subscribers.
 - **Naming Convention**: Events should be named with verbs in the past tense to reflect that they are historical facts.
 
 ## Event Contracts
@@ -137,6 +137,8 @@ var settings = new EventMediationSettings
 await _eventPublisher.PublishAsync(myEvent, settings);
 ```
 
+When priority groups run sequentially, lower priority groups finish before later groups start. When priority groups run in parallel, priority is grouping metadata only; later groups may start or finish before earlier groups.
+
 ### Routing Settings
 
 The `Routing` property controls which handlers are selected for execution.
@@ -154,18 +156,18 @@ var settings = new EventMediationSettings
     }
 };
 ```
-The `HandlerPredicate` now receives a full `IHandlerDescriptor`, allowing for powerful filtering based on handler type, priority, tags, and more.
+The `HandlerPredicate` receives a full `IHandlerDescriptor`, allowing filtering based on handler type, priority, tags, and message type. The predicate applies to both `PublishAsync(IEvent, settings)` and `PublishAsync<TEvent>(TEvent, settings)`.
 
 ## Shared Advanced Features
 
-The Event Module utilizes several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
+The Event Module uses several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
 
 - **[Handler Priority](wiki/Handler-Priority)**: Control the execution order of handlers using the `[HandlerPriority]` attribute, which is fundamental to the new event mediation model.
 - **[Handler Filtering](wiki/Handler-Filtering)**: Selectively execute handlers based on context using tags or predicates.
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow within a single event pipeline.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base event types that can process derived events.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic events and handlers.
-- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all events matching its constraints — useful for auditing, telemetry, and cross-cutting side effects.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all events matching its constraints, useful for auditing, telemetry, and cross-cutting side effects.
 
 ## Best Practices
 

@@ -17,6 +17,8 @@
 * [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch)
 * [Generic Messages & Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers)
 * [Durable Command Inbox](https://github.com/litenova/LiteBus/wiki/Durable-Command-Inbox)
+* [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work)
+* [Architecture Decisions](https://github.com/litenova/LiteBus/wiki/Architecture-Decisions)
 
 ### Practical Guides
 * [Testing LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus)

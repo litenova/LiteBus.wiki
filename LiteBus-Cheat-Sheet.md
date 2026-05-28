@@ -1,7 +1,7 @@
 
 ### Architecture & Layers
 
-LiteBus is designed to fit cleanly into modern application architectures. It acts as the "Application Layer" orchestrator, decoupling your API/UI from your business logic.
+LiteBus is designed to fit cleanly into .NET application architectures. It acts as the "Application Layer" orchestrator, decoupling your API/UI from your business logic.
 
 -   **Presentation Layer (API/UI):** Injects and uses mediator interfaces (`ICommandMediator`, `IQueryMediator`, `IEventPublisher`) to send messages. It is completely unaware of the business logic implementation.
 -   **Application Layer (Your Code + LiteBus):**
@@ -158,7 +158,7 @@ Select handlers at runtime.
     var settings = new CommandMediationSettings { Filters = { Tags = new[] { "PublicAPI" } } };
     await _commandMediator.SendAsync(command, settings);
     ```
--   **Predicates**: Dynamic logic (most powerful with events).
+-   **Predicates**: Runtime logic, most useful with events.
     ```csharp
     var settings = new EventMediationSettings
     {
@@ -182,7 +182,7 @@ public class AuditingHandler : IEventPostHandler<IAuditableEvent> { /*...*/ }
 ```
 
 **Generic Messages & Handlers:**
-Create reusable components to reduce boilerplate for common operations (e.g., CRUD).
+Create reusable components to reduce repeated code for common operations (e.g., CRUD).
 ```csharp
 // Generic Message
 public record CreateEntityCommand<T>(T Entity) : ICommand<Guid>;
@@ -197,7 +197,7 @@ module.Register(typeof(CreateEntityHandler<>));
 **Open Generic Handlers:**
 Write a single handler that automatically applies to **all** message types satisfying its constraints. Ideal for cross-cutting concerns like logging, validation, and authorization.
 ```csharp
-// Open generic pre-handler — applies to every ICommand
+// Open generic pre-handler, applies to every ICommand
 public sealed class CommandLogger<T> : ICommandPreHandler<T> where T : ICommand
 {
     public Task PreHandleAsync(T message, CancellationToken ct)
@@ -207,7 +207,7 @@ public sealed class CommandLogger<T> : ICommandPreHandler<T> where T : ICommand
     }
 }
 
-// Open generic post-handler — applies to every ICommand
+// Open generic post-handler, applies to every ICommand
 public sealed class CommandMetrics<T> : ICommandPostHandler<T> where T : ICommand
 {
     public Task PostHandleAsync(T message, object? result, CancellationToken ct)
@@ -245,16 +245,16 @@ context.Abort(cachedResult); // For queries or commands with results
 
 ### Durable Command Inbox
 
-Guarantees at-least-once execution for critical commands, even if the application restarts.
--   **Usage**: Add `[StoreInInbox]` attribute to a command.
+Stores `ICommand` instances for deferred, at-least-once execution.
+-   **Usage**: Add `[StoreInInbox]` attribute to a command without a result.
     ```csharp
     [StoreInInbox]
     public sealed record ProcessPaymentCommand(...) : ICommand;
     ```
--   **Behavior**: `SendAsync` persists the command and returns immediately.
-    -   For `ICommand<TResult>`, it returns `Task.FromResult(default(TResult))`.
-    -   Ideal for returning an `HTTP 202 Accepted` response.
-    -   The command processor will later pick it up and execute it through the normal pipeline, adding an `IsInboxExecution` flag to the context `Items` to prevent re-inboxing.
+-   **Behavior**: `SendAsync` awaits `ICommandInbox.StoreAsync` and returns after storage succeeds.
+    -   `ICommand<TResult>` with `[StoreInInbox]` throws `ResultCommandInboxNotSupportedException`.
+    -   Missing `ICommandInbox` registration throws `CommandInboxNotConfiguredException`.
+    -   The command processor later executes it through the normal pipeline and adds `CommandInboxExecutionContextKeys.IsInboxExecution` to context `Items` to prevent re-inboxing.
 -   **Configuration**: Requires implementing and registering:
     1.  `ICommandInbox` (stores the command, e.g., in a database).
     2.  `ICommandInboxProcessor` (fetches and processes commands).
@@ -290,4 +290,5 @@ var settings = new EventMediationSettings
 };
 await _eventPublisher.PublishAsync(myEvent, settings);
 ```
+When priority groups run sequentially, lower priority groups finish before later groups start. When priority groups run in parallel, priority is grouping metadata; later groups can finish first.
 
