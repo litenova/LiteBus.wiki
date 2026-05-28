@@ -1,15 +1,15 @@
 # Architecture
 
-LiteBus is an in-process mediator with semantic modules for commands, queries, and events. Durable inbox and outbox modules add storage boundaries without turning the mediator into a broker.
+LiteBus is an in-process mediator with semantic modules for commands, queries, and events. Inbox and outbox modules add storage boundaries without turning the mediator into a broker.
 
 ## Core Layers
 
 | Layer | Responsibility | Main packages |
 | --- | --- | --- |
 | Runtime | Container-neutral module and dependency registration | `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime` |
-| Messaging | Message registry, handler descriptors, mediation pipeline, execution context, durable contract registry | `LiteBus.Messaging.Abstractions`, `LiteBus.Messaging` |
+| Messaging | Message registry, handler descriptors, mediation pipeline, execution context, contract registry | `LiteBus.Messaging.Abstractions`, `LiteBus.Messaging` |
 | Semantic modules | Command, query, and event mediators with type-specific APIs | `LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events` |
-| Durable modules | Explicit command scheduling and event publication storage | `LiteBus.Inbox`, `LiteBus.Outbox` |
+| Storage modules | Explicit command scheduling and event publication storage | `LiteBus.Inbox`, `LiteBus.Outbox` |
 | Infrastructure packages | Optional DI and storage adapters | Microsoft DI, Autofac, PostgreSQL packages |
 
 ## Startup Model
@@ -84,7 +84,7 @@ publisher
 
 ## Store Role Split
 
-Durable stores are split by capability.
+Stores are split by capability.
 
 | Capability | Inbox | Outbox |
 | --- | --- | --- |
@@ -94,15 +94,15 @@ Durable stores are split by capability.
 
 The PostgreSQL stores implement all roles because one table owns the data. Application services and processors still depend on narrow interfaces.
 
-## Durable Contracts and Serialization
+## Contracts and Serialization
 
-Durable rows store contract name, contract version, and serialized payload. The default registry maps concrete CLR types to names and versions. The default serializer uses `System.Text.Json` with web defaults.
+Stored rows contain contract name, contract version, and serialized payload. The default registry maps concrete CLR types to names and versions. The default serializer uses `System.Text.Json` with web defaults.
 
-Closed generic durable messages are supported when each closed type has a registered contract. Open generic durable contracts are rejected because a stored row must map to one concrete CLR type during deserialization.
+Closed generic messages are supported when each closed type has a registered contract. Open generic contracts are rejected because a stored row must map to one concrete CLR type during deserialization.
 
 ## Retry and Dead Letter
 
-Processors own retry timing. Stores own durable state. A failed attempt records error text and a next visible timestamp. After the maximum attempts are reached, the processor moves the row to dead-letter state.
+Processors own retry timing. Stores own state. A failed attempt records error text and a next visible timestamp. After the maximum attempts are reached, the processor moves the row to dead-letter state.
 
 Handlers and dispatchers must be idempotent. The inbox and outbox provide at-least-once behavior, not exactly-once side effects.
 
@@ -113,6 +113,6 @@ PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR 
 ## Boundaries
 
 - LiteBus mediates in process. It does not own broker connections in core packages.
-- Durable modules store commands and events, but workers decide when processors run.
+- Inbox and outbox modules store commands and events, but workers decide when processors run.
 - Storage packages are optional and stay outside semantic modules.
 - DI adapters translate descriptors; mediator code does not depend on Microsoft DI or Autofac.

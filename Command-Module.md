@@ -114,9 +114,9 @@ public class ProductsController : ControllerBase
 }
 ```
 
-## Durable Command Inbox
+## Command Inbox
 
-The durable command inbox stores `ICommand` instances for deferred, at-least-once execution. It is an explicit API, not a command mediator mode.
+The command inbox stores `ICommand` instances for deferred, at-least-once execution. It is an explicit API, not a command mediator mode.
 
 - **Immediate execution**: `ICommandMediator.SendAsync` always executes the command in the current process.
 - **Deferred execution**: `ICommandScheduler.ScheduleAsync` stores the command and returns a `CommandReceipt<TCommand>`.
@@ -124,7 +124,7 @@ The durable command inbox stores `ICommand` instances for deferred, at-least-onc
 
 ### How to Use
 
-Define a command without a handler result and register it as a durable contract.
+Define a command without a handler result and register it as an inbox contract.
 
 ```csharp
 public sealed record ProcessPaymentCommand(Guid OrderId, decimal Amount) : ICommand;
@@ -165,13 +165,13 @@ var receipt = await commandScheduler.ScheduleAsync(
 - `ScheduleAsync` stores the command envelope through `ICommandInboxWriter`.
 - `ProcessPendingAsync` leases through `ICommandInboxLeaseStore` and records results through `ICommandInboxStateStore`.
 - `ICommand<TResult>` is not accepted by the scheduler. Return acceptance data from the API layer, then query later state.
-- Closed generic commands are supported when each closed type is registered with a stable contract. Open generic durable contracts are rejected.
+- Closed generic commands are supported when each closed type is registered with a stable contract. Open generic contracts are rejected.
 
 ### Configuration
 
 To use the inbox, you must:
 1.  Register command handlers in the command module.
-2.  Register durable command contracts in the inbox module.
+2.  Register command contracts in the inbox module.
 3.  Register store roles directly or through a store package such as `LiteBus.Inbox.PostgreSql`.
 4.  Run `ICommandInboxProcessor.ProcessPendingAsync` from a worker, timer, or hosting adapter.
 

@@ -243,7 +243,7 @@ context.Abort(cachedResult); // For queries or commands with results
 
 ---
 
-### Durable Command Inbox
+### Command Inbox
 
 Stores `ICommand` instances for deferred, at-least-once execution.
 -   **Usage**: Schedule a command without a result through `ICommandScheduler`.
@@ -261,7 +261,7 @@ Stores `ICommand` instances for deferred, at-least-once execution.
 -   **Behavior**: `SendAsync` executes now. `ScheduleAsync` stores for later execution and returns a receipt.
     -   `ICommand<TResult>` is not scheduled because future execution cannot return a result to the original caller.
     -   The command processor later executes the command through the normal pipeline and adds `CommandInboxExecutionContextKeys.IsInboxExecution` to context `Items`.
-    -   Closed generic commands are supported when each closed type is registered with a durable contract.
+    -   Closed generic commands are supported when each closed type is registered with an inbox contract.
 -   **Configuration**: Requires implementing and registering:
     1.  `ICommandInboxWriter` for accepted commands.
     2.  `ICommandInboxLeaseStore` for worker leases.

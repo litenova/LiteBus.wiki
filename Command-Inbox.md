@@ -1,10 +1,10 @@
-# Durable Command Inbox
+# Command Inbox
 
-The command inbox stores `ICommand` messages for deferred execution. `ICommandMediator.SendAsync` always executes the command in process. Durable submission is explicit through `ICommandScheduler.ScheduleAsync`.
+The command inbox stores `ICommand` messages for deferred execution. `ICommandMediator.SendAsync` always executes the command in process. Inbox submission is explicit through `ICommandScheduler.ScheduleAsync`.
 
 ## Contract
 
-Schedule only commands that do not return a handler result.
+`ScheduleAsync` accepts only commands that implement `ICommand` without a result type. Passing a command that implements `ICommand<TResult>` throws `ArgumentException` at the call site because the processor discards the handler result when it replays commands later.
 
 ```csharp
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
@@ -21,7 +21,7 @@ var receipt = await commandScheduler.ScheduleAsync(
     cancellationToken);
 ```
 
-The receipt confirms acceptance into durable storage. It does not contain the business result from the command handler.
+The receipt confirms acceptance into the inbox. It does not contain the business result from the command handler.
 
 ```csharp
 public sealed record CommandReceipt<TCommand>
@@ -50,7 +50,7 @@ There is no attribute-based inbox path in v5. `SendAsync` executes now; `Schedul
 
 ## Registration
 
-Register command handlers, the inbox module, a store, and durable contracts.
+Register command handlers, the inbox module, a store, and contracts.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -142,7 +142,7 @@ inbox.Contracts.Register<ArchiveCommand<string>>(
     version: 1);
 ```
 
-Open generic durable contracts are not supported. Do not register `ArchiveCommand<>` as a persisted contract because the processor must deserialize each row into one concrete CLR type.
+Open generic inbox contracts are not supported. Do not register `ArchiveCommand<>` as a persisted contract because the processor must deserialize each row into one concrete CLR type.
 
 ## Storage Record
 
@@ -183,14 +183,14 @@ When `CommandScheduleOptions.IdempotencyKey` is not set, the scheduler reads `II
 
 ## Retry and Dead Letter
 
-`CommandInboxProcessorOptions` contains batch size, lease duration, lease owner, and `DurableRetryOptions`. Failed commands are made visible after the retry delay. Commands that exceed the maximum attempts are moved to `DeadLettered` with the last error.
+`CommandInboxProcessorOptions` contains batch size, lease duration, lease owner, and `RetryOptions`. Failed commands are made visible after the retry delay. Commands that exceed the maximum attempts are moved to `DeadLettered` with the last error.
 
 ```csharp
 inbox.UseProcessorOptions(new CommandInboxProcessorOptions
 {
     BatchSize = 50,
     LeaseDuration = TimeSpan.FromMinutes(2),
-    Retry = new DurableRetryOptions
+    Retry = new RetryOptions
     {
         MaxAttempts = 10,
         InitialDelay = TimeSpan.FromSeconds(5),

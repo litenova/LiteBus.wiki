@@ -1,6 +1,6 @@
 # Migration Guide: Upgrading to LiteBus v5.0
 
-This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 attribute-based command inbox with explicit durable inbox and outbox modules. It also keeps the v5 branch diagnostics for message resolution, event predicates, namespace filtering, and open generic handler validation.
+This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 attribute-based command inbox with explicit inbox and outbox modules. It also keeps the v5 branch diagnostics for message resolution, event predicates, namespace filtering, and open generic handler validation.
 
 ## Breaking Changes
 
@@ -10,8 +10,8 @@ This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 att
 | Command inbox API | `StoreInInboxAttribute`, `ICommandInbox`, `ICommandInboxBatch`, `ICommandInboxProcessor`, and `CommandBatchHandler` lived under command abstractions. | Those APIs are removed. Use `LiteBus.Inbox.Abstractions` and `LiteBus.Inbox`. |
 | Command inbox hosting | `LiteBus.Commands.Extensions.Microsoft.Hosting` hosted the old inbox processor. | The package is removed. Run `ICommandInboxProcessor.ProcessPendingAsync` from your worker or host adapter. |
 | Result commands | A result command could be marked for inbox storage, then return `default(TResult)`. | Deferred commands must be `ICommand`. Use queries or tracking endpoints for results. |
-| Durable stores | v4 used application-owned inbox contracts. | Stores are split by role: writer, lease store, and state store. |
-| Durable contracts | v4 inbox storage did not use the shared durable contract registry. | Every scheduled command and outbox event must have a stable contract name and version. |
+| Store roles | v4 used application-owned inbox contracts. | Stores are split by role: writer, lease store, and state store. |
+| Contracts | v4 inbox storage did not use the shared contract registry. | Every scheduled command and outbox event must have a stable contract name and version. |
 | Event publication | `IEventPublisher.PublishAsync` published in-process only. | In-process publish is unchanged. Use `IOutboxWriter.AddAsync` or `IIntegrationOutbox.AddAsync` to store events for later publication. |
 | Message descriptor failures | Some descriptor lookup failures used `InvalidOperationException`. | Descriptor lookup failures throw `MessageDescriptorNotFoundException`. |
 | Open generic handlers | Unsupported multi-parameter open generic handlers could be ignored. | Unsupported open generic handler shapes throw `UnsupportedOpenGenericHandlerException`. |
@@ -72,7 +72,7 @@ return Results.Accepted($"/invoice-requests/{receipt.CommandId}");
 
 If the caller needs the value in the same request, keep `ICommand<TResult>` and call `ICommandMediator.SendAsync` without scheduling.
 
-## Step 3: Register Durable Contracts
+## Step 3: Register Contracts
 
 Every scheduled command and stored event needs a stable name and version. The stored row uses this contract, not an assembly-qualified CLR name.
 
@@ -95,7 +95,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-Closed generic durable messages are supported when each closed type is registered. Open generic durable contracts are rejected.
+Closed generic messages are supported when each closed type is registered. Open generic contracts are rejected.
 
 ```csharp
 inbox.Contracts.Register<ArchiveCommand<CustomerSnapshot>>("archive.commands.customer-snapshot", 1);
@@ -310,7 +310,7 @@ dotnet run --configuration Release --no-build --project benchmarks/LiteBus.Bench
 - Use `ICommandMediator.SendAsync` for immediate command execution.
 - Use `ICommandScheduler.ScheduleAsync` for deferred commands.
 - Convert deferred result commands to `ICommand` and expose tracking or query endpoints.
-- Register durable command and event contracts with stable names and versions.
+- Register command and event contracts with stable names and versions.
 - Register inbox and outbox store roles, or use the PostgreSQL packages.
 - Start inbox and outbox processors from your worker or host adapter.
 - Use `OutboxOptions.MessageId` for stable event ids.

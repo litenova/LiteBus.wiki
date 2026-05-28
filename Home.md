@@ -35,7 +35,7 @@ Events are notifications that something significant has occurred in the system (
 
 - **DI Agnostic**: A decoupled runtime with adapters for **Microsoft DI** and **Autofac**.
 - **High Performance**: Minimal reflection at runtime, with cached handler resolution.
-- **Durable Command Inbox**: Guaranteed, at-least-once command processing for critical operations.
+- **Command Inbox**: Guaranteed, at-least-once command processing for critical operations.
 - **Advanced Event Mediation**: Granular control over event handler execution, including priority groups and configurable concurrency (`Sequential` vs. `Parallel`).
 - **Rich Handler Pipeline**: First-class support for pre-handlers, post-handlers, and error handlers for every message type.
 - **Flexible Handler Filtering**: Selectively execute handlers using static `[HandlerTag]` attributes or dynamic `HandlerPredicate` functions.

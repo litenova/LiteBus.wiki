@@ -1,6 +1,6 @@
-# Durable Outbox
+# Outbox
 
-The outbox stores events for publication after a state change commits. `IEventPublisher.PublishAsync` remains an in-process notification API. Durable event publication is explicit through `IOutboxWriter` or `IIntegrationOutbox`.
+The outbox stores events for publication after a state change commits. `IEventPublisher.PublishAsync` remains an in-process notification API. Outbox publication is explicit through `IOutboxWriter` or `IIntegrationOutbox`.
 
 ## Contract
 
@@ -17,7 +17,6 @@ public sealed record OrderSubmittedIntegrationEvent : IIntegrationEvent
 var receipt = await integrationOutbox.AddAsync(
     new OrderSubmittedIntegrationEvent
     {
-        EventId = eventId,
         OrderId = orderId
     },
     new OutboxOptions
@@ -31,11 +30,11 @@ var receipt = await integrationOutbox.AddAsync(
 
 `IOutboxWriter` accepts any non-null event type. `IIntegrationOutbox` narrows the API to `IIntegrationEvent` so external publication is opt-in at the type level.
 
-Use `OutboxOptions.MessageId` when the application already has a stable event id. v5 does not put that id on a marker interface; the event contract stays focused on domain data while the durable envelope owns storage identity.
+Use `OutboxOptions.MessageId` when the application already has a stable event id. v5 does not put that id on a marker interface; the event contract stays focused on domain data while the outbox envelope owns storage identity.
 
 ## Registration
 
-Register durable contracts and an outbox store.
+Register contracts and an outbox store.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -145,7 +144,7 @@ outbox.Contracts.Register<ExportCompletedEvent<CustomerExport>>(
     version: 1);
 ```
 
-Open generic durable contracts are not supported. Do not register `ExportCompletedEvent<>` as a persisted contract because the processor or dispatcher must deserialize each row into one concrete CLR type.
+Open generic outbox contracts are not supported. Do not register `ExportCompletedEvent<>` as a persisted contract because the processor or dispatcher must deserialize each row into one concrete CLR type.
 
 ## Storage Record
 
@@ -169,14 +168,14 @@ Open generic durable contracts are not supported. Do not register `ExportComplet
 
 ## Retry and Dead Letter
 
-`OutboxProcessorOptions` uses the same `DurableRetryOptions` type as the inbox. Failed messages are retried after a delay, then moved to `DeadLettered` when attempts are exhausted.
+`OutboxProcessorOptions` uses the same `RetryOptions` type as the inbox. Failed messages are retried after a delay, then moved to `DeadLettered` when attempts are exhausted.
 
 ```csharp
 outbox.UseProcessorOptions(new OutboxProcessorOptions
 {
     BatchSize = 100,
     LeaseDuration = TimeSpan.FromMinutes(2),
-    Retry = new DurableRetryOptions
+    Retry = new RetryOptions
     {
         MaxAttempts = 12,
         InitialDelay = TimeSpan.FromSeconds(10),

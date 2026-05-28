@@ -32,7 +32,7 @@ While both LiteBus and MediatR are in-process mediator libraries for .NET, they 
 **Choose LiteBus when:**
 - You are building a system based on DDD/CQS principles and want a library that reflects that architecture.
 - You need fine-grained control over the execution pipeline, especially for event concurrency.
-- You require advanced features like handler filtering, polymorphic dispatch, or a durable command inbox out of the box.
+- You require advanced features like handler filtering, polymorphic dispatch, or a command inbox out of the box.
 - Minimizing runtime reflection and allocations is a primary concern.
 
 **Choose MediatR when:**

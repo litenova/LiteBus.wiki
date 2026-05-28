@@ -35,15 +35,15 @@ DI extension packages depend on the module package and the matching runtime adap
 | `LiteBus.Runtime` | Default module registry and dependency descriptor handling | `Runtime.Abstractions` | none |
 | `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection` | Microsoft DI adapter | `Runtime` | `Microsoft.Extensions.DependencyInjection.Abstractions` |
 | `LiteBus.Runtime.Extensions.Autofac` | Autofac adapter | `Runtime` | `Autofac` |
-| `LiteBus.Messaging.Abstractions` | Handler contracts, mediation contracts, execution context, durable contract contracts | `Runtime.Abstractions` | none |
-| `LiteBus.Messaging` | Message registry, mediator, descriptor builders, default serializer, durable contract registry | `Messaging.Abstractions`, `Runtime.Abstractions` | `System.Text.Json` from the BCL |
+| `LiteBus.Messaging.Abstractions` | Handler contracts, mediation contracts, execution context, storage contract interfaces | `Runtime.Abstractions` | none |
+| `LiteBus.Messaging` | Message registry, mediator, descriptor builders, default serializer, contract registry | `Messaging.Abstractions`, `Runtime.Abstractions` | `System.Text.Json` from the BCL |
 | `LiteBus.Commands.Abstractions` | Command contracts, command handlers, command mediation settings | `Messaging.Abstractions` | none |
 | `LiteBus.Commands` | Command mediator and command module | `Commands.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Queries.Abstractions` | Query contracts, stream query contracts, query handlers | `Messaging.Abstractions` | none |
 | `LiteBus.Queries` | Query mediator and query module | `Queries.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Events.Abstractions` | Event contracts, event handlers, event mediation settings | `Messaging.Abstractions` | none |
 | `LiteBus.Events` | Event mediator and event module | `Events.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
-| `LiteBus.Inbox.Abstractions` | Durable command scheduler contracts, envelopes, processor contracts, store roles | `Commands.Abstractions`, `Messaging.Abstractions` | none |
+| `LiteBus.Inbox.Abstractions` | Inbox scheduler contracts, envelopes, processor contracts, store roles | `Commands.Abstractions`, `Messaging.Abstractions` | none |
 | `LiteBus.Inbox` | Scheduler, inbox processor, inbox module | `Commands.Abstractions`, `Inbox.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Inbox.PostgreSql` | Raw Npgsql inbox store and schema helper | `Inbox.Abstractions` | `Npgsql` |
 | `LiteBus.Outbox.Abstractions` | Outbox writer contracts, envelopes, processor contracts, dispatcher contract, store roles | `Messaging.Abstractions` | none |
@@ -51,7 +51,7 @@ DI extension packages depend on the module package and the matching runtime adap
 | `LiteBus.Outbox.PostgreSql` | Raw Npgsql outbox store and schema helper | `Outbox.Abstractions` | `Npgsql` |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration adapters for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI adapter dependency only |
 | `LiteBus.*.Extensions.Autofac` | Module registration adapters for Autofac | Module package, Autofac runtime adapter | Autofac adapter dependency only |
-| `LiteBus` | Aggregate package for core modules and durable modules | Commands, Queries, Events, Messaging, Inbox, Outbox, and abstractions | none beyond referenced packages |
+| `LiteBus` | Aggregate package for core modules and storage modules | Commands, Queries, Events, Messaging, Inbox, Outbox, and abstractions | none beyond referenced packages |
 
 ## Test and Tooling Dependencies
 
@@ -93,7 +93,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-### Durable Command Inbox
+### Command Inbox
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -115,7 +115,7 @@ builder.Services.AddLiteBus(liteBus =>
 
 The inbox module registers `ICommandScheduler` and `ICommandInboxProcessor`. A store module or application registration must provide `ICommandInboxWriter`, `ICommandInboxLeaseStore`, and `ICommandInboxStateStore`.
 
-### Durable Outbox
+### Outbox
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -170,9 +170,9 @@ Call `PostgreSqlInboxSchema.CreateIfNotExistsAsync` and `PostgreSqlOutboxSchema.
 
 ## Dependency Rules
 
-- Query packages do not depend on durable inbox or outbox packages.
+- Query packages do not depend on inbox or outbox packages.
 - PostgreSQL packages do not depend on EF Core.
-- Durable abstractions do not depend on PostgreSQL, broker clients, or hosting packages.
+- Inbox and outbox abstractions do not depend on PostgreSQL, broker clients, or hosting packages.
 - The command inbox schedules future command execution. The outbox stores facts for later publication.
-- Stable durable contracts use names and versions. They do not store assembly-qualified type names.
-- Closed generic durable messages are supported when each closed type is registered. Open generic durable contracts are not supported.
+- Stable contracts use names and versions. They do not store assembly-qualified type names.
+- Closed generic messages are supported when each closed type is registered. Open generic contracts are not supported.

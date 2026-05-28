@@ -18,13 +18,13 @@ Events can be plain CLR objects. This lets domain projects define events without
 
 Status: Accepted
 
-LiteBus mediates work inside a process. Durable command inbox and future outbox packages can store work and facts, but LiteBus does not become a distributed message broker. Broker adapters should live in optional packages.
+LiteBus mediates work inside a process. Inbox and outbox packages can store work and facts, but LiteBus does not become a distributed message broker. Broker adapters should live in optional packages.
 
 ## ADR-0004: The Inbox Schedules Commands
 
 Status: Accepted
 
-The command inbox stores `ICommand` for later execution. It does not return handler results and does not replace an outbox. Durable command submission uses `ICommandScheduler.ScheduleAsync`; `ICommandMediator.SendAsync` always executes in process.
+The command inbox stores `ICommand` for later execution. It does not return handler results and does not replace an outbox. Inbox submission uses `ICommandScheduler.ScheduleAsync`; `ICommandMediator.SendAsync` always executes in process.
 
 ## ADR-0005: The Outbox Is Separate from Event Mediation
 
@@ -44,8 +44,8 @@ Status: Accepted
 
 The runtime owns a small dependency registration abstraction. Microsoft DI and Autofac integrations translate LiteBus descriptors into container registrations. The core mediator stays independent of one container.
 
-## ADR-0008: Durable Messages Use Stable Contracts
+## ADR-0008: Persisted Messages Use Stable Contracts
 
 Status: Accepted
 
-Inbox and outbox storage use stable contract names and integer versions. They do not store assembly-qualified type names as the durable contract. The contract registry maps CLR types to persisted contracts at the application boundary.
+Inbox and outbox storage use stable contract names and integer versions. They do not store assembly-qualified type names as the persisted contract. The contract registry maps CLR types to persisted contracts at the application boundary.
