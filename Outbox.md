@@ -32,6 +32,10 @@ var receipt = await integrationOutbox.AddAsync(
 
 Use `OutboxOptions.MessageId` when the application already has a stable event id. v5 does not put that id on a marker interface; the event contract stays focused on domain data while the outbox envelope owns storage identity.
 
+Use `OutboxOptions.VisibleAfter` for delayed first publication. Retry visibility after failures is still controlled by the processor and store state.
+
+When `UseLiteBusEventDispatcher()` is registered, the dispatcher copies stored correlation, causation, and tenant values into `MessageTraceContextKeys` on `EventMediationSettings.Items` before `PublishAsync`.
+
 ## Registration
 
 Register contracts and an outbox store.

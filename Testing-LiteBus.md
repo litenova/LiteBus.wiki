@@ -297,6 +297,26 @@ public class UserEndpointTests : LiteBusTestBase, IClassFixture<AppWebApplicatio
 using LiteBus.Messaging.Registry;
 ```
 
+## PostgreSQL Integration Tests (Docker Required)
+
+`LiteBus.PostgreSql.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
+
+```bash
+dotnet test LiteBus.slnx
+```
+
+If Docker is not available, those four tests are reported as **skipped** with this message:
+
+> PostgreSQL integration tests require Docker. Start Docker Desktop (or the Docker daemon) and run the tests again.
+
+Start Docker Desktop on Windows or macOS, or ensure the Docker daemon is running on Linux, then rerun the tests. CI runs `docker info` before testing so agents fail fast when Docker is misconfigured.
+
+To run unit tests only:
+
+```bash
+dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
+```
+
 ## Best Practices
 
 1.  **Unit Test Handlers in Isolation**: The majority of your business logic lives in handlers. Focus your testing efforts here with simple unit tests.

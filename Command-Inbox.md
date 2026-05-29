@@ -181,6 +181,16 @@ public sealed record SubmitPaymentCommand : IIdempotentCommand
 
 When `CommandScheduleOptions.IdempotencyKey` is not set, the scheduler reads `IIdempotentCommand.IdempotencyKey`.
 
+A duplicate submission with the same idempotency key returns the first accepted command. Later payloads are not merged; design handlers to be safe when the same key is retried.
+
+## Optional inbox marker
+
+`IInboxCommand` is an optional marker that extends `ICommand`. Scheduling still happens only through `ICommandScheduler.ScheduleAsync`; the marker makes inbox-intended commands visible in reviews and generic constraints.
+
+## Execution context during replay
+
+When the inbox processor executes a leased command, it sets `CommandInboxExecutionContextKeys.IsInboxExecution` and copies stored correlation, causation, and tenant values into `MessageTraceContextKeys` on `CommandMediationSettings.Items` and the ambient execution context. Pre-handlers, handlers, and post-handlers can read those keys for logging, metrics, and idempotency policy.
+
 ## Retry and Dead Letter
 
 `CommandInboxProcessorOptions` contains batch size, lease duration, lease owner, and `RetryOptions`. Failed commands are made visible after the retry delay. Commands that exceed the maximum attempts are moved to `DeadLettered` with the last error.
