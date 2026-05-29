@@ -1,6 +1,4 @@
-# Outbox
-
-The outbox stores events for publication after a state change commits. `IEventPublisher.PublishAsync` remains an in-process notification API. Outbox publication is explicit through `IOutboxWriter` or `IIntegrationOutbox`.
+The outbox stores events for publication after a state change commits, so an event is never published for a change that rolled back and never lost for a change that committed. This page is the contract and registration reference for the outbox; read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first for the durable path overview. `IEventPublisher.PublishAsync` remains an in-process notification API. Outbox publication is explicit through `IOutboxWriter` or `IIntegrationOutbox`.
 
 ## Contract
 
@@ -112,7 +110,7 @@ liteBus.AddPostgreSqlOutboxStore(postgres =>
 });
 ```
 
-See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for migration-owned SQL files, explicit bootstrap, and opt-in host schema creation.
+See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) for migration-owned SQL files, explicit bootstrap, and opt-in host schema creation.
 
 ```csharp
 // Option A: explicit bootstrap during startup or a deploy job
@@ -225,4 +223,8 @@ liteBus.AddOutboxModule(outbox =>
 liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](Processor-Hosting.md).
+Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+
+## Next
+
+Read [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work) to publish events alongside an aggregate save, then [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers) to forward events to a broker.

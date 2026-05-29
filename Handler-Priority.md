@@ -1,8 +1,6 @@
-# Handler Priority
+`[HandlerPriority]` controls the order handlers run within a single stage of the pipeline. Use it when one pre-handler must run before another, or when event handlers need to run in phases. This page assumes you know the four pipeline stages from [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline); priority orders handlers inside each stage, it does not reorder the stages themselves.
 
-LiteBus provides a mechanism to control the execution order of handlers using the `[HandlerPriority]` attribute. This is essential for creating deterministic workflows where certain operations must happen before others.
-
-## What is Handler Priority?
+## What handler priority controls
 
 Handler Priority defines the sequence in which handlers of the same type (e.g., pre-handlers, post-handlers, or event handlers) are executed.
 
@@ -95,7 +93,7 @@ public class UpdateAnalyticsDashboardHandler : IEventHandler<OrderPlacedEvent> {
 
 In the example above, `SaveToReadModelHandler` completes before the two notification handlers begin when `PriorityGroupsConcurrencyMode` is `Sequential`. If priority groups run in `Parallel`, priority is grouping metadata only; the notification handlers can start before `SaveToReadModelHandler` finishes. The two notification handlers, both priority 2, form a group and run based on the `HandlersWithinSamePriorityConcurrencyMode` setting.
 
-For more details, see the **[Event Module](wiki/Event-Module)** documentation.
+For more details, see the [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module) documentation.
 
 ## Best Practices
 
@@ -111,3 +109,7 @@ public static class HandlerPriorities
     public const int Auditing = 100;
 }
 ```
+
+## Next
+
+Read [Handler Filtering](https://github.com/litenova/LiteBus/wiki/Handler-Filtering) to select which handlers run per call, then [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch) to apply one handler across a family of messages.

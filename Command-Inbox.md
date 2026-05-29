@@ -1,6 +1,4 @@
-# Command Inbox
-
-The command inbox stores `ICommand` messages for deferred execution. `ICommandMediator.SendAsync` always executes the command in process. Inbox submission is explicit through `ICommandScheduler.ScheduleAsync`.
+The command inbox stores `ICommand` messages for deferred execution by a background processor, so work accepted at the edge survives a process crash and runs at-least-once with idempotency. This page is the contract and registration reference for the inbox; read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first for how the inbox fits the durable path. `ICommandMediator.SendAsync` always executes the command in process. Inbox submission is explicit through `ICommandScheduler.ScheduleAsync`.
 
 ## Contract
 
@@ -104,7 +102,7 @@ liteBus.AddPostgreSqlCommandInboxStore(postgres =>
 });
 ```
 
-See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for migration-owned SQL files, explicit bootstrap, and opt-in host schema creation.
+See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) for migration-owned SQL files, explicit bootstrap, and opt-in host schema creation.
 
 ```csharp
 // Option A: explicit bootstrap during startup or a deploy job
@@ -250,4 +248,8 @@ liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.Fro
 
 Optional health checks: `AddHealthChecks().AddLiteBusCommandInboxProcessor()`.
 
-See [Processor Hosting](Processor-Hosting.md) for adaptive polling, lifecycle hooks, Autofac registration, and how this differs from v4 hosting packages.
+See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) for adaptive polling, lifecycle hooks, Autofac registration, and how this differs from v4 hosting packages.
+
+## Next
+
+Read [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox) for reliable event publication, then [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers) to back the inbox with your own storage.

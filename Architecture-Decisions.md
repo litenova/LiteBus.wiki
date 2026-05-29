@@ -1,5 +1,3 @@
-# Architecture Decisions
-
 These records capture design choices that should remain stable unless a future major version changes the project boundary.
 
 ## ADR-0001: Commands, Queries, and Events Stay Separate
@@ -49,3 +47,7 @@ The runtime owns a small dependency registration abstraction. Microsoft DI and A
 Status: Accepted
 
 Inbox and outbox storage use stable contract names and integer versions. They do not store assembly-qualified type names as the persisted contract. The contract registry maps CLR types to persisted contracts at the application boundary.
+
+## Next
+
+Look up the vocabulary used across these pages in the [Glossary](https://github.com/litenova/LiteBus/wiki/Glossary).

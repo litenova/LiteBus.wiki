@@ -1,77 +1,54 @@
-# Getting Started
+This guide takes you from an empty project to a working command, query, and event in about ten minutes. It assumes you know C# and have the .NET 8, 9, or 10 SDK installed. By the end you will have registered LiteBus, written one handler of each message type, and sent messages through the mediators.
 
-This guide will walk you through installing LiteBus and implementing your first command, from definition to execution.
+If you are coming from MediatR, read [LiteBus vs. MediatR](https://github.com/litenova/LiteBus/wiki/LiteBus-and-MediatR-Differences) first; the concepts map closely but the registration and handler interfaces differ.
 
-## Installation
+## Install
 
-LiteBus is DI-agnostic and provides extension packages for specific DI containers. Choose the set of packages that matches your application's container.
+LiteBus has no opinion about your DI container. The core runtime is container-agnostic, and a thin adapter package wires it into either Microsoft.Extensions.DependencyInjection or Autofac. Install the adapter package for each module you use; it pulls in the module and the messaging core transitively, so you do not list those separately.
 
-### For Microsoft Dependency Injection (Default)
-
-Install the extension packages for the modules you need. These packages include all necessary dependencies.
+### Microsoft.Extensions.DependencyInjection
 
 ```shell
-# For Commands
 dotnet add package LiteBus.Commands.Extensions.Microsoft.DependencyInjection
-
-# For Queries
 dotnet add package LiteBus.Queries.Extensions.Microsoft.DependencyInjection
-
-# For Events
 dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 ```
 
-### For Autofac
-
-Install the Autofac-specific extension packages.
+### Autofac
 
 ```shell
-# For Commands
 dotnet add package LiteBus.Commands.Extensions.Autofac
-
-# For Queries
 dotnet add package LiteBus.Queries.Extensions.Autofac
-
-# For Events
 dotnet add package LiteBus.Events.Extensions.Autofac
 ```
 
-## Basic Configuration
+You do not need all three modules. Install only the message types your application uses; a read-only service might take only the query module.
 
-Register LiteBus and its modules in your application's startup file (e.g., `Program.cs`).
+## Register the modules
 
-The `AddCommandModule`, `AddQueryModule`, and `AddEventModule` extensions automatically register the core `MessageModule` if it hasn't been added yet, simplifying configuration.
+Call `AddLiteBus` once and add the modules you installed. Each `AddCommandModule`, `AddQueryModule`, and `AddEventModule` call registers the shared messaging core the first time it runs, so order does not matter and you never register the core yourself.
 
-### Microsoft DI Example (`Program.cs`)
+`RegisterFromAssembly` scans an assembly once at startup and records every handler, pre-handler, post-handler, and error-handler it finds. This is the only reflection-heavy step; after it, mediation reads cached metadata. Point it at each assembly that contains handlers.
+
+### Microsoft DI (`Program.cs`)
 
 ```csharp
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLiteBus(liteBus =>
 {
-    // Register the Command Module and scan the current assembly for handlers
     liteBus.AddCommandModule(module =>
-    {
-        module.RegisterFromAssembly(typeof(Program).Assembly);
-    });
+        module.RegisterFromAssembly(typeof(Program).Assembly));
 
-    // Register the Query Module
     liteBus.AddQueryModule(module =>
-    {
-        module.RegisterFromAssembly(typeof(Program).Assembly);
-    });
+        module.RegisterFromAssembly(typeof(Program).Assembly));
 
-    // Register the Event Module
     liteBus.AddEventModule(module =>
-    {
-        module.RegisterFromAssembly(typeof(Program).Assembly);
-    });
+        module.RegisterFromAssembly(typeof(Program).Assembly));
 });
-
-// ... rest of your configuration
 ```
 
-### Autofac Example
+### Autofac
 
 ```csharp
 var builder = new ContainerBuilder();
@@ -79,33 +56,31 @@ var builder = new ContainerBuilder();
 builder.AddLiteBus(liteBus =>
 {
     liteBus.AddCommandModule(module =>
-    {
-        module.RegisterFromAssembly(typeof(Program).Assembly);
-    });
+        module.RegisterFromAssembly(typeof(Program).Assembly));
 });
 
 var container = builder.Build();
 ```
 
-## Quick Example: Creating a Product
+:::info
+`RegisterFromAssembly` registers handler types into your container with a scoped lifetime by default. Inject scoped dependencies such as a `DbContext` into handlers exactly as you would anywhere else in the request scope.
+:::
 
-Let's implement a complete pipeline for creating a product.
+## Your first command
 
-### 1. Define the Command and its Result
+A command is an intent to change state. It is handled by exactly one handler and may return a result. Define the command as a record implementing `ICommand<TResult>`, then write the handler.
 
-The command carries the data, and it specifies what it will return.
+### 1. Define the command and result
 
 ```csharp
-// The data transfer object for the result
 public sealed record ProductDto(Guid Id, string Name, decimal Price);
 
-// The command to create a product, which returns a ProductDto
 public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<ProductDto>;
 ```
 
-### 2. Implement the Command Handler
+### 2. Write the handler
 
-This class contains the core business logic.
+The handler holds the business logic. Inject whatever it needs from the container.
 
 ```csharp
 public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
@@ -126,9 +101,9 @@ public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductC
 }
 ```
 
-### 3. (Optional) Add a Validator (Pre-Handler)
+### 3. Add a validator (optional pre-handler)
 
-This pre-handler runs before the main handler to validate the input.
+A pre-handler runs before the main handler. Implement `ICommandValidator<TCommand>` to reject bad input before any state changes. Throwing here stops the pipeline before the handler runs.
 
 ```csharp
 public sealed class CreateProductValidator : ICommandValidator<CreateProductCommand>
@@ -136,21 +111,19 @@ public sealed class CreateProductValidator : ICommandValidator<CreateProductComm
     public Task ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(command.Name))
-        {
             throw new ValidationException("Product name cannot be empty.");
-        }
+
         if (command.Price <= 0)
-        {
             throw new ValidationException("Price must be positive.");
-        }
+
         return Task.CompletedTask;
     }
 }
 ```
 
-### 4. (Optional) Add a Notifier (Post-Handler)
+### 4. React after success (optional post-handler)
 
-This post-handler runs after the main handler to perform side effects, like publishing an event.
+A post-handler runs after the main handler returns. It receives both the command and the result, which is useful for publishing a follow-up event.
 
 ```csharp
 public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
@@ -165,18 +138,16 @@ public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductC
     public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
     {
         if (result is not null)
-        {
-            // Publish an event to notify other parts of the system
             return _eventPublisher.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
-        }
+
         return Task.CompletedTask;
     }
 }
 ```
 
-### 5. Use the Mediator
+### 5. Send the command
 
-Inject `ICommandMediator` into your controller or service and send the command.
+Inject `ICommandMediator` and call `SendAsync`. LiteBus runs the validator, then the handler, then the notifier in that order. The stages run sequentially in one call; LiteBus does not open a database transaction for you, so wrap the work in your own unit of work if you need atomicity.
 
 ```csharp
 [ApiController]
@@ -193,12 +164,64 @@ public class ProductsController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<ProductDto>> Create(CreateProductCommand command)
     {
-        var productDto = await _commandMediator.SendAsync(command);
-        return CreatedAtAction(nameof(GetById), new { id = productDto.Id }, productDto);
+        var product = await _commandMediator.SendAsync(command);
+        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
     }
 }
 ```
-When you send the `CreateProductCommand`, LiteBus will automatically execute the validator, then the handler, and finally the notifier in a single, transactional pipeline.
 
----
-Now that you've built your first pipeline, check out the [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/Cheat-Sheet) for a quick reference of all available features.
+## Your first query
+
+A query reads data and returns a result without changing state. It implements `IQuery<TResult>` and is handled by exactly one handler. Send it with `IQueryMediator.QueryAsync`.
+
+```csharp
+public sealed record GetProductByIdQuery(Guid Id) : IQuery<ProductDto>;
+
+public sealed class GetProductByIdQueryHandler : IQueryHandler<GetProductByIdQuery, ProductDto>
+{
+    private readonly IProductRepository _repository;
+
+    public GetProductByIdQueryHandler(IProductRepository repository) => _repository = repository;
+
+    public async Task<ProductDto> HandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
+    {
+        var product = await _repository.GetAsync(query.Id, cancellationToken);
+        return new ProductDto(product.Id, product.Name, product.Price);
+    }
+}
+```
+
+```csharp
+var product = await _queryMediator.QueryAsync(new GetProductByIdQuery(id));
+```
+
+## Your first event
+
+An event announces that something happened. It can have zero, one, or many handlers, and returns nothing. Events do not need an interface; any class or record works, which lets domain models raise events without referencing LiteBus. Publish with `IEventPublisher.PublishAsync`.
+
+```csharp
+public sealed record ProductCreatedEvent(Guid ProductId);
+
+public sealed class SendWelcomeEmailOnProductCreated : IEventHandler<ProductCreatedEvent>
+{
+    public Task HandleAsync(ProductCreatedEvent @event, CancellationToken cancellationToken = default)
+    {
+        // notify a downstream system
+        return Task.CompletedTask;
+    }
+}
+```
+
+```csharp
+await _eventPublisher.PublishAsync(new ProductCreatedEvent(product.Id));
+```
+
+If no handler is registered for an event, `PublishAsync` completes without error. That is intentional: publishers should not depend on who, if anyone, is listening.
+
+## What you have
+
+You registered LiteBus, wrote a command with a validator and a post-handler, a query, and an event with one handler. The same patterns scale: add more handlers, order them, filter them, and attach cross-cutting steps once you understand the pipeline.
+
+## Next
+
+Keep the [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/LiteBus-Cheat-Sheet) open as a one-page reference, then read the [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module) to see every command-side interface in detail.

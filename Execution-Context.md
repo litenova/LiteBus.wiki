@@ -1,14 +1,12 @@
-# Execution Context
+The execution context is the shared state for a single mediation call. It lets pre-handlers, the main handler, and post-handlers pass data to each other, read the cancellation token and tags, abort the pipeline, and override the result, all without changing the message contract. This page is for a developer coordinating handlers within one `SendAsync`, `QueryAsync`, or `PublishAsync` call. Read [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) first; the context is what the stages described there share.
 
-The Execution Context is a powerful feature in LiteBus that provides access to contextual information throughout a single message processing pipeline. It allows pre-handlers, main handlers, and post-handlers to share data and control the execution flow without modifying the message contracts themselves.
+## What the execution context is
 
-## What is the Execution Context?
+The context holds metadata about the current mediation: a cancellation token, an `Items` bag for shared state, the mediation tags, and the result slot. It is created when a message enters a mediator and lives until that mediation completes.
 
-The execution context is an object that holds metadata about the current mediation operation. It is created when a message is sent to a mediator and is disposed of when the operation completes.
+LiteBus stores it in an `AsyncLocal<IExecutionContext>`, so it stays ambient and flows correctly across `async`/`await` boundaries within one logical call. That is why any handler can reach it statically without it being passed as a parameter.
 
-LiteBus uses `AsyncLocal<T>` to manage the context, which keeps it ambient and flowing correctly across `async/await` boundaries within a single logical thread of execution.
-
-### Accessing the Current Context
+### Accessing the current context
 
 You can access the current execution context statically from anywhere in your code via `AmbientExecutionContext.Current`.
 
@@ -92,7 +90,7 @@ public class PermissionPreHandler : ICommandPreHandler<DeleteProductCommand>
 
 #### Aborting With a Result
 
-If the message expects a result (e.g., `IQuery<TResult>`), you must provide a result when aborting from a pre-handler. This is a powerful pattern for implementing caching.
+If the message expects a result (e.g., `IQuery<TResult>`), you must provide a result when aborting from a pre-handler. This pattern implements caching: a pre-handler returns a cached value and skips the main handler.
 
 ```csharp
 public class CachingPreHandler : IQueryPreHandler<GetProductByIdQuery>
@@ -186,10 +184,14 @@ public class EnrichResultPostHandler : ICommandPostHandler<MyCommand, Result<MyR
 > - **Last write wins**: if multiple post-handlers write to `MessageResult`, the value present after the final post-handler executes is the one returned.
 > - This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does **not** apply to void commands (`ICommand`) or events; writing to `MessageResult` in those pipelines is silently ignored.
 
-For a complete worked example, see [Overriding the Result from a Post-Handler](Cookbook-and-Scenarios#recipe-overriding-the-result-from-a-post-handler) in the Cookbook.
+For a complete worked example, see [Overriding the Result from a Post-Handler](https://github.com/litenova/LiteBus/wiki/Cookbook-and-Scenarios#recipe-overriding-the-result-from-a-post-handler) in the Cookbook.
 
 ## Best Practices
 
 1.  **Use String Constants for Keys**: To avoid typos, define the keys for the `Items` dictionary as `const string` in a shared class.
 2.  **Scope**: Remember that the execution context is scoped to a single mediation call. It is not shared across different `SendAsync` or `PublishAsync` calls.
 3.  **Avoid Overuse**: The context is for cross-cutting concerns. Core business data should always be part of the message contract itself.
+
+## Next
+
+Read [Handler Priority](https://github.com/litenova/LiteBus/wiki/Handler-Priority) to order handlers within a stage, then [Handler Filtering](https://github.com/litenova/LiteBus/wiki/Handler-Filtering) to select handlers per call using the tags you read from the context.

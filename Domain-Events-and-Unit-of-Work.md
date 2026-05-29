@@ -1,6 +1,4 @@
-# Domain Events and Unit of Work
-
-LiteBus supports POCO events, so domain projects can publish facts without referencing LiteBus abstractions. Keep the collection of events in the domain model and dispatch them from the application layer near the transaction boundary.
+Domain events let an aggregate record facts ("order placed") that other parts of the system react to. The pattern is to collect events on the aggregate while handling a command, then dispatch them near the transaction boundary so publication and persistence agree. This page builds on [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) and the [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module). LiteBus supports POCO events, so domain projects can publish facts without referencing LiteBus abstractions. Keep the collection of events in the domain model and dispatch them from the application layer near the transaction boundary.
 
 ## Domain Event Contracts
 
@@ -124,3 +122,7 @@ Run validation before opening a transaction when validation does not need databa
 ## CQS Rules
 
 Command handlers can change state and publish domain events. Query handlers should read state only. A query handler should not depend on `ICommandMediator`, publish events, or write through repositories. Event handlers should be idempotent when retries or durability are used.
+
+## Next
+
+Read [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) to create the store tables, then [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) to run the background workers.

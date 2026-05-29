@@ -1,6 +1,4 @@
-# Extensibility
-
-LiteBus is designed with a modular and extensible architecture. While the built-in Command, Query, and Event modules cover most use cases, you can create your own custom modules, mediation strategies, and message resolution logic to tailor the framework to your specific needs.
+LiteBus has a modular, extensible architecture. The built-in Command, Query, and Event modules cover most use cases, but you can add your own modules, mediation strategies, and message resolution logic to fit specific needs.
 
 ## Creating Custom Modules
 
@@ -148,4 +146,8 @@ You can change how LiteBus finds handlers for a message by implementing `IMessag
 
 1.  **Build on `IMessageMediator`**: Your custom mediators should delegate the core mediation logic to the built-in `IMessageMediator` and only provide the custom strategy and options.
 2.  **Follow Existing Patterns**: Model your custom modules and extensions on the existing LiteBus architecture for consistency.
-3.  **Ensure DI Registration**: Your `IModule` implementation is responsible for registering all necessary services for your module with the `IDependencyRegistry`.
+3.  **Register module services**: Your `IModule` implementation registers all services your module needs with the `IDependencyRegistry`.
+
+## Next
+
+Review the design choices behind these boundaries in [Architecture Decisions](https://github.com/litenova/LiteBus/wiki/Architecture-Decisions).

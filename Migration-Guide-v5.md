@@ -1,5 +1,3 @@
-# Migration Guide: Upgrading to LiteBus v5.0
-
 This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 attribute-based command inbox with explicit inbox and outbox modules. It also keeps the v5 branch diagnostics for message resolution, event predicates, namespace filtering, and open generic handler validation.
 
 ## Breaking Changes
@@ -130,7 +128,7 @@ builder.Services.AddLiteBus(liteBus =>
 await PostgreSqlInboxSchema.EnsureAsync(dataSource, cancellationToken: cancellationToken);
 ```
 
-For production, prefer copying `PostgreSqlInboxSchema.GetCreateScript` into your migration pipeline instead of calling `EnsureAsync` from every pod. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+For production, prefer copying `PostgreSqlInboxSchema.GetCreateScript` into your migration pipeline instead of calling `EnsureAsync` from every pod. See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
 
 ## Step 5: Run The Inbox Processor From A Worker
 
@@ -176,7 +174,7 @@ public sealed class CommandInboxWorker : IHostedService
 }
 ```
 
-There is no combined inbox+outbox host package in v5. Register two hosts or one worker that calls both processors explicitly. See [Processor Hosting](Processor-Hosting.md).
+There is no combined inbox+outbox host package in v5. Register two hosts or one worker that calls both processors explicitly. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
 
 Keep retry settings, lease owner, batch size, and polling cadence explicit in your worker setup.
 
@@ -231,7 +229,7 @@ builder.Services.AddLiteBus(liteBus =>
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, cancellationToken: cancellationToken);
 ```
 
-See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for migration-owned DDL and opt-in host bootstrap.
+See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) for migration-owned DDL and opt-in host bootstrap.
 
 For a broker, register your own `IOutboxDispatcher` and map `OutboxMessageEnvelope.Topic` to the broker destination.
 
@@ -338,3 +336,7 @@ PostgreSQL integration tests use Testcontainers and require Docker. CI now repor
 - Catch `MessageDescriptorNotFoundException` for descriptor lookup failures.
 - Update scripts from `LiteBus.sln` to `LiteBus.slnx`.
 - Run PostgreSQL integration tests with Docker available.
+
+## Next
+
+Return to the [Migration Guides](https://github.com/litenova/LiteBus/wiki/Migration-Guides) index, or jump to the [Cheat Sheet](https://github.com/litenova/LiteBus/wiki/LiteBus-Cheat-Sheet) for the current API.

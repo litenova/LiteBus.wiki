@@ -1,6 +1,4 @@
-# Best Practices
-
-This guide provides a consolidated list of best practices and conventions to follow when building applications with LiteBus. Adhering to these principles will help you create systems that are maintainable, scalable, and easy to reason about.
+These are the conventions that keep a LiteBus codebase readable as it grows: how to shape messages, where to put logic, and how to test. Each one links to the page that explains the mechanism in depth. Read this after you are comfortable with the [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module), [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module), and [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module).
 
 ## 1. Message Design
 
@@ -46,3 +44,7 @@ This guide provides a consolidated list of best practices and conventions to fol
 - **Register Handlers at Startup**: Configure all your LiteBus modules and register your handlers during application startup for optimal performance.
 - **Isolate Tests**: Use a library like `LiteBus.Testing` or manually clear the `MessageRegistry` between integration tests so they stay isolated.
 - **Unit Test Logic, Integration Test Pipelines**: Write fine-grained unit tests for the business logic inside your handlers. Write a smaller number of integration tests to verify that your most important pipelines (including pre/post handlers) are wired correctly.
+
+## Next
+
+Read [Cookbook and Scenarios](https://github.com/litenova/LiteBus/wiki/Cookbook-and-Scenarios) for worked recipes, then [Troubleshooting](https://github.com/litenova/LiteBus/wiki/Troubleshooting) for the exceptions you may hit.

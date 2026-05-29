@@ -1,5 +1,3 @@
-# Dependency Graph
-
 LiteBus is split into small packages so applications can reference only the modules they run. The graph has four layers: runtime, messaging, semantic modules, and optional infrastructure.
 
 ## Layer Map
@@ -172,7 +170,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-Call `PostgreSqlInboxSchema.EnsureAsync` / `PostgreSqlOutboxSchema.EnsureAsync`, copy `GetCreateScript` into your migration tool, or enable opt-in host bootstrap. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+Call `PostgreSqlInboxSchema.EnsureAsync` / `PostgreSqlOutboxSchema.EnsureAsync`, copy `GetCreateScript` into your migration tool, or enable opt-in host bootstrap. See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
 
 ## Dependency Rules
 
@@ -182,3 +180,7 @@ Call `PostgreSqlInboxSchema.EnsureAsync` / `PostgreSqlOutboxSchema.EnsureAsync`,
 - The command inbox schedules future command execution. The outbox stores facts for later publication.
 - Stable contracts use names and versions. They do not store assembly-qualified type names.
 - Closed generic messages are supported when each closed type is registered. Open generic contracts are not supported.
+
+## Next
+
+See how to add a new module or mediation strategy in [Extensibility](https://github.com/litenova/LiteBus/wiki/Extensibility).

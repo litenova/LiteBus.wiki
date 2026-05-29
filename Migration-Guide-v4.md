@@ -1,10 +1,8 @@
-# Migration Guide: Upgrading to LiteBus v4.0
-
 Version 4.0 is a major release with large architectural improvements. This guide details the breaking changes and provides a clear path for upgrading your projects from v3.x.
 
 The key changes are:
 1.  **DI Abstraction**: The library is now DI-agnostic, requiring new, container-specific extension packages.
-2.  **Advanced Event Mediation**: Event handling has been redesigned with a new `[HandlerPriority]` attribute and powerful concurrency controls.
+2.  **Advanced Event Mediation**: Event handling has been redesigned with a new `[HandlerPriority]` attribute and concurrency controls.
 3.  **API and Naming Refinements**: Several interfaces and properties have been renamed for clarity.
 
 ## Step 1: Update NuGet Package References
@@ -101,7 +99,7 @@ var settings = new EventMediationSettings
     Routing = new EventMediationRoutingSettings
     {
         Tags = new[] { "Tag1" },
-        HandlerPredicate = descriptor => ... // Predicate is now more powerful
+        HandlerPredicate = descriptor => ... // Predicate now covers both publish overloads
     },
     // New property to control concurrency
     Execution = new EventMediationExecutionSettings
@@ -142,3 +140,7 @@ var handler = messageDependencies.Handlers.Single().Handler.Value;
 ```csharp
 var handler = messageDependencies.MainHandlers.Single().Handler.Value;
 ```
+
+## Next
+
+With v4 in place, follow the [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5) to reach the current release.

@@ -1,5 +1,3 @@
-# Roadmap
-
 LiteBus stays an in-process mediator for application-layer work. The command, query, and event APIs remain separate because they model different CQS concepts: a command changes state, a query reads state, and an event reports a fact.
 
 ## v5 Reliability Baseline
@@ -18,7 +16,7 @@ The v5 line focuses on failure behavior that can be tested and explained.
 
 ## Domain Events and Unit of Work
 
-LiteBus can publish POCO events, so domain models do not need a LiteBus dependency. The recommended pattern is documented in [Domain Events and Unit of Work](Domain-Events-and-Unit-of-Work.md): aggregates collect domain events, the application layer drains them near the transaction boundary, and an outbox stores cross-process notifications in the same database transaction as the state change.
+LiteBus can publish POCO events, so domain models do not need a LiteBus dependency. The recommended pattern is documented in [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work): aggregates collect domain events, the application layer drains them near the transaction boundary, and an outbox stores cross-process notifications in the same database transaction as the state change.
 
 Command handlers own state changes. Query handlers should not send commands, publish events, or write through repositories. Event handlers should be idempotent when retries or durability are part of the application.
 
@@ -89,3 +87,7 @@ Future developer packages should stay optional:
 ## Compatibility
 
 Reflection-based registration remains the default developer path. AOT and trimming work should be opt-in and linker-friendly. Source generation is intentionally excluded from this v5 pass.
+
+## Next
+
+To help build any of this, see [Contributing](https://github.com/litenova/LiteBus/wiki/Contributing).

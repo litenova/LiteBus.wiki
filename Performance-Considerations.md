@@ -1,6 +1,4 @@
-# Performance Considerations
-
-LiteBus is designed to be lightweight and performant, with minimal reflection and allocation overhead during message mediation. However, understanding how it operates can help you write high-performance applications.
+LiteBus does its handler analysis once at startup and caches the result, so runtime mediation is mostly your handler code plus a dictionary lookup and lazy DI resolution. This page explains where the cost sits, what stays cheap, and how to keep your own handlers fast. It assumes you understand the pipeline from [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline).
 
 ## Handler Resolution and Caching
 
@@ -51,7 +49,7 @@ The Event Module allows for parallel execution of handlers, which can improve pe
 
 **Recommendation**: Use parallel execution for I/O-bound event handlers (e.g., sending emails, calling external APIs, updating separate database projections). Avoid it for CPU-bound handlers unless you have a multi-core environment and have measured the benefit. Be aware that parallel execution makes the order of operations non-deterministic.
 
-See the **[Event Module](wiki/Event-Module)** documentation for configuration details.
+See the [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module) documentation for configuration details.
 
 ## Benchmarking
 
@@ -59,3 +57,9 @@ As with any performance-related work, measurement is key.
 
 - **BenchmarkDotNet**: Use BenchmarkDotNet to measure the performance of your handlers in isolation. This can help you identify and tune hot paths.
 - **Profiling**: Use a profiler (like Visual Studio's built-in profiler or JetBrains dotTrace) to analyze the performance of your application under load and identify any bottlenecks within the LiteBus pipeline or your own code.
+
+The repository includes a `LiteBus.Benchmarks.Comparison` project. Run it with `dotnet run -c Release` from that project to measure mediation overhead on your hardware rather than relying on quoted numbers.
+
+## Next
+
+Read [Best Practices](https://github.com/litenova/LiteBus/wiki/Best-Practices) for design conventions, then [Cookbook and Scenarios](https://github.com/litenova/LiteBus/wiki/Cookbook-and-Scenarios) for worked solutions.

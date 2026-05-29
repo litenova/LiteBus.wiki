@@ -1,82 +1,75 @@
-# Query Module
+A query is a request to read state without changing it: fetch a product, list orders, stream a report. This page covers the query side of LiteBus: the two query contracts, the matching handlers, how to send a query, and the pipeline stages a query shares with commands. It is for a developer writing query handlers and assumes you have read the [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module).
 
-The Query Module provides the infrastructure for implementing the "Query" side of Command Query Separation (CQS). Queries are messages that retrieve data from the system without modifying its state.
+A query follows two rules. It is handled by exactly one handler, and it has no side effects. The single-handler rule is enforced; mediation throws if zero or more than one handler is registered. The no-side-effects rule is a discipline you keep, and `IQuery<T>` documents that intent in the type. Name queries for the data they return: `GetProductByIdQuery`, `ListOpenOrdersQuery`, `SearchProductsQuery`.
 
-## Core Concepts
+## Query contracts
 
-- **Data Retrieval**: Queries are used to read and retrieve data. They should be free of side effects.
-- **Single Handler**: Each query must be handled by exactly one handler. LiteBus will throw an exception if zero or multiple handlers are found.
-- **Naming Convention**: Queries should be named with descriptive nouns that represent the data being requested (e.g., `GetProductByIdQuery`, `FindUsersByRole`).
+Every query returns a result. The contract you choose depends on whether the result is a single value or a stream.
 
-## Query Contracts
+### `IQuery<TResult>`
 
-LiteBus provides two interfaces for defining queries, both of which require a result.
-
-### `IQuery<TQueryResult>`
-
-This is the standard interface for queries that return a single, awaitable result.
+The standard query returns one awaitable result.
 
 ```csharp
-/// <summary>
-/// A query to retrieve a single product by its unique identifier.
-/// </summary>
-public sealed class GetProductByIdQuery : IQuery<ProductDto>
-{
-    public required Guid ProductId { get; init; }
-}
+public sealed record GetProductByIdQuery(Guid ProductId) : IQuery<ProductDto>;
 ```
 
-### `IStreamQuery<TQueryResult>`
+### `IStreamQuery<TResult>`
 
-Use this interface for queries that return a stream of results via `IAsyncEnumerable<T>`. This is highly efficient for:
-- Large result sets that should not be loaded into memory at once.
-- Real-time data feeds.
-- Implementing server-side pagination.
+A stream query returns `IAsyncEnumerable<TResult>`, yielding items as they are produced. Use it when the result set is large enough that materializing it all in memory is wasteful, for real-time feeds, or for server-driven paging.
 
 ```csharp
-/// <summary>
-/// A query that streams all products matching a search term.
-/// </summary>
-public sealed class StreamProductsBySearchQuery : IStreamQuery<ProductDto>
-{
-    public required string SearchTerm { get; init; }
-}
+public sealed record SearchProductsQuery(string SearchTerm) : IStreamQuery<ProductDto>;
 ```
 
-## Query Handlers
+## Query handlers
 
-Query handlers contain the logic to fetch data from a data source.
+There is one handler interface per query shape.
 
-- **`IQueryHandler<TQuery, TQueryResult>`**: For queries returning a single result.
-- **`IStreamQueryHandler<TQuery, TQueryResult>`**: For queries returning a stream of results.
+| Query | Handler interface | Method |
+| --- | --- | --- |
+| `IQuery<TResult>` | `IQueryHandler<TQuery, TResult>` | `Task<TResult> HandleAsync(TQuery, CancellationToken)` |
+| `IStreamQuery<TResult>` | `IStreamQueryHandler<TQuery, TResult>` | `IAsyncEnumerable<TResult> StreamAsync(TQuery, CancellationToken)` |
 
 ```csharp
-// Handler for a single-result query
 public sealed class GetProductByIdQueryHandler : IQueryHandler<GetProductByIdQuery, ProductDto>
 {
+    private readonly IProductRepository _repository;
+
+    public GetProductByIdQueryHandler(IProductRepository repository) => _repository = repository;
+
     public async Task<ProductDto> HandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
     {
-        // Logic to fetch product from a repository...
+        var product = await _repository.GetAsync(query.ProductId, cancellationToken);
+        return new ProductDto(product.Id, product.Name, product.Price);
     }
 }
+```
 
-// Handler for a stream-result query
-public sealed class StreamProductsBySearchQueryHandler : IStreamQueryHandler<StreamProductsBySearchQuery, ProductDto>
+A stream handler is an iterator. Mark the cancellation token with `[EnumeratorCancellation]` so the token the caller passes flows into the `await foreach`.
+
+```csharp
+public sealed class SearchProductsQueryHandler : IStreamQueryHandler<SearchProductsQuery, ProductDto>
 {
-    public async IAsyncEnumerable<ProductDto> StreamAsync(StreamProductsBySearchQuery query, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    private readonly IProductRepository _repository;
+
+    public SearchProductsQueryHandler(IProductRepository repository) => _repository = repository;
+
+    public async IAsyncEnumerable<ProductDto> StreamAsync(
+        SearchProductsQuery query,
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        // Logic to stream products from a data source...
         await foreach (var product in _repository.SearchAsync(query.SearchTerm, cancellationToken))
         {
-            yield return new ProductDto { ... };
+            yield return new ProductDto(product.Id, product.Name, product.Price);
         }
     }
 }
 ```
 
-## The Query Mediator
+## Sending a query
 
-The `IQueryMediator` is used to execute queries and retrieve their results.
+Inject `IQueryMediator`. Call `QueryAsync` for a single result and `StreamAsync` to consume a stream.
 
 ```csharp
 public interface IQueryMediator
@@ -86,50 +79,73 @@ public interface IQueryMediator
 }
 ```
 
-### Usage
-
 ```csharp
-// In a controller or service
+[ApiController]
+[Route("products")]
 public class ProductsController : ControllerBase
 {
     private readonly IQueryMediator _queryMediator;
 
-    public ProductsController(IQueryMediator queryMediator)
-    {
-        _queryMediator = queryMediator;
-    }
+    public ProductsController(IQueryMediator queryMediator) => _queryMediator = queryMediator;
 
     [HttpGet("{id}")]
     public async Task<ActionResult<ProductDto>> GetById(Guid id)
     {
-        // Execute a single-result query
-        var product = await _queryMediator.QueryAsync(new GetProductByIdQuery { ProductId = id });
+        var product = await _queryMediator.QueryAsync(new GetProductByIdQuery(id));
         return Ok(product);
     }
 
     [HttpGet("search")]
     public IAsyncEnumerable<ProductDto> Search([FromQuery] string term)
     {
-        // Execute a stream query
-        return _queryMediator.StreamAsync(new StreamProductsBySearchQuery { SearchTerm = term });
+        return _queryMediator.StreamAsync(new SearchProductsQuery(term));
     }
 }
 ```
 
-## Shared Advanced Features
+Returning the `IAsyncEnumerable<T>` straight from the action lets ASP.NET Core serialize each item as it arrives, so the controller never holds the whole result set.
 
-The Query Module uses several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
+## The query pipeline
 
-- **[Handler Priority](wiki/Handler-Priority)**: Control the execution order of pre-handlers and post-handlers using the `[HandlerPriority]` attribute.
-- **[Handler Filtering](wiki/Handler-Filtering)**: Selectively execute handlers based on context using tags or predicates.
-- **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow, for example, to implement caching in a pre-handler.
-- **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base query types that can process derived queries.
-- **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic queries and handlers.
-- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all queries matching its constraints, ideal for caching, performance monitoring, and authorization.
+A query runs through the same stages as a command: pre-handlers, the single main handler, post-handlers, and error-handlers on failure. The interfaces are `IQueryPreHandler<TQuery>`, `IQueryPostHandler<TQuery, TResult>`, and `IQueryErrorHandler<TQuery>`, with the same method shapes as their command equivalents.
 
-## Best Practices
+The most useful query-side pattern is read-through caching. A pre-handler checks the cache and, on a hit, aborts the pipeline with the cached value so the main handler never runs:
 
-1.  **Side-Effect Free**: Query handlers must never modify system state. They are strictly for data retrieval.
-2.  **Return DTOs**: Handlers should return Data Transfer Objects (DTOs) or view models, not domain entities, to prevent leaking domain logic and to shape data for the consumer.
-3.  **Caching**: Use post-handlers to cache query results or pre-handlers to return cached data and abort the pipeline.
-4.  **Use Streams for Large Data**: Use `IStreamQuery` to handle large datasets efficiently without high memory consumption.
+```csharp
+public sealed class ProductCacheLookup : IQueryPreHandler<GetProductByIdQuery>
+{
+    private readonly IProductCache _cache;
+
+    public ProductCacheLookup(IProductCache cache) => _cache = cache;
+
+    public async Task PreHandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
+    {
+        var cached = await _cache.TryGetAsync(query.ProductId, cancellationToken);
+        if (cached is not null)
+            AmbientExecutionContext.Current.Abort(cached); // short-circuit with the cached result
+    }
+}
+```
+
+`Abort(result)` ends mediation and returns the supplied value to the caller. How abort and the rest of the pipeline behave is on [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) and [Execution Context](https://github.com/litenova/LiteBus/wiki/Execution-Context).
+
+## Shared features
+
+These mechanics apply to commands, queries, and events. Each has a dedicated page:
+
+- [Handler Priority](https://github.com/litenova/LiteBus/wiki/Handler-Priority): order pre- and post-handlers.
+- [Handler Filtering](https://github.com/litenova/LiteBus/wiki/Handler-Filtering): select handlers per call.
+- [Execution Context](https://github.com/litenova/LiteBus/wiki/Execution-Context): share state and abort with a result.
+- [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch): handle a base query type for derived queries.
+- [Generic Messages & Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers) and [Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Open-Generic-Handlers): reusable query handlers and cross-cutting steps such as caching or timing.
+
+## Best practices
+
+- **No side effects.** A query handler reads. If it writes, it should be a command.
+- **Return DTOs, not entities.** Shape the result for the consumer and keep domain types out of the read model.
+- **Cache in pre/post-handlers.** Read the cache in a pre-handler and abort on a hit; populate it in a post-handler. The handler stays focused on the data source.
+- **Stream large results.** Use `IStreamQuery<T>` so memory stays flat regardless of result size.
+
+## Next
+
+Read the [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module) for publish-subscribe, then [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) to understand the stages all three message types share.

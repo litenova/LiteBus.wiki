@@ -1,6 +1,4 @@
-# PostgreSQL Schema Management
-
-LiteBus PostgreSQL inbox and outbox stores need a small, stable set of tables and indexes. v5 ships schema helpers and canonical `.sql` files that let you choose how those objects are created, upgraded, and validated without tying LiteBus to a specific migration framework.
+The PostgreSQL inbox and outbox stores need a small, stable set of tables and indexes. This page explains how those objects are created, upgraded, and validated, and how to choose between explicit bootstrap, opt-in host bootstrap, and migration-owned SQL files without tying LiteBus to a migration framework. It assumes you have set up a store from [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging).
 
 ## Two Different Version Concepts
 
@@ -405,8 +403,12 @@ LiteBus will not auto-run destructive changes (drops, renames, narrowing type ch
 
 ## Related Docs
 
-- [Command Inbox](Command-Inbox.md)
-- [Outbox](Outbox.md)
-- [Processor Hosting](Processor-Hosting.md)
-- [Dependency Graph](Dependency-Graph.md)
-- [Migration Guide v5](Migration-Guide-v5.md)
+- [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox)
+- [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox)
+- [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting)
+- [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph)
+- [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5)
+
+## Next
+
+Read [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) to run the background workers that drain these tables.

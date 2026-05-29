@@ -1,6 +1,4 @@
-# Testing LiteBus
-
-Testing is a first-class concern in applications built with LiteBus. The library's design, which emphasizes separation of concerns and dependency injection, makes it highly testable at different levels. This guide covers strategies for unit testing handlers and integration testing the full mediation pipeline.
+Handlers are plain classes with injected dependencies, so you unit test them by calling the handler method directly with mocked dependencies, and integration test the wired pipeline through a real service provider. This page covers both levels and the one process-level gotcha to know: the handler registry is a singleton, which test hosts must clear between runs. It assumes you have read [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started).
 
 ## Unit Testing Handlers
 
@@ -324,3 +322,7 @@ dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
 3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to confirm that pre-handlers, main handlers, and post-handlers work together correctly.
 4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) so tests stay fast and isolated.
 5.  **Clear the Registry in `WebApplicationFactory` Tests**: If your integration tests use `WebApplicationFactory`, call `MessageRegistryAccessor.Instance.Clear()` in the factory setup and teardown to prevent stale handler registrations from causing failures on CI.
+
+## Next
+
+Read [Performance Considerations](https://github.com/litenova/LiteBus/wiki/Performance-Considerations) to tune hot paths, then [Best Practices](https://github.com/litenova/LiteBus/wiki/Best-Practices) for conventions that keep a LiteBus codebase maintainable.

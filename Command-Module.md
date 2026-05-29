@@ -1,79 +1,154 @@
-# Command Module
+A command is a request to change state: create an order, update stock, cancel a subscription. This page covers the command side of LiteBus in full: the command contracts, the handler interfaces, the four pipeline stages a command passes through, and how to send one. It is for a developer writing command handlers. You should have read [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started) first.
 
-The Command Module provides the infrastructure for implementing the "Command" side of Command Query Separation (CQS). Commands are messages that represent an intention to change the system's state.
+A command in LiteBus has two defining rules. It is handled by exactly one handler, and it expresses an intent to change something. If zero handlers or more than one handler are registered for a command, mediation throws rather than guessing. Name commands as imperatives: `CreateProductCommand`, `UpdateStockLevelCommand`, `CancelSubscriptionCommand`.
 
-## Core Concepts
+## Command contracts
 
-- **Intent to Change State**: Commands encapsulate all the information needed to perform an action, such as creating, updating, or deleting data.
-- **Single Handler**: Each command must be handled by exactly one handler. LiteBus will throw an exception if zero or multiple handlers are found for a command.
-- **Naming Convention**: Commands should be named with imperative verbs in the present tense (e.g., `CreateProductCommand`, `UpdateUserAddress`).
+A command implements one of two interfaces depending on whether the caller needs a return value.
 
-## Command Contracts
+### `ICommand` (no result)
 
-LiteBus provides two interfaces for defining commands.
-
-### `ICommand`
-
-Use `ICommand` for operations that do not need to return a value to the caller. These are "fire-and-forget" style commands where the caller only needs to know if the operation succeeded or failed (via an exception).
+Use `ICommand` when the caller only needs to know the operation succeeded. Success is the absence of an exception; failure is an exception. Model the command as an immutable record or a class with `init`-only properties so it cannot change after construction.
 
 ```csharp
-/// <summary>
-/// A command to update the stock level of a specific product.
-/// </summary>
-public sealed class UpdateStockLevelCommand : ICommand
-{
-    public required Guid ProductId { get; init; }
-    public required int NewQuantity { get; init; }
-}
+public sealed record UpdateStockLevelCommand(Guid ProductId, int NewQuantity) : ICommand;
 ```
 
-### `ICommand<TCommandResult>`
+### `ICommand<TResult>`
 
-Use `ICommand<TCommandResult>` for commands that must return a value after execution, such as the ID of a newly created entity.
+Use `ICommand<TResult>` when the caller needs a value back, most often the identity of something just created.
 
 ```csharp
-/// <summary>
-/// A command to create a new product that returns the new product's DTO.
-/// </summary>
-public sealed class CreateProductCommand : ICommand<ProductDto>
-{
-    public required string Name { get; init; }
-    public required decimal Price { get; init; }
-}
+public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<ProductDto>;
 ```
 
-## Command Handlers
+Returning a result from a state-changing command is a deliberate exception to strict CQS. LiteBus allows it because returning a generated id or a created DTO from the same call is more practical than forcing a follow-up query. Keep the returned value small; a command is not a query.
 
-Command handlers contain the business logic to process a command.
+## Command handlers
 
-- **`ICommandHandler<TCommand>`**: For commands implementing `ICommand`.
-- **`ICommandHandler<TCommand, TCommandResult>`**: For commands implementing `ICommand<TCommandResult>`.
+The handler holds the business logic and is the one place a command is processed. There is one handler interface per command shape.
+
+| Command | Handler interface | Method |
+| --- | --- | --- |
+| `ICommand` | `ICommandHandler<TCommand>` | `Task HandleAsync(TCommand, CancellationToken)` |
+| `ICommand<TResult>` | `ICommandHandler<TCommand, TResult>` | `Task<TResult> HandleAsync(TCommand, CancellationToken)` |
 
 ```csharp
-// Handler for a command without a result
 public sealed class UpdateStockLevelCommandHandler : ICommandHandler<UpdateStockLevelCommand>
 {
+    private readonly IProductRepository _repository;
+
+    public UpdateStockLevelCommandHandler(IProductRepository repository) => _repository = repository;
+
     public async Task HandleAsync(UpdateStockLevelCommand command, CancellationToken cancellationToken = default)
     {
-        // Business logic to update stock level...
-    }
-}
-
-// Handler for a command with a result
-public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
-{
-    public async Task<ProductDto> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
-    {
-        // Business logic to create the product...
-        var newProduct = new ProductDto { Id = Guid.NewGuid(), Name = command.Name };
-        return newProduct;
+        var product = await _repository.GetAsync(command.ProductId, cancellationToken);
+        product.SetStock(command.NewQuantity);
+        await _repository.SaveAsync(product, cancellationToken);
     }
 }
 ```
 
-## The Command Mediator
+```csharp
+public sealed class CreateProductCommandHandler : ICommandHandler<CreateProductCommand, ProductDto>
+{
+    private readonly IProductRepository _repository;
 
-The `ICommandMediator` is used to send commands into the pipeline for processing.
+    public CreateProductCommandHandler(IProductRepository repository) => _repository = repository;
+
+    public async Task<ProductDto> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
+    {
+        var product = new Product(command.Name, command.Price);
+        await _repository.AddAsync(product, cancellationToken);
+        return new ProductDto(product.Id, product.Name, product.Price);
+    }
+}
+```
+
+Inject dependencies through the constructor. Handlers resolve from the container per mediation, so a scoped `DbContext` works as expected inside a request scope.
+
+## The command pipeline
+
+Around that single main handler, a command passes through three optional stages. Each stage is a separate interface you implement and register; LiteBus discovers them during `RegisterFromAssembly`. The order for one command is: pre-handlers, main handler, post-handlers, with error-handlers invoked instead of post-handlers when any stage throws.
+
+### Pre-handlers and validators
+
+A pre-handler runs before the main handler. Throwing in a pre-handler stops the pipeline before any state changes, which makes pre-handlers the place for validation and authorization.
+
+`ICommandValidator<TCommand>` is a pre-handler with a name that documents intent. It is identical in behavior to `ICommandPreHandler<TCommand>`; choose the validator interface when the step's only job is to reject bad input.
+
+```csharp
+public sealed class CreateProductValidator : ICommandValidator<CreateProductCommand>
+{
+    public Task ValidateAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
+    {
+        if (command.Price <= 0)
+            throw new ValidationException("Price must be positive.");
+
+        return Task.CompletedTask;
+    }
+}
+```
+
+```csharp
+public sealed class EnsureNameIsUnique : ICommandPreHandler<CreateProductCommand>
+{
+    private readonly IProductRepository _repository;
+
+    public EnsureNameIsUnique(IProductRepository repository) => _repository = repository;
+
+    public async Task PreHandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
+    {
+        if (await _repository.NameExistsAsync(command.Name, cancellationToken))
+            throw new ConflictException($"A product named '{command.Name}' already exists.");
+    }
+}
+```
+
+### Post-handlers
+
+A post-handler runs after the main handler returns successfully. It receives the command and the result, which makes it the natural place to publish a follow-up event or invalidate a cache. Two shapes exist: `ICommandPostHandler<TCommand, TResult>` receives the typed result, `ICommandPostHandler<TCommand>` receives the result as `object?`.
+
+```csharp
+public sealed class PublishProductCreated : ICommandPostHandler<CreateProductCommand, ProductDto>
+{
+    private readonly IEventPublisher _eventPublisher;
+
+    public PublishProductCreated(IEventPublisher eventPublisher) => _eventPublisher = eventPublisher;
+
+    public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
+    {
+        return result is null
+            ? Task.CompletedTask
+            : _eventPublisher.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
+    }
+}
+```
+
+### Error-handlers
+
+An error-handler runs when any stage throws. Implement `ICommandErrorHandler<TCommand>`; the method receives the command, the partial result if any, and the exception. If no error-handler is registered for the command, LiteBus rethrows the original exception to the caller with its stack trace intact. An error-handler that does not rethrow swallows the exception, so rethrow unless you intend to recover.
+
+```csharp
+public sealed class LogPaymentFailure : ICommandErrorHandler<ProcessPaymentCommand>
+{
+    private readonly ILogger<LogPaymentFailure> _logger;
+
+    public LogPaymentFailure(ILogger<LogPaymentFailure> logger) => _logger = logger;
+
+    public Task HandleErrorAsync(ProcessPaymentCommand command, object? result, Exception exception, CancellationToken cancellationToken = default)
+    {
+        _logger.LogError(exception, "Payment failed for order {OrderId}", command.OrderId);
+        throw exception; // rethrow: this handler observes, it does not recover
+    }
+}
+```
+
+The exact ordering of these stages, including global versus specific handlers and how `Abort` short-circuits the pipeline, is on [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline).
+
+## Sending a command
+
+Inject `ICommandMediator` and call `SendAsync`. The overload you call depends on whether the command returns a result.
 
 ```csharp
 public interface ICommandMediator
@@ -83,113 +158,64 @@ public interface ICommandMediator
 }
 ```
 
-### Usage
-
 ```csharp
-// In a controller or service
+[ApiController]
+[Route("products")]
 public class ProductsController : ControllerBase
 {
     private readonly ICommandMediator _commandMediator;
 
-    public ProductsController(ICommandMediator commandMediator)
-    {
-        _commandMediator = commandMediator;
-    }
+    public ProductsController(ICommandMediator commandMediator) => _commandMediator = commandMediator;
 
     [HttpPost]
     public async Task<ActionResult<ProductDto>> Create(CreateProductCommand command)
     {
-        // Send a command that returns a result
-        var result = await _commandMediator.SendAsync(command);
-        return CreatedAtAction(nameof(GetById), new { id = result.Id }, result);
+        var product = await _commandMediator.SendAsync(command);
+        return CreatedAtAction(nameof(GetById), new { id = product.Id }, product);
     }
 
     [HttpPut("{id}/stock")]
     public async Task<IActionResult> UpdateStock(Guid id, UpdateStockLevelCommand command)
     {
-        // Send a command that does not return a result
         await _commandMediator.SendAsync(command);
         return NoContent();
     }
 }
 ```
 
-## Command Inbox
+The optional `CommandMediationSettings` carries handler filter tags and per-call context items; see [Handler Filtering](https://github.com/litenova/LiteBus/wiki/Handler-Filtering).
 
-The command inbox stores `ICommand` instances for deferred, at-least-once execution. It is an explicit API, not a command mediator mode.
+## Deferring a command to the inbox
 
-- **Immediate execution**: `ICommandMediator.SendAsync` always executes the command in the current process.
-- **Deferred execution**: `ICommandScheduler.ScheduleAsync` stores the command and returns a `CommandReceipt<TCommand>`.
-- **Processing**: `ICommandInboxProcessor.ProcessPendingAsync` leases due commands and executes them through the normal command pipeline.
-
-### How to Use
-
-Define a command without a handler result and register it as an inbox contract.
-
-```csharp
-public sealed record ProcessPaymentCommand(Guid OrderId, decimal Amount) : ICommand;
-```
-
-```csharp
-builder.Services.AddLiteBus(liteBus =>
-{
-    liteBus.AddCommandModule(commands =>
-    {
-        commands.Register<ProcessPaymentCommand>();
-        commands.Register<ProcessPaymentCommandHandler>();
-    });
-
-    liteBus.AddCommandInboxModule(inbox =>
-    {
-        inbox.Contracts.Register<ProcessPaymentCommand>(
-            "payments.commands.process-payment",
-            version: 1);
-    });
-});
-```
-
-Schedule the command when the caller should receive acceptance rather than wait for execution.
+`SendAsync` always runs the command now, in the current process. When you instead want to accept a command, store it, and execute it later with at-least-once delivery, schedule it through the command inbox with `ICommandScheduler.ScheduleAsync`. Only `ICommand` (no result) can be scheduled, because a future execution has no caller to return a result to.
 
 ```csharp
 var receipt = await commandScheduler.ScheduleAsync(
     new ProcessPaymentCommand(orderId, amount),
-    new CommandScheduleOptions
-    {
-        IdempotencyKey = $"payment:{orderId}"
-    },
+    new CommandScheduleOptions { IdempotencyKey = $"payment:{orderId}" },
     cancellationToken);
 ```
 
-### Behavior
+The inbox, its stores, and the processor that drains it are covered in full on [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox).
 
-- `ScheduleAsync` stores the command envelope through `ICommandInboxWriter`.
-- `ProcessPendingAsync` leases through `ICommandInboxLeaseStore` and records results through `ICommandInboxStateStore`.
-- `ICommand<TResult>` is not accepted by the scheduler. Return acceptance data from the API layer, then query later state.
-- Closed generic commands are supported when each closed type is registered with a stable contract. Open generic contracts are rejected.
+## Shared features
 
-### Configuration
+The pipeline mechanics below apply to commands, queries, and events alike. Each has a dedicated page:
 
-To use the inbox, you must:
-1.  Register command handlers in the command module.
-2.  Register command contracts in the inbox module.
-3.  Register store roles directly or through a store package such as `LiteBus.Inbox.PostgreSql`.
-4.  Run `ICommandInboxProcessor.ProcessPendingAsync` from a worker, timer, or hosting adapter.
+- [Handler Priority](https://github.com/litenova/LiteBus/wiki/Handler-Priority): order pre- and post-handlers with `[HandlerPriority]`.
+- [Handler Filtering](https://github.com/litenova/LiteBus/wiki/Handler-Filtering): select handlers per call with tags or predicates.
+- [Execution Context](https://github.com/litenova/LiteBus/wiki/Execution-Context): share state across handlers and override results.
+- [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch): handle a base command type for all derived commands.
+- [Generic Messages & Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers) and [Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Open-Generic-Handlers): reusable command handlers and cross-cutting steps.
+- [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work): raise domain events from aggregates near the transaction boundary.
 
-## Shared Advanced Features
+## Best practices
 
-The Command Module uses several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
+- **Immutability.** Define commands as records or `init`-only classes. A command is a message, not a mutable buffer.
+- **One operation.** A command should represent a single business action. Splitting unrelated changes keeps handlers and failures easy to reason about.
+- **Validate in pre-handlers.** Reject bad input before the main handler runs, so state never changes on invalid commands.
+- **Idempotency for retried work.** Commands processed through the inbox can be delivered more than once. Make their handlers safe to run twice, keyed on an idempotency value.
 
-- **[Handler Priority](wiki/Handler-Priority)**: Control the execution order of pre-handlers and post-handlers using the `[HandlerPriority]` attribute.
-- **[Handler Filtering](wiki/Handler-Filtering)**: Selectively execute handlers based on context using tags or predicates.
-- **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow within a single command pipeline.
-- **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base command types that can process derived commands.
-- **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic commands and handlers.
-- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all commands matching its constraints, useful for cross-cutting concerns like logging, validation, and metrics.
-- **[Domain Events and Unit of Work](wiki/Domain-Events-and-Unit-of-Work)**: Collect domain events from aggregates and dispatch them near the transaction boundary.
+## Next
 
-## Best Practices
-
-1.  **Immutability**: Design commands as immutable records or classes with `init`-only properties.
-2.  **Validation**: Use pre-handlers or the specialized `ICommandValidator` interface to validate commands before execution.
-3.  **Idempotency**: For critical operations, design handlers to be idempotent so they can be safely retried.
-4.  **Focus**: A command should represent a single, atomic business operation.
+Read the [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module) for the read side, then the [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module) for publish-subscribe.

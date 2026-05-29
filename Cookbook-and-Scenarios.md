@@ -1,6 +1,4 @@
-# Cookbook and Scenarios
-
-This page provides practical, recipe-style solutions for common scenarios you might encounter when building applications with LiteBus.
+This page collects recipe-style solutions to scenarios you hit when building with LiteBus: contextual handling, caching, result overriding, validation, durable wiring, and more. Each recipe is self-contained and links to the concept page behind it. Use it as a lookup once you know the basics from [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started).
 
 ## Recipe: Contextual Scenario Handling
 
@@ -356,7 +354,7 @@ builder.Services.AddLiteBus(liteBus =>
 
 Reference `LiteBus.Inbox.PostgreSql`, `LiteBus.Outbox.PostgreSql`, `LiteBus.Inbox.Extensions.Microsoft.Hosting`, `LiteBus.Outbox.Extensions.Microsoft.Hosting`, and the PostgreSQL schema hosting packages as needed.
 
-For production, copy `PostgreSqlInboxSchema.GetCreateScript` and `PostgreSqlOutboxSchema.GetCreateScript` into your migration pipeline instead of relying on host bootstrap. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+For production, copy `PostgreSqlInboxSchema.GetCreateScript` and `PostgreSqlOutboxSchema.GetCreateScript` into your migration pipeline instead of relying on host bootstrap. See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
 
 ### 3. Schedule work and store events in the same transaction
 
@@ -398,4 +396,8 @@ dotnet add package LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting
 dotnet add package LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting
 ```
 
-**Result**: Commands queue in PostgreSQL and execute through `ICommandMediator` when the inbox processor runs. Integration events queue in PostgreSQL and publish through the configured outbox dispatcher when the outbox processor runs. See [Command Inbox](Command-Inbox.md), [Outbox](Outbox.md), and [Processor Hosting](Processor-Hosting.md) for retry, dead-letter, and health-check details.
+**Result**: Commands queue in PostgreSQL and execute through `ICommandMediator` when the inbox processor runs. Integration events queue in PostgreSQL and publish through the configured outbox dispatcher when the outbox processor runs. See [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox), [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox), and [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) for retry, dead-letter, and health-check details.
+
+## Next
+
+Read [Troubleshooting](https://github.com/litenova/LiteBus/wiki/Troubleshooting) for the exceptions these recipes can surface, then [Best Practices](https://github.com/litenova/LiteBus/wiki/Best-Practices) for conventions.

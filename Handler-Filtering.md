@@ -1,8 +1,4 @@
-# Handler Filtering (Tags & Predicates)
-
-LiteBus provides powerful mechanisms to selectively execute handlers based on the runtime context. This allows the same message to be processed differently depending on factors like the request source, user role, or environment. This is a core feature for building flexible and context-aware applications.
-
-There are two primary ways to filter handlers: **Tags** and **Predicates**.
+Filtering lets the same message run a different set of handlers depending on the call. Use it to process a command differently for a public API versus an internal service, or to publish an event to only a subset of subscribers. There are two mechanisms: tags applied at compile time and a predicate evaluated at publish time. This page builds on the handler stages in [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline).
 
 ## 1. Tag-Based Filtering
 
@@ -130,3 +126,7 @@ Tags and predicates can be used together. The filtering logic in LiteBus applies
 2.  **Use Predicates for Dynamic Logic**: Predicates are better for runtime decisions, feature flags, or complex rules that can't be expressed with simple labels.
 3.  **Define Constants for Tags**: Avoid magic strings by defining your tags as constants in a shared class.
 4.  **Document Your Filters**: Maintain clear documentation for what your tags and predicates represent so your team uses them consistently.
+
+## Next
+
+Read [Polymorphic Dispatch](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch) to apply one handler across a family of related messages.

@@ -1,6 +1,4 @@
-# Processor Hosting
-
-LiteBus ships inbox and outbox **processors** (one pass over pending work) and optional **hosting modules** that run those processors in the generic host. Inbox and outbox hosting are separate modules on purpose.
+The inbox and outbox each ship a processor (one pass over pending work) and an optional hosting module that runs that processor in the generic host. This page covers the module layout, polling, lifecycle, health checks, and what LiteBus deliberately leaves to you. It assumes you have a store registered per [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging). Inbox and outbox hosting are separate modules on purpose.
 
 ## Module layout
 
@@ -98,7 +96,7 @@ Checks read the hosting module's internal pass state (last successful pass, cons
 
 - A **combined** inbox + outbox background worker (register two hosting modules or one application worker that calls both processors).
 - Guaranteed **exactly-once** delivery (processors remain at-least-once; design idempotent handlers).
-- **Automatic schema migrations in production by default** (schema bootstrap is opt-in; see [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md)).
+- **Automatic schema migrations in production by default** (schema bootstrap is opt-in; see [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management)).
 
 ## PostgreSQL schema bootstrap
 
@@ -118,4 +116,8 @@ Reference `LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting` and `LiteBus.O
 
 ## v4 migration note
 
-v4 included `LiteBus.Commands.Extensions.Microsoft.Hosting` with a single inbox `BackgroundService`. v5 keeps inbox and outbox hosting as separate optional modules. See [Migration Guide v5](Migration-Guide-v5.md).
+v4 included `LiteBus.Commands.Extensions.Microsoft.Hosting` with a single inbox `BackgroundService`. v5 keeps inbox and outbox hosting as separate optional modules. See [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5).
+
+## Next
+
+Read [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers) to back the processors with your own storage or broker.

@@ -1,5 +1,3 @@
-# Architecture
-
 LiteBus is an in-process mediator with semantic modules for commands, queries, and events. Inbox and outbox modules add storage boundaries without turning the mediator into a broker.
 
 ## Core Layers
@@ -108,7 +106,7 @@ Handlers and dispatchers must be idempotent. The inbox and outbox provide at-lea
 
 ## PostgreSQL Storage
 
-PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leasing. Schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript`), explicit bootstrap (`EnsureAsync`), opt-in host bootstrap, version metadata, advisory-locked upgrades, and startup validation. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leasing. Schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript`), explicit bootstrap (`EnsureAsync`), opt-in host bootstrap, version metadata, advisory-locked upgrades, and startup validation. See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
 
 ## Boundaries
 
@@ -116,3 +114,7 @@ PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR 
 - Inbox and outbox modules store commands and events, but workers decide when processors run.
 - Storage packages are optional and stay outside semantic modules.
 - DI adapters translate descriptors; mediator code does not depend on Microsoft DI or Autofac.
+
+## Next
+
+Follow the package boundaries in the [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph).

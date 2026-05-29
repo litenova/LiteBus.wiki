@@ -1,3 +1,4 @@
+This page is the one-screen reference for LiteBus v5: every message type, handler interface, attribute, and mediation setting with a minimal example. Keep it open while you work. Each section links to the page that explains the concept in depth. If you have not registered LiteBus yet, read [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started) first.
 
 ### Architecture & Layers
 
@@ -299,4 +300,21 @@ var settings = new EventMediationSettings
 await _eventPublisher.PublishAsync(myEvent, settings);
 ```
 When priority groups run sequentially, lower priority groups finish before later groups start. When priority groups run in parallel, priority is grouping metadata; later groups can finish first.
+
+---
+
+### Pipeline order at a glance
+
+For one message, handlers run in this order. "Global" means a handler registered against a base type or interface the message implements; "specific" means a handler registered against the concrete message type.
+
+1. Global pre-handlers, then specific pre-handlers (each group ordered by priority ascending).
+2. The single main handler (commands and queries) or all matching event handlers.
+3. Specific post-handlers, then global post-handlers.
+4. On exception: global error-handlers, then specific error-handlers. If no error-handler exists, the exception is rethrown to the caller.
+
+The full walk-through, including cancellation and `Abort`, is in [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline).
+
+## Next
+
+Read the [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module), [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module), and [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module) for the full contract of each message type.
 

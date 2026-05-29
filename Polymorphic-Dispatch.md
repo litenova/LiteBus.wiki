@@ -1,10 +1,8 @@
-# Polymorphic Dispatch
+Polymorphic dispatch lets one handler process a whole family of related messages by targeting a base type or interface they share. Write an auditing pre-handler once against `IAuditableCommand` and it runs for every command that implements it. This page builds on the handler stages in [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) and pairs with [Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Open-Generic-Handlers), which solves the related but distinct problem of applying behavior to all messages regardless of shape.
 
-Polymorphic dispatch is an advanced feature of LiteBus that allows a single handler to process a hierarchy of related messages. By creating a handler for a base message type, you can automatically handle any message that derives from it.
+## What polymorphic dispatch does
 
-## What is Polymorphic Dispatch?
-
-Polymorphic dispatch uses C# contravariance (`in` keyword) in handler interfaces. It allows you to write common, cross-cutting logic once and apply it to an entire family of commands, queries, or events.
+Polymorphic dispatch uses C# contravariance (`in` keyword) in handler interfaces. It lets you write common, cross-cutting logic once and apply it to an entire family of commands, queries, or events.
 
 **Important**: This feature applies to **pre-handlers, post-handlers, and error handlers**. It does not apply to main handlers, as they are resolved to the most specific message type so each message has a single, definitive handler.
 
@@ -231,4 +229,8 @@ When `CreateProductCommand` is sent, the pipeline executes:
 3. AuditTrailWriter                      (polymorphic dispatch; reads UserId/CorrelationId)
 ```
 
-See [Generic Messages & Handlers: Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers) for the full open generics documentation.
+See [Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Open-Generic-Handlers) for the full open generics documentation.
+
+## Next
+
+Read [Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Open-Generic-Handlers) for the complementary "apply to all messages" pattern, then [Generic Messages and Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers) for messages that are themselves generic.
