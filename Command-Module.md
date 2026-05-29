@@ -23,7 +23,7 @@ Use `ICommand` for operations that do not need to return a value to the caller. 
 public sealed class UpdateStockLevelCommand : ICommand
 {
     public required Guid ProductId { get; init; }
-    public required int NewQuantity { get │...
+    public required int NewQuantity { get; init; }
 }
 ```
 

@@ -7,7 +7,7 @@ LiteBus is designed to fit cleanly into .NET application architectures. It acts 
 -   **Application Layer (Your Code + LiteBus):**
     -   **Messages:** Simple, immutable DTOs (`ICommand`, `IQuery`, `IEvent`) that represent user intent or system facts.
     -   **Mediators:** The entry point into LiteBus. They find the correct handlers and manage the execution pipeline.
-    -   **Pipeline:** For each message, LiteBus invokes a sequence of handlers: **Pre-Handlers → Main Handler → Post-Handlers**. If an error occurs, **Error Handlers** are invoked.
+    -   **Pipeline:** For each message, LiteBus invokes a sequence of handlers: **Pre-Handlers, then Main Handler, then Post-Handlers**. If an error occurs, **Error Handlers** are invoked.
     -   **Handlers:** The core of your business logic. They depend on infrastructure contracts (`IRepository`, etc.) but not on the presentation layer.
 -   **Infrastructure/Domain Layer:** Contains your domain model, database access, and external service clients. Handlers use interfaces defined here.
 
@@ -106,7 +106,7 @@ await _eventPublisher.PublishAsync(new OrderShippedEvent(...));
 
 ### Handler Pipeline
 
-Handlers execute in a specific order: **Global Pre-Handlers → Specific Pre-Handlers → Main Handler → Specific Post-Handlers → Global Post-Handlers**.
+Handlers execute in a specific order: **Global Pre-Handlers, then Specific Pre-Handlers, then Main Handler, then Specific Post-Handlers, then Global Post-Handlers**.
 
 | Handler Type | Interface / Purpose | Scope |
 | :--- | :--- | :--- |

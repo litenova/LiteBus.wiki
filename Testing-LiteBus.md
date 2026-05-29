@@ -191,7 +191,7 @@ public class OpenGenericHandlerIntegrationTests
         await mediator.SendAsync(new CreateProductCommand { Name = "Test" });
         await mediator.SendAsync(new UpdateStockLevelCommand { ProductId = Guid.NewGuid(), NewQuantity = 5 });
 
-        // Assert — open generic ran for both commands
+        // Assert: open generic ran for both commands
         executionLog.Should().Contain("PreHandle:CreateProductCommand");
         executionLog.Should().Contain("PreHandle:UpdateStockLevelCommand");
     }
@@ -213,7 +213,7 @@ public sealed class LoggingPreHandler<T> : ICommandPreHandler<T> where T : IComm
 
 ## Integration Testing with `WebApplicationFactory`
 
-When using ASP.NET Core's `WebApplicationFactory<TProgram>` for end-to-end integration tests, LiteBus's internal `MessageRegistry` can cause intermittent failures — typically appearing on CI but not locally — with an error like:
+When using ASP.NET Core's `WebApplicationFactory<TProgram>` for end-to-end integration tests, LiteBus's internal `MessageRegistry` can cause intermittent failures (typically appearing on CI but not locally) with an error like:
 
 ```
 System.InvalidOperationException: The required service of type 'MyApp.Application.SignUpUserCommandHandler' is not registered.
@@ -227,7 +227,7 @@ This race condition is more likely on CI agents where tests run in parallel or s
 
 ### Solution: Clear the Registry Before Each Test
 
-Call `MessageRegistryAccessor.Instance.Clear()` before (and optionally after) each test that uses a `WebApplicationFactory`. This ensures the registry is in a clean state before LiteBus re-registers all handlers.
+Call `MessageRegistryAccessor.Instance.Clear()` before (and optionally after) each test that uses a `WebApplicationFactory`. This leaves the registry in a clean state before LiteBus re-registers all handlers.
 
 ```csharp
 public class AppWebApplicationFactory : WebApplicationFactory<Program>, IDisposable
@@ -309,7 +309,7 @@ If Docker is not available, those four tests are reported as **skipped** with th
 
 > PostgreSQL integration tests require Docker. Start Docker Desktop (or the Docker daemon) and run the tests again.
 
-Start Docker Desktop on Windows or macOS, or ensure the Docker daemon is running on Linux, then rerun the tests. CI runs `docker info` before testing so agents fail fast when Docker is misconfigured.
+Start Docker Desktop on Windows or macOS, or confirm the Docker daemon is running on Linux, then rerun the tests. CI runs `docker info` before testing so agents fail fast when Docker is misconfigured.
 
 To run unit tests only:
 
@@ -320,7 +320,7 @@ dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
 ## Best Practices
 
 1.  **Unit Test Handlers in Isolation**: The majority of your business logic lives in handlers. Focus your testing efforts here with simple unit tests.
-2.  **Use Mocks for Dependencies**: When unit testing a handler, mock its dependencies (repositories, services, etc.) to ensure you are only testing the handler's logic.
-3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to ensure that pre-handlers, main handlers, and post-handlers work together correctly.
-4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) to ensure tests are fast and isolated.
+2.  **Use Mocks for Dependencies**: When unit testing a handler, mock its dependencies (repositories, services, etc.) so you test only the handler's logic.
+3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to confirm that pre-handlers, main handlers, and post-handlers work together correctly.
+4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) so tests stay fast and isolated.
 5.  **Clear the Registry in `WebApplicationFactory` Tests**: If your integration tests use `WebApplicationFactory`, call `MessageRegistryAccessor.Instance.Clear()` in the factory setup and teardown to prevent stale handler registrations from causing failures on CI.

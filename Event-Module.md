@@ -172,6 +172,6 @@ The Event Module uses several advanced features that are shared across all LiteB
 ## Best Practices
 
 1.  **Immutable Events**: Events represent historical facts and should be immutable. Use records or `init`-only properties.
-2.  **Idempotent Handlers**: Design handlers to be idempotent, meaning they can safely process the same event multiple times without causing issues. This is crucial for building resilient, distributed systems.
+2.  **Idempotent Handlers**: Design handlers to be idempotent, meaning they can safely process the same event multiple times without causing issues. This is required for building resilient, distributed systems.
 3.  **Keep Handlers Focused**: Each handler should have a single, well-defined responsibility.
 4.  **Avoid Chaining Events in Handlers**: Having one event handler publish another event can lead to complex, hard-to-debug chains of execution. Consider using a Saga or Process Manager for complex workflows.

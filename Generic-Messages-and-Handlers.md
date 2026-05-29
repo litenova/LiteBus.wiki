@@ -102,7 +102,7 @@ var userId = await _commandMediator.SendAsync(new CreateEntityCommand<User, int>
 ## Best Practices for Generic Messages
 
 1.  **Register Open Generics**: Open generic types (e.g., `MyHandler<,>`) are discovered automatically by `RegisterFromAssembly`. If the handler is in a different assembly, use `module.Register(typeof(MyHandler<,>))`. LiteBus handles the rest.
-2.  **Use Constraints**: Apply generic constraints (`where T : ...`) to your messages and handlers to ensure type safety and provide better IntelliSense.
+2.  **Use Constraints**: Apply generic constraints (`where T : ...`) to your messages and handlers for type safety and better IntelliSense.
 3.  **Combine with Generic Repositories**: This pattern works exceptionally well with a generic repository pattern (`IRepository<TEntity>`), as shown in the example.
 
 ---
@@ -116,11 +116,11 @@ Open generic handlers allow you to write a single handler class that automatical
 > | | Polymorphic Dispatch | Open Generic Handlers |
 > | :--- | :--- | :--- |
 > | **Mechanism** | Handler for a base type/interface (e.g., `ICommandPreHandler<IAuditableCommand>`) accepts derived messages via contravariance. | Handler with a type parameter (e.g., `ICommandPreHandler<T> where T : ICommand`) is closed for each concrete message at startup. |
-> | **Message requirements** | Messages must implement the shared interface. | No changes to messages — constraints are checked automatically. |
-> | **Handler receives** | The base type — direct access to shared properties. | The concrete type — no shared properties unless cast. |
+> | **Message requirements** | Messages must implement the shared interface. | No changes to messages; constraints are checked automatically. |
+> | **Handler receives** | The base type (direct access to shared properties). | The concrete type (no shared properties unless cast). |
 > | **Best for** | Behavior that reads shared data (`UserId`, `TenantId`, `CorrelationId`). | Universal behavior that doesn't need shared data (logging, metrics, transactions). |
 >
-> **Rule of thumb**: If your handler needs properties from a shared interface, use **Polymorphic Dispatch**. If it should apply to all messages regardless of shape, use **Open Generic Handlers**. They can also be combined — see the [detailed comparison](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch#polymorphic-dispatch-vs-open-generic-handlers) on the Polymorphic Dispatch page.
+> **Rule of thumb**: If your handler needs properties from a shared interface, use **Polymorphic Dispatch**. If it should apply to all messages regardless of shape, use **Open Generic Handlers**. They can also be combined; see the [detailed comparison](https://github.com/litenova/LiteBus/wiki/Polymorphic-Dispatch#polymorphic-dispatch-vs-open-generic-handlers) on the Polymorphic Dispatch page.
 
 ### How It Works
 
@@ -131,7 +131,7 @@ When you register an open generic handler (e.g., `GenericValidator<>`), LiteBus:
 3.  For every concrete message type already registered (or registered later), LiteBus checks if the message type satisfies the handler's generic constraints.
 4.  If it does, LiteBus "closes" the generic (e.g., `GenericValidator<CreateProductCommand>`) and links the resulting handler to that message's pipeline.
 
-This happens automatically — registration order does not matter.
+This happens automatically; registration order does not matter.
 
 ### How to Implement
 
@@ -185,7 +185,7 @@ public sealed class CommandMetricsPostHandler<TCommand> : ICommandPostHandler<TC
 
 #### 3. Register Open Generic Handlers
 
-`RegisterFromAssembly` automatically discovers open generic handlers in the scanned assembly — no separate registration is needed.
+`RegisterFromAssembly` automatically discovers open generic handlers in the scanned assembly; no separate registration is needed.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -205,7 +205,7 @@ builder.Services.AddLiteBus(liteBus =>
 {
     liteBus.AddCommandModule(module =>
     {
-        // Explicit registration — handler is in an external library
+        // Explicit registration: handler is in an external library
         module.Register(typeof(CommandLoggingPreHandler<>));
         module.Register(typeof(CommandMetricsPostHandler<>));
 
@@ -221,12 +221,12 @@ When you send any command, the open generic handlers are automatically part of t
 
 ```
 CreateProductCommand
-  → CommandLoggingPreHandler<CreateProductCommand>  (open generic, auto-closed)
-  → CreateProductCommandHandler                      (concrete main handler)
-  → CommandMetricsPostHandler<CreateProductCommand>  (open generic, auto-closed)
+  1. CommandLoggingPreHandler<CreateProductCommand>  (open generic, auto-closed)
+  2. CreateProductCommandHandler                      (concrete main handler)
+  3. CommandMetricsPostHandler<CreateProductCommand>  (open generic, auto-closed)
 ```
 
-No changes needed to existing commands or handlers — the open generic handlers are applied transparently.
+No changes needed to existing commands or handlers; the open generic handlers are applied transparently.
 
 ### Generic Constraints Are Respected
 
@@ -318,7 +318,7 @@ Open generic handlers and generic messages work together. For example, you can h
 
 ## Best Practices
 
-1.  **Prefer `RegisterFromAssembly`**: Open generic handlers are discovered automatically by assembly scanning — no separate `Register(typeof(...))` call is needed when the handler is in the scanned assembly. Use explicit `module.Register(typeof(MyHandler<>))` only for handlers in a different assembly.
+1.  **Prefer `RegisterFromAssembly`**: Open generic handlers are discovered automatically by assembly scanning; no separate `Register(typeof(...))` call is needed when the handler is in the scanned assembly. Use explicit `module.Register(typeof(MyHandler<>))` only for handlers in a different assembly.
 2.  **Use Constraints Liberally**: Apply the most specific constraints possible to limit open generic handlers to only the message types where they make sense.
 3.  **Prefer Open Generics over Repeated Registrations**: If you find yourself creating the same pre/post handler for multiple message types, replace them with a single open generic handler.
 4.  **Combine with [HandlerPriority]**: Use `[HandlerPriority]` to control where open generic handlers run relative to message-specific handlers in the pipeline.

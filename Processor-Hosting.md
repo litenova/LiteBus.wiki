@@ -98,7 +98,7 @@ Checks read the hosting module's internal pass state (last successful pass, cons
 
 - A **combined** inbox + outbox background worker (register two hosting modules or one application worker that calls both processors).
 - Guaranteed **exactly-once** delivery (processors remain at-least-once; design idempotent handlers).
-- Storage — still register PostgreSQL modules or custom store implementations.
+- **Storage**: still register PostgreSQL modules or custom store implementations.
 
 ## v4 migration note
 

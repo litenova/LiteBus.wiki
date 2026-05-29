@@ -134,7 +134,7 @@ await PostgreSqlInboxSchema.CreateIfNotExistsAsync(dataSource, cancellationToken
 
 The old `LiteBus.Commands.Extensions.Microsoft.Hosting` package was removed. Run the new processor from your application host boundary.
 
-Option A — LiteBus inbox hosting module (recommended when you use the generic host). Reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
+Option A: LiteBus inbox hosting module (recommended when you use the generic host). Reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
 liteBus.AddCommandInboxModule(inbox => { /* contracts and processor options */ });
@@ -142,7 +142,7 @@ liteBus.AddCommandInboxModule(inbox => { /* contracts and processor options */ }
 liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Option B — your own worker calling one pass at a time:
+Option B: your own worker calling one pass at a time:
 
 ```csharp
 public sealed class CommandInboxWorker : IHostedService

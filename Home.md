@@ -43,7 +43,7 @@ Events are notifications that something significant has occurred in the system (
 - **Advanced Type System Support**:
   - **Polymorphic Dispatch**: Handlers for base types can process derived messages.
   - **Generic Messages & Handlers**: Create reusable components for common operations.
-  - **Open Generic Handlers**: Write a single pre/post/error handler that automatically applies to all message types matching its constraints — ideal for cross-cutting concerns like logging, validation, and authorization.
+  - **Open Generic Handlers**: Write a single pre/post/error handler that automatically applies to all message types matching its constraints, ideal for cross-cutting concerns like logging, validation, and authorization.
 
 ## Architectural Overview
 

@@ -1,6 +1,6 @@
 # Migration Guide: Upgrading to LiteBus v4.0
 
-Version 4.0 is a major release with significant architectural improvements. This guide details the breaking changes and provides a clear path for upgrading your projects from v3.x.
+Version 4.0 is a major release with large architectural improvements. This guide details the breaking changes and provides a clear path for upgrading your projects from v3.x.
 
 The key changes are:
 1.  **DI Abstraction**: The library is now DI-agnostic, requiring new, container-specific extension packages.

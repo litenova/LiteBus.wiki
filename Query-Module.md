@@ -118,18 +118,18 @@ public class ProductsController : ControllerBase
 
 ## Shared Advanced Features
 
-The Query Module utilizes several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
+The Query Module uses several advanced features that are shared across all LiteBus modules. For detailed explanations, see the dedicated pages:
 
 - **[Handler Priority](wiki/Handler-Priority)**: Control the execution order of pre-handlers and post-handlers using the `[HandlerPriority]` attribute.
 - **[Handler Filtering](wiki/Handler-Filtering)**: Selectively execute handlers based on context using tags or predicates.
 - **[Execution Context](wiki/Execution-Context)**: Share data between handlers and control the execution flow, for example, to implement caching in a pre-handler.
 - **[Polymorphic Dispatch](wiki/Polymorphic-Dispatch)**: Create handlers for base query types that can process derived queries.
 - **[Generic Messages & Handlers](wiki/Generic-Messages-and-Handlers)**: Build reusable, generic queries and handlers.
-- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all queries matching its constraints — ideal for caching, performance monitoring, and authorization.
+- **[Open Generic Handlers](wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers)**: Write a single pre/post/error handler that automatically applies to all queries matching its constraints, ideal for caching, performance monitoring, and authorization.
 
 ## Best Practices
 
 1.  **Side-Effect Free**: Query handlers must never modify system state. They are strictly for data retrieval.
-2.  **Return DTOs**: Handlers should return Data Transfer Objects (DTOs) or view models, not domain entities, to prevent leaking domain logic and to create optimized data shapes for the consumer.
+2.  **Return DTOs**: Handlers should return Data Transfer Objects (DTOs) or view models, not domain entities, to prevent leaking domain logic and to shape data for the consumer.
 3.  **Caching**: Use post-handlers to cache query results or pre-handlers to return cached data and abort the pipeline.
-4.  **Use Streams for Large Data**: Leverage `IStreamQuery` to handle large datasets efficiently without high memory consumption.
+4.  **Use Streams for Large Data**: Use `IStreamQuery` to handle large datasets efficiently without high memory consumption.

@@ -6,7 +6,7 @@ The Execution Context is a powerful feature in LiteBus that provides access to c
 
 The execution context is an object that holds metadata about the current mediation operation. It is created when a message is sent to a mediator and is disposed of when the operation completes.
 
-LiteBus uses `AsyncLocal<T>` to manage the context, which ensures that it is "ambient" and flows correctly across `async/await` boundaries within a single logical thread of execution.
+LiteBus uses `AsyncLocal<T>` to manage the context, which keeps it ambient and flowing correctly across `async/await` boundaries within a single logical thread of execution.
 
 ### Accessing the Current Context
 
@@ -136,7 +136,7 @@ public class ProductQueryHandler : IQueryHandler<GetProductQuery, ProductDto>
 
 The `CancellationToken` for the operation is also available on the execution context, which is the same token passed to the handler methods.
 
-### 5. `MessageResult` — Aborting and Post-Handler Override
+### 5. `MessageResult`: Aborting and Post-Handler Override
 
 The `MessageResult` property (`object? MessageResult { get; set; }`) on `IExecutionContext` serves two distinct purposes:
 
@@ -161,7 +161,7 @@ public class CachingPreHandler : IQueryPreHandler<GetProductByIdQuery>
 
 #### Purpose 2: Replacing the result from a post-handler
 
-Post-handler methods return `Task`, which provides no path to return a new result value to the caller. To work around this, a post-handler can write a replacement result directly to `MessageResult`. After all post-handlers in the chain have executed, the mediator reads this property and — if it is non-null — returns it to the caller in place of the main handler's original result.
+Post-handler methods return `Task`, which provides no path to return a new result value to the caller. To work around this, a post-handler can write a replacement result directly to `MessageResult`. After all post-handlers in the chain have executed, the mediator reads this property and, if it is non-null, returns it to the caller in place of the main handler's original result.
 
 ```csharp
 public class EnrichResultPostHandler : ICommandPostHandler<MyCommand, Result<MyResponse>>
@@ -182,9 +182,9 @@ public class EnrichResultPostHandler : ICommandPostHandler<MyCommand, Result<MyR
 ```
 
 > **Important nuances:**
-> - Writing to `MessageResult` from a pre-handler or the main handler has **no effect** on the value returned to the caller — only the post-handler code path reads it on the normal (non-aborted) flow.
+> - Writing to `MessageResult` from a pre-handler or the main handler has **no effect** on the value returned to the caller; only the post-handler code path reads it on the normal (non-aborted) flow.
 > - **Last write wins**: if multiple post-handlers write to `MessageResult`, the value present after the final post-handler executes is the one returned.
-> - This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does **not** apply to void commands (`ICommand`) or events — writing to `MessageResult` in those pipelines is silently ignored.
+> - This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does **not** apply to void commands (`ICommand`) or events; writing to `MessageResult` in those pipelines is silently ignored.
 
 For a complete worked example, see [Overriding the Result from a Post-Handler](Cookbook-and-Scenarios#recipe-overriding-the-result-from-a-post-handler) in the Cookbook.
 

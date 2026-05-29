@@ -30,7 +30,7 @@ This guide provides a consolidated list of best practices and conventions to fol
 - **Centralize Cross-Cutting Concerns**: Use polymorphic dispatch on base interfaces (e.g., `IAuditableCommand`) to implement cross-cutting concerns like auditing and authorization in a single place.
 - **Use Open Generic Handlers for Universal Concerns**: For cross-cutting logic that should apply to *all* messages of a given type (e.g., logging every command, validating every command), use open generic handlers instead of polymorphic dispatch. This avoids requiring each message to implement a shared interface.
   ```csharp
-  // Single handler that applies to ALL commands — no interface changes needed
+  // Single handler that applies to ALL commands; no interface changes needed
   public sealed class CommandLogger<T> : ICommandPreHandler<T> where T : ICommand { /* ... */ }
   module.Register(typeof(CommandLogger<>));
   ```
@@ -44,5 +44,5 @@ This guide provides a consolidated list of best practices and conventions to fol
 ## 5. Configuration and Testing
 
 - **Register Handlers at Startup**: Configure all your LiteBus modules and register your handlers during application startup for optimal performance.
-- **Isolate Tests**: Use a library like `LiteBus.Testing` or manually clear the `MessageRegistry` between integration tests to ensure they are isolated.
+- **Isolate Tests**: Use a library like `LiteBus.Testing` or manually clear the `MessageRegistry` between integration tests so they stay isolated.
 - **Unit Test Logic, Integration Test Pipelines**: Write fine-grained unit tests for the business logic inside your handlers. Write a smaller number of integration tests to verify that your most important pipelines (including pre/post handlers) are wired correctly.

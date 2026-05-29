@@ -4,9 +4,9 @@ Polymorphic dispatch is an advanced feature of LiteBus that allows a single hand
 
 ## What is Polymorphic Dispatch?
 
-Polymorphic dispatch leverages C# contravariance (`in` keyword) in handler interfaces. It allows you to write common, cross-cutting logic once and apply it to an entire family of commands, queries, or events.
+Polymorphic dispatch uses C# contravariance (`in` keyword) in handler interfaces. It allows you to write common, cross-cutting logic once and apply it to an entire family of commands, queries, or events.
 
-**Important**: This feature applies to **pre-handlers, post-handlers, and error handlers**. It does not apply to main handlers, as they are resolved to the most specific message type to ensure a single, definitive handler for each message.
+**Important**: This feature applies to **pre-handlers, post-handlers, and error handlers**. It does not apply to main handlers, as they are resolved to the most specific message type so each message has a single, definitive handler.
 
 ## How It Works
 
@@ -93,7 +93,7 @@ When LiteBus resolves handlers, its `ActualTypeOrFirstAssignableTypeMessageResol
 1.  **Auditing**: Create a single post-handler for an `IAuditable` interface to log all state-changing operations.
 2.  **Authorization**: Implement a single pre-handler for a `ISecuredOperation` interface to check user permissions for a family of related commands or queries.
 3.  **Validation**: A pre-handler for a base `IPaginatedQuery` could validate that pagination parameters (`PageNumber`, `PageSize`) are within valid ranges for all queries that support pagination.
-4.  **Tenant Isolation**: A pre-handler for an `ITenantSpecific` interface can ensure the request is scoped to the correct tenant.
+4.  **Tenant Isolation**: A pre-handler for an `ITenantSpecific` interface can scope the request to the correct tenant.
 
 ## Best Practices
 
@@ -103,7 +103,7 @@ When LiteBus resolves handlers, its `ActualTypeOrFirstAssignableTypeMessageResol
 
 ## Polymorphic Dispatch vs. Open Generic Handlers
 
-Both features let you write "write once, apply many" handlers, but they solve fundamentally different problems. Understanding when to use each — or both together — is key to a clean architecture.
+Both features let you write "write once, apply many" handlers, but they solve fundamentally different problems. Understanding when to use each, or both together, is key to a clean architecture.
 
 ### Comparison Table
 
@@ -114,9 +114,9 @@ Both features let you write "write once, apply many" handlers, but they solve fu
 | **Message requirements** | Each message must _explicitly_ implement the base interface. | No changes to messages required. Constraints are checked automatically. |
 | **Handler receives** | The _base type_ (e.g., `IAuditableCommand`). Can access shared properties directly. | The _concrete type_ (e.g., `CreateProductCommand`). No access to shared properties unless the handler casts or uses reflection. |
 | **Scope** | Opt-in: only the subset of messages implementing the interface. | Opt-out: applies to _all_ matching messages by default. |
-| **Granularity** | Fine-grained — you control exactly which messages are affected by choosing which implement the interface. | Broad — everything matching the constraint is included unless you add narrower constraints. |
+| **Granularity** | Fine-grained: you control exactly which messages are affected by choosing which implement the interface. | Broad: everything matching the constraint is included unless you add narrower constraints. |
 | **DI registration** | Standard: `module.Register<AuditingPreHandler>()`. | Must use open generic syntax: `module.Register(typeof(MyHandler<>))`. |
-| **Runtime cost** | Zero extra cost — standard assignability check during handler resolution. | Zero extra cost — closed handlers are cached at startup, identical to hand-written ones. |
+| **Runtime cost** | Zero extra cost: standard assignability check during handler resolution. | Zero extra cost: closed handlers are cached at startup, identical to hand-written ones. |
 | **Best for** | Behavior that _depends on shared data_ from the base interface. | Behavior that applies _universally_ and doesn't need shared properties. |
 
 ### When to Use Polymorphic Dispatch
@@ -124,7 +124,7 @@ Both features let you write "write once, apply many" handlers, but they solve fu
 Use polymorphic dispatch when your handler **needs to read or write properties defined on a shared interface**. The handler receives the message typed as the base interface, giving direct access to those shared members.
 
 ```csharp
-// ✅ The handler needs CorrelationId and UserId — polymorphic dispatch is ideal.
+// The handler needs CorrelationId and UserId; polymorphic dispatch is ideal.
 public interface IAuditableCommand : ICommand
 {
     Guid CorrelationId { get; }
@@ -135,7 +135,7 @@ public sealed class AuditingPreHandler : ICommandPreHandler<IAuditableCommand>
 {
     public Task PreHandleAsync(IAuditableCommand command, CancellationToken ct)
     {
-        // Direct access to shared properties — no casting needed.
+        // Direct access to shared properties; no casting needed.
         _logger.Log($"User {command.UserId} initiated {command.GetType().Name} (Correlation: {command.CorrelationId})");
         return Task.CompletedTask;
     }
@@ -153,7 +153,7 @@ public sealed class AuditingPreHandler : ICommandPreHandler<IAuditableCommand>
 Use open generic handlers when the behavior **does not depend on the message's shape** and should apply to all (or most) messages of a given type.
 
 ```csharp
-// ✅ The handler only needs the type name — no shared interface needed.
+// The handler only needs the type name; no shared interface needed.
 public sealed class CommandLoggingPreHandler<T> : ICommandPreHandler<T>
     where T : ICommand
 {
@@ -178,16 +178,16 @@ public sealed class CommandLoggingPreHandler<T> : ICommandPreHandler<T>
 Ask yourself these questions in order:
 
 1. **Does the handler need shared properties from the message?**
-   - **Yes** → Use **Polymorphic Dispatch**. Define a base interface with those properties.
-   - **No** → Continue to 2.
+   - **Yes**: Use **Polymorphic Dispatch**. Define a base interface with those properties.
+   - **No**: Continue to 2.
 
 2. **Should the handler apply to _all_ messages of this module, or only a specific subset?**
-   - **All** (or most) → Use an **Open Generic Handler** with a broad constraint (e.g., `where T : ICommand`).
-   - **A specific subset** → Use an **Open Generic Handler** with a narrow constraint (e.g., `where T : ICommand, IAuditable`) _or_ use **Polymorphic Dispatch** on the subset interface.
+   - **All** (or most): Use an **Open Generic Handler** with a broad constraint (e.g., `where T : ICommand`).
+   - **A specific subset**: Use an **Open Generic Handler** with a narrow constraint (e.g., `where T : ICommand, IAuditable`) _or_ use **Polymorphic Dispatch** on the subset interface.
 
 3. **Do I want explicit opt-in or automatic opt-in?**
-   - **Explicit** (each message must declare participation) → Use **Polymorphic Dispatch**.
-   - **Automatic** (applies unless constraints exclude it) → Use **Open Generic Handler**.
+   - **Explicit** (each message must declare participation): Use **Polymorphic Dispatch**.
+   - **Automatic** (applies unless constraints exclude it): Use **Open Generic Handler**.
 
 ### Using Both Together
 
@@ -226,9 +226,9 @@ public sealed class CreateProductCommand : IAuditableCommand, ICommand<Guid>
 
 When `CreateProductCommand` is sent, the pipeline executes:
 ```
-1. CommandLogger<CreateProductCommand>   ← open generic (universal)
-2. CreateProductCommandHandler           ← main handler
-3. AuditTrailWriter                      ← polymorphic dispatch (targeted, reads UserId/CorrelationId)
+1. CommandLogger<CreateProductCommand>   (open generic, universal)
+2. CreateProductCommandHandler           (main handler)
+3. AuditTrailWriter                      (polymorphic dispatch; reads UserId/CorrelationId)
 ```
 
-See [Generic Messages & Handlers — Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers) for the full open generics documentation.
+See [Generic Messages & Handlers: Open Generic Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers#pattern-2-open-generic-handlers) for the full open generics documentation.

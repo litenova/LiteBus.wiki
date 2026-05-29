@@ -105,7 +105,7 @@ public sealed class CommandLoggingPreHandler<TCommand> : ICommandPreHandler<TCom
 
     public Task PreHandleAsync(TCommand message, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("▶ Starting command: {CommandType}", typeof(TCommand).Name);
+        _logger.LogInformation("Starting command: {CommandType}", typeof(TCommand).Name);
         return Task.CompletedTask;
     }
 }
@@ -122,7 +122,7 @@ public sealed class CommandLoggingPostHandler<TCommand> : ICommandPostHandler<TC
 
     public Task PostHandleAsync(TCommand message, object? messageResult, CancellationToken cancellationToken = default)
     {
-        _logger.LogInformation("✔ Completed command: {CommandType}", typeof(TCommand).Name);
+        _logger.LogInformation("Completed command: {CommandType}", typeof(TCommand).Name);
         return Task.CompletedTask;
     }
 }
@@ -165,10 +165,10 @@ builder.Services.AddLiteBus(liteBus =>
 Every command automatically gets logging:
 
 ```
-▶ Starting command: CreateProductCommand
-✔ Completed command: CreateProductCommand
-▶ Starting command: UpdateStockLevelCommand
-✔ Completed command: UpdateStockLevelCommand
+Starting command: CreateProductCommand
+Completed command: CreateProductCommand
+Starting command: UpdateStockLevelCommand
+Completed command: UpdateStockLevelCommand
 ```
 
 No changes to existing handlers or commands are required. New commands added in the future will also be logged automatically.
@@ -253,7 +253,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 
 ## Recipe: Overriding the Result from a Post-Handler
 
-**Problem**: Your post-handler needs to replace the result returned to the caller — for example, to enrich a result with data from a downstream service, or to transform an immutable result object (such as a `FluentResults` `Result<T>`). Post-handler methods return `Task`, so there is no return-value path for replacing the result directly.
+**Problem**: Your post-handler needs to replace the result returned to the caller, for example to enrich a result with data from a downstream service, or to transform an immutable result object (such as a `FluentResults` `Result<T>`). Post-handler methods return `Task`, so there is no return-value path for replacing the result directly.
 
 **Solution**: Write the replacement result to `AmbientExecutionContext.Current.MessageResult`. After all post-handlers in the pipeline complete, the mediator inspects this property. If it is non-null, the value is cast to `TMessageResult` and returned to the caller in place of the main handler's original result.
 
@@ -264,7 +264,7 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 3. **After all post-handlers complete**, the mediator checks `AmbientExecutionContext.Current.MessageResult`.
 4. If the property is non-null, its value is returned to the caller instead of the main handler's result.
 
-> **Last Write Wins**: If multiple post-handlers each write to `MessageResult`, the value present after the _final_ post-handler in the chain is the one returned. This is by design — later post-handlers have the full picture and can correct earlier ones.
+> **Last Write Wins**: If multiple post-handlers each write to `MessageResult`, the value present after the _final_ post-handler in the chain is the one returned. This is by design: later post-handlers have the full picture and can correct earlier ones.
 
 > **Scope**: This feature applies to commands with results (`ICommand<TResult>`) and queries (`IQuery<TResult>`). It does not apply to void commands (`ICommand`) or events. Writing to `MessageResult` in a void command pipeline is silently ignored.
 

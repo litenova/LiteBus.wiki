@@ -129,4 +129,4 @@ Tags and predicates can be used together. The filtering logic in LiteBus applies
 1.  **Use Tags for Static Contexts**: Tags are ideal for well-defined, static contexts like "PublicAPI", "InternalService", or "Reporting".
 2.  **Use Predicates for Dynamic Logic**: Predicates are better for runtime decisions, feature flags, or complex rules that can't be expressed with simple labels.
 3.  **Define Constants for Tags**: Avoid magic strings by defining your tags as constants in a shared class.
-4.  **Document Your Filters**: Maintain clear documentation for what your tags and predicates represent to ensure your team uses them consistently.
+4.  **Document Your Filters**: Maintain clear documentation for what your tags and predicates represent so your team uses them consistently.
