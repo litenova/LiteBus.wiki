@@ -219,16 +219,15 @@ Use the outbox for facts that must be published after a state change. The inbox 
 
 ## Processor hosting
 
-`ICommandInboxProcessor.ProcessPendingAsync` runs one pass. For a background loop inside a generic host, enable the inbox processor host and register hosting:
+`ICommandInboxProcessor.ProcessPendingAsync` runs one pass. For a background loop inside a generic host, reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
 liteBus.AddCommandInboxModule(inbox =>
 {
     inbox.UseProcessorOptions(new CommandInboxProcessorOptions { BatchSize = 50 });
-    inbox.UseProcessorHost(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 
-liteBus.AddCommandInboxProcessorHosting();
+liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
 Optional health checks: `AddHealthChecks().AddLiteBusCommandInboxProcessor()`.

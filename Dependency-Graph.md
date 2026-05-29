@@ -45,10 +45,13 @@ DI extension packages depend on the module package and the matching runtime adap
 | `LiteBus.Events` | Event mediator and event module | `Events.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Inbox.Abstractions` | Inbox scheduler contracts, envelopes, processor contracts, store roles | `Commands.Abstractions`, `Messaging.Abstractions` | none |
 | `LiteBus.Inbox` | Scheduler, inbox processor, inbox module | `Commands.Abstractions`, `Inbox.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
+| `LiteBus.Inbox.Extensions.Microsoft.Hosting` | Inbox processor background service, host options, health checks | `Inbox`, `Runtime.Extensions.Microsoft.DependencyInjection` | `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Diagnostics.HealthChecks` |
 | `LiteBus.Inbox.PostgreSql` | Raw Npgsql inbox store and schema helper | `Inbox.Abstractions` | `Npgsql` |
 | `LiteBus.Outbox.Abstractions` | Outbox writer contracts, envelopes, processor contracts, dispatcher contract, store roles | `Messaging.Abstractions` | none |
 | `LiteBus.Outbox` | Outbox writer, integration outbox, outbox processor, LiteBus event dispatcher, outbox module | `Events.Abstractions`, `Messaging`, `Outbox.Abstractions`, `Runtime.Abstractions` | none |
+| `LiteBus.Outbox.Extensions.Microsoft.Hosting` | Outbox processor background service, host options, health checks | `Outbox`, `Runtime.Extensions.Microsoft.DependencyInjection` | `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Diagnostics.HealthChecks` |
 | `LiteBus.Outbox.PostgreSql` | Raw Npgsql outbox store and schema helper | `Outbox.Abstractions` | `Npgsql` |
+| `LiteBus.*.Extensions.Microsoft.Hosting` | Processor host `IHostedService` wrappers and health checks | Module package, Microsoft DI runtime adapter | Microsoft hosting and health-check packages |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration adapters for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI adapter dependency only |
 | `LiteBus.*.Extensions.Autofac` | Module registration adapters for Autofac | Module package, Autofac runtime adapter | Autofac adapter dependency only |
 | `LiteBus` | Aggregate package for core modules and storage modules | Commands, Queries, Events, Messaging, Inbox, Outbox, and abstractions | none beyond referenced packages |

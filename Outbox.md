@@ -196,16 +196,15 @@ The outbox is not an event mediator replacement. Use `PublishAsync` when the cur
 
 ## Processor hosting
 
-`IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop:
+`IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, reference `LiteBus.Outbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
 liteBus.AddOutboxModule(outbox =>
 {
     outbox.UseProcessorOptions(new OutboxProcessorOptions { BatchSize = 100 });
-    outbox.UseProcessorHost(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 
-liteBus.AddOutboxProcessorHosting();
+liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
 Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](Processor-Hosting.md).
