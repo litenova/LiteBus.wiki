@@ -296,3 +296,106 @@ public class EnrichResultPostHandler(IDemoService demoService)
 ```
 
 **Result**: The caller receives the enriched or transformed result without any changes to the command contract or the main handler.
+
+---
+
+## Recipe: Deferred Commands and Integration Events with PostgreSQL
+
+**Problem**: A payment or order workflow must survive process restarts. Commands should run later from a durable inbox, and integration events must publish reliably after the business transaction commits.
+
+**Solution**: Register PostgreSQL inbox and outbox stores, stable message contracts, optional schema bootstrap, and separate processor hosting modules. Schedule commands with `ICommandScheduler`; store cross-boundary events with `IIntegrationOutbox`.
+
+### 1. Define commands and integration events
+
+```csharp
+public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
+
+public sealed record PaymentProcessedIntegrationEvent : IIntegrationEvent
+{
+    public required Guid PaymentId { get; init; }
+}
+```
+
+Register handlers as usual. Inbox handlers must be **idempotent** because the processor may deliver the same command more than once after lease expiry or state-update failures.
+
+### 2. Wire LiteBus modules and PostgreSQL stores
+
+```csharp
+var dataSource = NpgsqlDataSource.Create(connectionString);
+
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddCommandModule(commands =>
+    {
+        commands.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly);
+    });
+
+    liteBus.AddCommandInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
+    });
+
+    liteBus.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<PaymentProcessedIntegrationEvent>("payments.events.payment-processed", 1);
+        outbox.UseLiteBusEventDispatcher();
+    });
+
+    liteBus.AddPostgreSqlCommandInboxStore(postgres => postgres.UseDataSource(dataSource));
+    liteBus.AddPostgreSqlOutboxStore(postgres => postgres.UseDataSource(dataSource));
+
+    // Optional: bootstrap schema on host startup (prefer migration-owned DDL in production).
+    liteBus.AddPostgreSqlCommandInboxSchemaHosting();
+    liteBus.AddPostgreSqlOutboxSchemaHosting();
+
+    // Processor loops (separate hosting packages; register schema hosting before these).
+    liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+});
+```
+
+Reference `LiteBus.Inbox.PostgreSql`, `LiteBus.Outbox.PostgreSql`, `LiteBus.Inbox.Extensions.Microsoft.Hosting`, `LiteBus.Outbox.Extensions.Microsoft.Hosting`, and the PostgreSQL schema hosting packages as needed.
+
+For production, copy `PostgreSqlInboxSchema.GetCreateScript` and `PostgreSqlOutboxSchema.GetCreateScript` into your migration pipeline instead of relying on host bootstrap. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+
+### 3. Schedule work and store events in the same transaction
+
+```csharp
+await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+var receipt = await commandScheduler.ScheduleAsync(
+    new ProcessPaymentCommand(paymentId, amount),
+    new CommandScheduleOptions
+    {
+        IdempotencyKey = $"payment:{paymentId}",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+
+await integrationOutbox.AddAsync(
+    new PaymentProcessedIntegrationEvent { PaymentId = paymentId },
+    new OutboxOptions
+    {
+        MessageId = eventId,
+        Topic = "payments",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+
+await transaction.CommitAsync(cancellationToken);
+```
+
+`CommandReceipt<TCommand>` and `OutboxReceipt<TEvent>` confirm storage acceptance, not handler or subscriber completion.
+
+### 4. Package references
+
+```bash
+dotnet add package LiteBus.Inbox.PostgreSql
+dotnet add package LiteBus.Outbox.PostgreSql
+dotnet add package LiteBus.Inbox.Extensions.Microsoft.Hosting
+dotnet add package LiteBus.Outbox.Extensions.Microsoft.Hosting
+dotnet add package LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting
+dotnet add package LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting
+```
+
+**Result**: Commands queue in PostgreSQL and execute through `ICommandMediator` when the inbox processor runs. Integration events queue in PostgreSQL and publish through the configured outbox dispatcher when the outbox processor runs. See [Command Inbox](Command-Inbox.md), [Outbox](Outbox.md), and [Processor Hosting](Processor-Hosting.md) for retry, dead-letter, and health-check details.
