@@ -193,3 +193,19 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 ## Boundary Rule
 
 The outbox is not an event mediator replacement. Use `PublishAsync` when the current process should notify handlers now. Use `IIntegrationOutbox.AddAsync` when a fact must survive process failure and be published after commit.
+
+## Processor hosting
+
+`IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop:
+
+```csharp
+liteBus.AddOutboxModule(outbox =>
+{
+    outbox.UseProcessorOptions(new OutboxProcessorOptions { BatchSize = 100 });
+    outbox.UseProcessorHost(host => host.PollInterval = TimeSpan.FromSeconds(1));
+});
+
+liteBus.AddOutboxProcessorHosting();
+```
+
+Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](Processor-Hosting.md).

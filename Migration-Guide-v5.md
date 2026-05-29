@@ -134,26 +134,50 @@ await PostgreSqlInboxSchema.CreateIfNotExistsAsync(dataSource, cancellationToken
 
 The old `LiteBus.Commands.Extensions.Microsoft.Hosting` package was removed. Run the new processor from your application host boundary.
 
+Option A — LiteBus processor host (recommended when you use the generic host):
+
 ```csharp
-public sealed class CommandInboxWorker : BackgroundService
+liteBus.AddCommandInboxModule(inbox =>
+{
+    inbox.UseProcessorHost(host => host.PollInterval = TimeSpan.FromSeconds(1));
+});
+
+liteBus.AddCommandInboxProcessorHosting();
+```
+
+Option B — your own worker calling one pass at a time:
+
+```csharp
+public sealed class CommandInboxWorker : IHostedService
 {
     private readonly ICommandInboxProcessor _processor;
+    private Task? _loop;
 
-    public CommandInboxWorker(ICommandInboxProcessor processor)
+    public CommandInboxWorker(ICommandInboxProcessor processor) => _processor = processor;
+
+    public Task StartAsync(CancellationToken cancellationToken)
     {
-        _processor = processor;
+        _loop = RunAsync(cancellationToken);
+        return Task.CompletedTask;
     }
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    private async Task RunAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
-            await _processor.ProcessPendingAsync(stoppingToken);
-            await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            var pass = await _processor.ProcessPendingAsync(stoppingToken);
+            if (pass.LeasedCount == 0)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(1), stoppingToken);
+            }
         }
     }
+
+    public Task StopAsync(CancellationToken cancellationToken) => _loop ?? Task.CompletedTask;
 }
 ```
+
+There is no combined inbox+outbox host package in v5. Register two hosts or one worker that calls both processors explicitly. See [Processor Hosting](Processor-Hosting.md).
 
 Keep retry settings, lease owner, batch size, and polling cadence explicit in your worker setup.
 

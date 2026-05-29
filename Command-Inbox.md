@@ -216,3 +216,21 @@ inbox.UseProcessorOptions(new CommandInboxProcessorOptions
 Store an inbox command in the same database transaction as the state change that creates the need for the command. If the command is accepted directly from an HTTP request, the inbox row is the acceptance point for the request.
 
 Use the outbox for facts that must be published after a state change. The inbox schedules future command execution; the outbox records events for later publication.
+
+## Processor hosting
+
+`ICommandInboxProcessor.ProcessPendingAsync` runs one pass. For a background loop inside a generic host, enable the inbox processor host and register hosting:
+
+```csharp
+liteBus.AddCommandInboxModule(inbox =>
+{
+    inbox.UseProcessorOptions(new CommandInboxProcessorOptions { BatchSize = 50 });
+    inbox.UseProcessorHost(host => host.PollInterval = TimeSpan.FromSeconds(1));
+});
+
+liteBus.AddCommandInboxProcessorHosting();
+```
+
+Optional health checks: `AddHealthChecks().AddLiteBusCommandInboxProcessor()`.
+
+See [Processor Hosting](Processor-Hosting.md) for adaptive polling, lifecycle hooks, Autofac registration, and how this differs from v4 hosting packages.

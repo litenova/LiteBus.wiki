@@ -21,6 +21,7 @@
 * [Generic Messages & Handlers](https://github.com/litenova/LiteBus/wiki/Generic-Messages-and-Handlers)
 * [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox)
 * [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox)
+* [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting)
 * [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work)
 * [Architecture Decisions](https://github.com/litenova/LiteBus/wiki/Architecture-Decisions)
 
