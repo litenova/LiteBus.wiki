@@ -323,12 +323,6 @@ Sample projects are included in the root `LiteBus.slnx` under `/samples/`.
 
 PostgreSQL integration tests use Testcontainers and require Docker. CI now reports Docker availability before running tests.
 
-The benchmark smoke command remains:
-
-```bash
-dotnet run --configuration Release --no-build --project benchmarks/LiteBus.Benchmarks/LiteBus.Benchmarks.csproj -- --filter '*' --job Dry
-```
-
 ## Checklist
 
 - Remove `[StoreInInbox]` and old command inbox abstractions from application code.

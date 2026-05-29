@@ -77,22 +77,6 @@ At-least-once processing requires duplicate-safe handlers. A future idempotency 
 
 The inbox should use idempotency for state-changing commands. Event handlers that update projections or call external systems should use a similar local key.
 
-## Benchmarks
-
-A BenchmarkDotNet suite should run before a release when runtime code changes. The first suite should measure:
-
-- command send baseline
-- query send baseline
-- event publish with 1, 5, and 20 handlers
-- open generic pre-handler overhead
-- tag filtering overhead
-- event priority group concurrency overhead
-- cold-start registration cost
-- allocations per send
-- direct method call baseline
-
-Any comparison with another mediator should show the benchmark source, runtime version, warmup settings, and allocation data.
-
 ## Developer Packages
 
 Future developer packages should stay optional:

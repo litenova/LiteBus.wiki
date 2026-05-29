@@ -72,7 +72,6 @@ Test-only packages live under `tests/Directory.Packages.props`.
 | `coverlet.collector`, `coverlet.msbuild` | Coverage collection |
 | `Testcontainers.PostgreSql` | PostgreSQL integration tests |
 | `Npgsql` | PostgreSQL integration tests |
-| `BenchmarkDotNet` | Benchmark project package, declared by the benchmark project |
 
 The PostgreSQL integration tests require Docker because Testcontainers starts `postgres:16-alpine` during the test run.
 
