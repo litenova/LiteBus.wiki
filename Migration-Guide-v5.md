@@ -127,8 +127,10 @@ builder.Services.AddLiteBus(liteBus =>
     });
 });
 
-await PostgreSqlInboxSchema.CreateIfNotExistsAsync(dataSource, cancellationToken: cancellationToken);
+await PostgreSqlInboxSchema.EnsureAsync(dataSource, cancellationToken: cancellationToken);
 ```
+
+For production, prefer copying `PostgreSqlInboxSchema.GetCreateScript` into your migration pipeline instead of calling `EnsureAsync` from every pod. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
 
 ## Step 5: Run The Inbox Processor From A Worker
 
@@ -226,8 +228,10 @@ builder.Services.AddLiteBus(liteBus =>
     });
 });
 
-await PostgreSqlOutboxSchema.CreateIfNotExistsAsync(dataSource, cancellationToken: cancellationToken);
+await PostgreSqlOutboxSchema.EnsureAsync(dataSource, cancellationToken: cancellationToken);
 ```
+
+See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for migration-owned DDL and opt-in host bootstrap.
 
 For a broker, register your own `IOutboxDispatcher` and map `OutboxMessageEnvelope.Topic` to the broker destination.
 

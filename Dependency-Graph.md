@@ -21,6 +21,7 @@ Events.Abstractions   -> Events
 
 Inbox.Abstractions -> Inbox -> Inbox.PostgreSql
 Outbox.Abstractions -> Outbox -> Outbox.PostgreSql
+LiteBus.PostgreSql -> shared PostgreSQL schema infrastructure for inbox/outbox stores
 
 Commands/Queries/Events/Inbox/Outbox depend on Messaging and Runtime.Abstractions.
 Storage packages depend on their abstraction package and the external store client.
@@ -46,11 +47,14 @@ DI extension packages depend on the module package and the matching runtime adap
 | `LiteBus.Inbox.Abstractions` | Inbox scheduler contracts, envelopes, processor contracts, store roles | `Commands.Abstractions`, `Messaging.Abstractions` | none |
 | `LiteBus.Inbox` | Scheduler, inbox processor, inbox module | `Commands.Abstractions`, `Inbox.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Inbox.Extensions.Microsoft.Hosting` | Inbox processor background service, host options, health checks | `Inbox`, `Runtime.Extensions.Microsoft.DependencyInjection` | `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Diagnostics.HealthChecks` |
-| `LiteBus.Inbox.PostgreSql` | Raw Npgsql inbox store and schema helper | `Inbox.Abstractions` | `Npgsql` |
+| `LiteBus.Inbox.PostgreSql` | Raw Npgsql inbox store and schema helper | `Inbox.Abstractions`, `LiteBus.PostgreSql` | `Npgsql` |
+| `LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in PostgreSQL inbox schema bootstrap hosted service | `Inbox.PostgreSql`, Microsoft DI runtime adapter | `Microsoft.Extensions.Hosting.Abstractions` |
 | `LiteBus.Outbox.Abstractions` | Outbox writer contracts, envelopes, processor contracts, dispatcher contract, store roles | `Messaging.Abstractions` | none |
 | `LiteBus.Outbox` | Outbox writer, integration outbox, outbox processor, LiteBus event dispatcher, outbox module | `Events.Abstractions`, `Messaging`, `Outbox.Abstractions`, `Runtime.Abstractions` | none |
 | `LiteBus.Outbox.Extensions.Microsoft.Hosting` | Outbox processor background service, host options, health checks | `Outbox`, `Runtime.Extensions.Microsoft.DependencyInjection` | `Microsoft.Extensions.Hosting.Abstractions`, `Microsoft.Extensions.Diagnostics.HealthChecks` |
-| `LiteBus.Outbox.PostgreSql` | Raw Npgsql outbox store and schema helper | `Outbox.Abstractions` | `Npgsql` |
+| `LiteBus.Outbox.PostgreSql` | Raw Npgsql outbox store and schema helper | `Outbox.Abstractions`, `LiteBus.PostgreSql` | `Npgsql` |
+| `LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in PostgreSQL outbox schema bootstrap hosted service | `Outbox.PostgreSql`, Microsoft DI runtime adapter | `Microsoft.Extensions.Hosting.Abstractions` |
+| `LiteBus.PostgreSql` | Shared PostgreSQL identifier quoting, schema version metadata, advisory locks | none | `Npgsql` |
 | `LiteBus.*.Extensions.Microsoft.Hosting` | Processor host `IHostedService` wrappers and health checks | Module package, Microsoft DI runtime adapter | Microsoft hosting and health-check packages |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration adapters for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI adapter dependency only |
 | `LiteBus.*.Extensions.Autofac` | Module registration adapters for Autofac | Module package, Autofac runtime adapter | Autofac adapter dependency only |
@@ -169,7 +173,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-Call `PostgreSqlInboxSchema.CreateIfNotExistsAsync` and `PostgreSqlOutboxSchema.CreateIfNotExistsAsync` during startup or replace those helpers with migrations owned by the application.
+Call `PostgreSqlInboxSchema.EnsureAsync` / `PostgreSqlOutboxSchema.EnsureAsync`, copy `GetCreateScript` into your migration tool, or enable opt-in host bootstrap. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
 
 ## Dependency Rules
 

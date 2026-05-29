@@ -98,7 +98,23 @@ Checks read the hosting module's internal pass state (last successful pass, cons
 
 - A **combined** inbox + outbox background worker (register two hosting modules or one application worker that calls both processors).
 - Guaranteed **exactly-once** delivery (processors remain at-least-once; design idempotent handlers).
-- **Storage**: still register PostgreSQL modules or custom store implementations.
+- **Automatic schema migrations in production by default** (schema bootstrap is opt-in; see [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md)).
+
+## PostgreSQL schema bootstrap
+
+When using PostgreSQL stores, register schema hosting before processor hosting if you enable `EnsureSchemaCreationOnStartup`:
+
+```csharp
+liteBus.AddPostgreSqlCommandInboxStore(postgres => postgres.EnsureSchemaCreationOnStartup());
+liteBus.AddPostgreSqlCommandInboxSchemaHosting();
+liteBus.AddCommandInboxProcessorHosting(/* ... */);
+
+liteBus.AddPostgreSqlOutboxStore(postgres => postgres.EnsureSchemaCreationOnStartup());
+liteBus.AddPostgreSqlOutboxSchemaHosting();
+liteBus.AddOutboxProcessorHosting(/* ... */);
+```
+
+Reference `LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting` and `LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting` for those registrations.
 
 ## v4 migration note
 

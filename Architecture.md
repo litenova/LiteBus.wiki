@@ -108,7 +108,7 @@ Handlers and dispatchers must be idempotent. The inbox and outbox provide at-lea
 
 ## PostgreSQL Storage
 
-PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leasing. The schema helpers create tables and indexes for local setup, tests, or simple deployments. Applications with a migration tool can copy the schema shape into their own migrations.
+PostgreSQL stores use raw Npgsql commands. Tables use `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leasing. Schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript`), explicit bootstrap (`EnsureAsync`), opt-in host bootstrap, version metadata, advisory-locked upgrades, and startup validation. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
 
 ## Boundaries
 

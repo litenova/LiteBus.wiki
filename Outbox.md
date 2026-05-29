@@ -101,16 +101,34 @@ builder.Services.AddLiteBus(liteBus =>
         });
     });
 });
-
-await PostgreSqlOutboxSchema.CreateIfNotExistsAsync(
-    dataSource,
-    new PostgreSqlOutboxStoreOptions
-    {
-        SchemaName = "app",
-        TableName = "litebus_outbox_messages"
-    },
-    cancellationToken);
 ```
+
+When you do not already have an `NpgsqlDataSource`, pass a connection string and the module creates one for you:
+
+```csharp
+liteBus.AddPostgreSqlOutboxStore(postgres =>
+{
+    postgres.UseConnectionString(configuration.GetConnectionString("OrdersDb")!);
+});
+```
+
+See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for migration-owned SQL files, explicit bootstrap, and opt-in host schema creation.
+
+```csharp
+// Option A: explicit bootstrap during startup or a deploy job
+await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellationToken);
+
+// Option B: opt-in host bootstrap (register AddPostgreSqlOutboxSchemaHosting before processor hosting)
+liteBus.AddPostgreSqlOutboxStore(postgres =>
+{
+    postgres.UseDataSource(dataSource);
+    postgres.EnsureSchemaCreationOnStartup();
+});
+
+liteBus.AddPostgreSqlOutboxSchemaHosting();
+```
+
+`CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
 
 The store uses `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leases. It does not depend on EF Core.
 
