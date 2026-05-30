@@ -15,13 +15,13 @@ Contract version is per message type. Table schema version is per physical store
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.PostgreSql` | Shared SQL templates, identifier quoting, schema version metadata, advisory locks, logging hook, drift exceptions |
-| `LiteBus.Inbox.PostgreSql` | Inbox store, `PostgreSqlInboxSchema` helper, inbox SQL files |
-| `LiteBus.Outbox.PostgreSql` | Outbox store, `PostgreSqlOutboxSchema` helper, outbox SQL files |
-| `LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for inbox |
-| `LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for outbox |
+| `LiteBus.Storage.PostgreSql` | Shared SQL templates, identifier quoting, schema version metadata, advisory locks, logging hook, drift exceptions |
+| `LiteBus.Inbox.Storage.PostgreSql` | Inbox store, `PostgreSqlInboxSchema` helper, inbox SQL files |
+| `LiteBus.Outbox.Storage.PostgreSql` | Outbox store, `PostgreSqlOutboxSchema` helper, outbox SQL files |
+| `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for inbox |
+| `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for outbox |
 
-`LiteBus.PostgreSql` depends only on `Npgsql`.
+`LiteBus.Storage.PostgreSql` depends only on `Npgsql`.
 
 ## Canonical SQL Files (recommended for production)
 
@@ -29,18 +29,18 @@ LiteBus ships the DDL as plain `.sql` files. The runtime loads them as **embedde
 
 ### Copy from the installed NuGet package
 
-After `dotnet add package LiteBus.Inbox.PostgreSql`, open the package folder in your NuGet cache:
+After `dotnet add package LiteBus.Inbox.Storage.PostgreSql`, open the package folder in your NuGet cache:
 
 ```text
-~/.nuget/packages/litebus.inbox.postgresql/{version}/sql/inbox/v1/create.sql
-~/.nuget/packages/litebus.inbox.postgresql/{version}/sql/inbox/v1/ensure_indexes.sql
+~/.nuget/packages/litebus.inbox.storage.postgresql/{version}/sql/inbox/v1/create.sql
+~/.nuget/packages/litebus.inbox.storage.postgresql/{version}/sql/inbox/v1/ensure_indexes.sql
 ```
 
-Shared metadata and upgrade scripts ship in `LiteBus.PostgreSql`:
+Shared metadata and upgrade scripts ship in `LiteBus.Storage.PostgreSql`:
 
 ```text
-~/.nuget/packages/litebus.postgresql/{version}/sql/metadata/create.sql
-~/.nuget/packages/litebus.postgresql/{version}/sql/shared/add_trace_context_column.sql
+~/.nuget/packages/litebus.storage.postgresql/{version}/sql/metadata/create.sql
+~/.nuget/packages/litebus.storage.postgresql/{version}/sql/shared/add_trace_context_column.sql
 ```
 
 On Windows the root is typically `%USERPROFILE%\.nuget\packages\`.
@@ -51,12 +51,12 @@ You can also copy from the LiteBus source tree (same file contents as the NuGet 
 
 | File | Purpose |
 | --- | --- |
-| `src/LiteBus.PostgreSql/Sql/metadata/create.sql` | Creates `litebus_schema_versions` |
-| `src/LiteBus.Inbox.PostgreSql/Sql/inbox/v1/create.sql` | Creates the version 1 inbox table and indexes |
-| `src/LiteBus.Inbox.PostgreSql/Sql/inbox/v1/ensure_indexes.sql` | Re-applies inbox indexes idempotently |
-| `src/LiteBus.Outbox.PostgreSql/Sql/outbox/v1/create.sql` | Creates the version 1 outbox table and indexes |
-| `src/LiteBus.Outbox.PostgreSql/Sql/outbox/v1/ensure_indexes.sql` | Re-applies outbox indexes idempotently |
-| `src/LiteBus.PostgreSql/Sql/shared/add_trace_context_column.sql` | Version 2 upgrade shared by inbox and outbox |
+| `src/LiteBus.Storage.PostgreSql/Sql/metadata/create.sql` | Creates `litebus_schema_versions` |
+| `src/LiteBus.Inbox.Storage.PostgreSql/Sql/inbox/v1/create.sql` | Creates the version 1 inbox table and indexes |
+| `src/LiteBus.Inbox.Storage.PostgreSql/Sql/inbox/v1/ensure_indexes.sql` | Re-applies inbox indexes idempotently |
+| `src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v1/create.sql` | Creates the version 1 outbox table and indexes |
+| `src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v1/ensure_indexes.sql` | Re-applies outbox indexes idempotently |
+| `src/LiteBus.Storage.PostgreSql/Sql/shared/add_trace_context_column.sql` | Version 2 upgrade shared by inbox and outbox |
 
 Discover files from code as well:
 
@@ -66,8 +66,8 @@ PostgreSqlInboxSchema.SqlFiles              // inbox SQL catalog
 PostgreSqlOutboxSchema.SqlFiles             // outbox SQL catalog
 
 // Repository path constants:
-PostgreSqlInboxSchemaSqlPaths.V1Create      // src/LiteBus.Inbox.PostgreSql/Sql/inbox/v1/create.sql
-PostgreSqlOutboxSchemaSqlPaths.V1Create     // src/LiteBus.Outbox.PostgreSql/Sql/outbox/v1/create.sql
+PostgreSqlInboxSchemaSqlPaths.V1Create      // src/LiteBus.Inbox.Storage.PostgreSql/Sql/inbox/v1/create.sql
+PostgreSqlOutboxSchemaSqlPaths.V1Create     // src/LiteBus.Outbox.Storage.PostgreSql/Sql/outbox/v1/create.sql
 ```
 
 ### Render scripts in code
@@ -122,11 +122,11 @@ When inbox and outbox share one database, build a single `NpgsqlDataSource` and 
 // Preferred when both stores use the same database
 var dataSource = NpgsqlDataSource.Create(configuration.GetConnectionString("OrdersDb")!);
 
-liteBus.AddPostgreSqlCommandInboxStore(p => p.UseDataSource(dataSource));
-liteBus.AddPostgreSqlOutboxStore(p => p.UseDataSource(dataSource));
+liteBus.AddPostgreSqlInboxStorage(p => p.UseDataSource(dataSource));
+liteBus.AddPostgreSqlOutboxStorage(p => p.UseDataSource(dataSource));
 
 // Simpler when only one store is registered
-liteBus.AddPostgreSqlCommandInboxStore(p =>
+liteBus.AddPostgreSqlInboxStorage(p =>
     p.UseConnectionString(configuration.GetConnectionString("OrdersDb")!));
 ```
 
@@ -182,17 +182,17 @@ Enable automatic schema creation when the generic host starts. Both the store op
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+    liteBus.AddPostgreSqlInboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
         postgres.EnsureSchemaCreationOnStartup();
     });
 
     // Register schema hosting BEFORE processor hosting.
-    liteBus.AddPostgreSqlCommandInboxSchemaHosting();
+    liteBus.AddPostgreSqlInboxStorageSchemaHosting();
 
-    liteBus.AddCommandInboxModule(inbox => { /* contracts */ });
-    liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    liteBus.AddInboxModule(inbox => { /* contracts */ });
+    liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 ```
 
@@ -229,7 +229,7 @@ Use the same option instance for the store registration and schema helpers so ta
 
 ## Logging
 
-`LiteBus.PostgreSql` exposes `IPostgreSqlSchemaLogger` without taking a dependency on Microsoft logging packages. Assign an implementation through `PostgreSqlSchemaStoreOptions.Logger`.
+`LiteBus.Storage.PostgreSql` exposes `IPostgreSqlSchemaLogger` without taking a dependency on Microsoft logging packages. Assign an implementation through `PostgreSqlSchemaStoreOptions.Logger`.
 
 Schema operations log at these points:
 
@@ -256,7 +256,7 @@ public sealed class ConsolePostgreSqlSchemaLogger : IPostgreSqlSchemaLogger
 }
 ```
 
-Hosting applications can bridge `IPostgreSqlSchemaLogger` to `ILogger<T>` in the hosting package without changing `LiteBus.PostgreSql` dependencies.
+Hosting applications can bridge `IPostgreSqlSchemaLogger` to `ILogger<T>` in the hosting package without changing `LiteBus.Storage.PostgreSql` dependencies.
 
 ## Schema Version Metadata
 
@@ -346,13 +346,13 @@ If metadata says version **2** but a column was removed manually, `EnsureAsync` 
 Schema creation must finish before inbox or outbox processors lease rows. Register modules in this order:
 
 ```csharp
-liteBus.AddPostgreSqlCommandInboxStore(/* ... */);
-liteBus.AddPostgreSqlCommandInboxSchemaHosting();   // 1. schema creation
-liteBus.AddCommandInboxModule(/* ... */);
-liteBus.AddCommandInboxProcessorHosting(/* ... */);  // 2. processor
+liteBus.AddPostgreSqlInboxStorage(/* ... */);
+liteBus.AddPostgreSqlInboxStorageSchemaHosting();   // 1. schema creation
+liteBus.AddInboxModule(/* ... */);
+liteBus.AddInboxProcessorHosting(/* ... */);  // 2. processor
 
-liteBus.AddPostgreSqlOutboxStore(/* ... */);
-liteBus.AddPostgreSqlOutboxSchemaHosting();           // 1. schema creation
+liteBus.AddPostgreSqlOutboxStorage(/* ... */);
+liteBus.AddPostgreSqlOutboxStorageSchemaHosting();           // 1. schema creation
 liteBus.AddOutboxModule(/* ... */);
 liteBus.AddOutboxProcessorHosting(/* ... */);         // 2. processor
 ```

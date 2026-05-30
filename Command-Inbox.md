@@ -58,7 +58,7 @@ builder.Services.AddLiteBus(liteBus =>
         commands.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly);
     });
 
-    liteBus.AddCommandInboxModule(inbox =>
+    liteBus.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(
             name: "payments.commands.process-payment",
@@ -74,14 +74,14 @@ var dataSource = NpgsqlDataSource.Create(connectionString);
 
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddCommandInboxModule(inbox =>
+    liteBus.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(
             "payments.commands.process-payment",
             version: 1);
     });
 
-    liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+    liteBus.AddPostgreSqlInboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
         postgres.UseOptions(new PostgreSqlInboxStoreOptions
@@ -96,7 +96,7 @@ builder.Services.AddLiteBus(liteBus =>
 When you do not already have an `NpgsqlDataSource`, pass a connection string and the module creates one for you:
 
 ```csharp
-liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+liteBus.AddPostgreSqlInboxStorage(postgres =>
 {
     postgres.UseConnectionString(configuration.GetConnectionString("OrdersDb")!);
 });
@@ -108,14 +108,14 @@ See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/Post
 // Option A: explicit bootstrap during startup or a deploy job
 await PostgreSqlInboxSchema.EnsureAsync(dataSource, inboxOptions, cancellationToken);
 
-// Option B: opt-in host bootstrap (register AddPostgreSqlCommandInboxSchemaHosting before processor hosting)
-liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+// Option B: opt-in host bootstrap (register AddPostgreSqlInboxStorageSchemaHosting before processor hosting)
+liteBus.AddPostgreSqlInboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
 });
 
-liteBus.AddPostgreSqlCommandInboxSchemaHosting();
+liteBus.AddPostgreSqlInboxStorageSchemaHosting();
 ```
 
 `CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
@@ -238,12 +238,12 @@ Use the outbox for facts that must be published after a state change. The inbox 
 `ICommandInboxProcessor.ProcessPendingAsync` runs one pass. For a background loop inside a generic host, reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
-liteBus.AddCommandInboxModule(inbox =>
+liteBus.AddInboxModule(inbox =>
 {
     inbox.UseProcessorOptions(new CommandInboxProcessorOptions { BatchSize = 50 });
 });
 
-liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
 Optional health checks: `AddHealthChecks().AddLiteBusCommandInboxProcessor()`.

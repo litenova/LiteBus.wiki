@@ -297,106 +297,253 @@ public class EnrichResultPostHandler(IDemoService demoService)
 
 ---
 
-## Recipe: Deferred Commands and Integration Events with PostgreSQL
+## Recipe: PostgreSQL Inbox, Command Dispatch, and Processor Hosting
 
-**Problem**: A payment or order workflow must survive process restarts. Commands should run later from a durable inbox, and integration events must publish reliably after the business transaction commits.
+**Problem**: A payment workflow must survive process restarts. Commands accepted at the API should run later with at-least-once delivery through in-process handlers.
 
-**Solution**: Register PostgreSQL inbox and outbox stores, stable message contracts, optional schema bootstrap, and separate processor hosting modules. Schedule commands with `ICommandScheduler`; store cross-boundary events with `IIntegrationOutbox`.
+**Solution**: Register the inbox core module, PostgreSQL storage, the command dispatcher, and processor hosting as separate steps. Store commands with `IInbox.AddAsync`.
 
-### 1. Define commands and integration events
+### 1. Define the command and handler
 
 ```csharp
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
 
-public sealed record PaymentProcessedIntegrationEvent : IIntegrationEvent
+public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymentCommand>
 {
-    public required Guid PaymentId { get; init; }
+    public Task HandleAsync(ProcessPaymentCommand command, CancellationToken cancellationToken = default)
+    {
+        // idempotent payment logic
+        return Task.CompletedTask;
+    }
 }
 ```
 
-Register handlers as usual. Inbox handlers must be **idempotent** because the processor may deliver the same command more than once after lease expiry or state-update failures.
-
-### 2. Wire LiteBus modules and PostgreSQL stores
+### 2. Wire modules
 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(lb =>
 {
-    liteBus.AddCommandModule(commands =>
+    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
+
+    lb.AddInboxModule(inbox =>
     {
-        commands.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly);
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+        inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
     });
 
-    liteBus.AddCommandInboxModule(inbox =>
-    {
-        inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
-    });
+    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddInboxCommandDispatcher();
+    lb.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 
-    liteBus.AddOutboxModule(outbox =>
-    {
-        outbox.Contracts.Register<PaymentProcessedIntegrationEvent>("payments.events.payment-processed", 1);
-        outbox.UseLiteBusEventDispatcher();
-    });
-
-    liteBus.AddPostgreSqlCommandInboxStore(postgres => postgres.UseDataSource(dataSource));
-    liteBus.AddPostgreSqlOutboxStore(postgres => postgres.UseDataSource(dataSource));
-
-    // Optional: bootstrap schema on host startup (prefer migration-owned DDL in production).
-    liteBus.AddPostgreSqlCommandInboxSchemaHosting();
-    liteBus.AddPostgreSqlOutboxSchemaHosting();
-
-    // Processor loops (separate hosting packages; register schema hosting before these).
-    liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
-    liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    // Optional: prefer migration-owned DDL in production
+    lb.AddPostgreSqlInboxStorageSchemaHosting();
 });
 ```
 
-Reference `LiteBus.Inbox.PostgreSql`, `LiteBus.Outbox.PostgreSql`, `LiteBus.Inbox.Extensions.Microsoft.Hosting`, `LiteBus.Outbox.Extensions.Microsoft.Hosting`, and the PostgreSQL schema hosting packages as needed.
-
-For production, copy `PostgreSqlInboxSchema.GetCreateScript` and `PostgreSqlOutboxSchema.GetCreateScript` into your migration pipeline instead of relying on host bootstrap. See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
-
-### 3. Schedule work and store events in the same transaction
+### 3. Accept the command
 
 ```csharp
-await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-
-var receipt = await commandScheduler.ScheduleAsync(
+var receipt = await inbox.AddAsync(
     new ProcessPaymentCommand(paymentId, amount),
-    new CommandScheduleOptions
+    new InboxOptions
     {
         IdempotencyKey = $"payment:{paymentId}",
         CorrelationId = correlationId
     },
     cancellationToken);
+```
 
-await integrationOutbox.AddAsync(
-    new PaymentProcessedIntegrationEvent { PaymentId = paymentId },
+**Result**: The command row persists in PostgreSQL. The processor leases it and the command dispatcher executes the handler through `ICommandMediator`.
+
+---
+
+## Recipe: PostgreSQL Outbox with AMQP Dispatch (RabbitMQ or LavinMQ)
+
+**Problem**: Domain events must publish to RabbitMQ or LavinMQ reliably after the database transaction commits.
+
+**Solution**: Store events with `IOutbox.AddAsync`, persist with PostgreSQL storage, and register the AMQP outbox dispatcher.
+
+```csharp
+builder.Services.AddLiteBus(lb =>
+{
+    lb.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+    });
+
+    lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddOutboxAmqpDispatcher(amqp =>
+    {
+        amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
+        amqp.DefaultExchange = "orders.events";
+    });
+    lb.AddOutboxProcessorHosting();
+});
+```
+
+Use `AddOutboxRabbitMqDispatcher` or `AddOutboxLavinMqDispatcher` when you want broker-specific registration names; both call the same AMQP implementation.
+
+```csharp
+await outbox.AddAsync(
+    new OrderSubmitted { OrderId = orderId },
     new OutboxOptions
     {
-        MessageId = eventId,
-        Topic = "payments",
+        Id = eventId,
+        Topic = "orders.order-submitted",
         CorrelationId = correlationId
     },
     cancellationToken);
-
-await transaction.CommitAsync(cancellationToken);
 ```
 
-`CommandReceipt<TCommand>` and `OutboxReceipt<TEvent>` confirm storage acceptance, not handler or subscriber completion.
+**Result**: The outbox processor leases due rows and the AMQP dispatcher publishes JSON payloads with LiteBus contract headers.
 
-### 4. Package references
+---
 
-```bash
-dotnet add package LiteBus.Inbox.PostgreSql
-dotnet add package LiteBus.Outbox.PostgreSql
-dotnet add package LiteBus.Inbox.Extensions.Microsoft.Hosting
-dotnet add package LiteBus.Outbox.Extensions.Microsoft.Hosting
-dotnet add package LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting
-dotnet add package LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting
+## Recipe: AMQP Inbox Ingress with Command Dispatch (RabbitMQ or LavinMQ)
+
+**Problem**: Remote systems publish commands to a broker queue. The service must accept them into the inbox, persist them, and execute in-process handlers with at-least-once semantics.
+
+**Solution**: Register inbox storage, command dispatch, AMQP ingress, and both processor and ingress hosting.
+
+```csharp
+builder.Services.AddLiteBus(lb =>
+{
+    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
+
+    lb.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+    });
+
+    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddInboxCommandDispatcher();
+
+    lb.AddInboxAmqpIngress(ingress =>
+    {
+        ingress.UseOptions(new AmqpInboxIngressOptions
+        {
+            QueueName = "commands.inbox",
+            Connection = { Uri = new Uri(configuration.GetConnectionString("Amqp")!) }
+        });
+    });
+
+    lb.AddInboxAmqpIngressHosting();
+    lb.AddInboxProcessorHosting();
+});
 ```
 
-**Result**: Commands queue in PostgreSQL and execute through `ICommandMediator` when the inbox processor runs. Integration events queue in PostgreSQL and publish through the configured outbox dispatcher when the outbox processor runs. See [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox), [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox), and [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) for retry, dead-letter, and health-check details.
+Publishers must send JSON bodies with `litebus-contract-name`, `litebus-contract-version`, and optional LiteBus metadata headers. See [Inbox AMQP Ingress](Inbox-Amqp-Ingress.md).
+
+**Result**: Ingress accepts broker messages into the inbox store, the processor leases them, and the command dispatcher executes handlers through `ICommandMediator`.
+
+---
+
+## Recipe: EF Core Outbox with In-Process Event Dispatch
+
+**Problem**: The application already uses EF Core for domain persistence and wants outbox rows in the same database without raw Npgsql.
+
+**Solution**: Register EF Core outbox storage and the event dispatcher package.
+
+```csharp
+builder.Services.AddLiteBus(lb =>
+{
+    lb.AddEventModule(e => e.RegisterFromAssembly(typeof(OrderSubmittedHandler).Assembly));
+
+    lb.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+    });
+
+    lb.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
+    lb.AddOutboxEventDispatcher();
+    lb.AddOutboxProcessorHosting();
+});
+```
+
+Copy `GetModelBuilderConfiguration()` from the EF storage package into your migrations. See [Outbox EntityFrameworkCore Storage](Outbox-EntityFrameworkCore-Storage.md).
+
+**Result**: Outbox rows live in EF-managed tables. The event dispatcher replays stored events into local `IEventPublisher` handlers.
+
+---
+
+## Recipe: InMemory Inbox and Outbox for Unit Tests
+
+**Problem**: Tests need durable accept/process behavior without Docker or a database.
+
+**Solution**: Use InMemory storage packages and explicit dispatch registration.
+
+```csharp
+services.AddLiteBus(lb =>
+{
+    lb.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
+    lb.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+    });
+    lb.AddInMemoryInboxStorage();
+    lb.AddInboxCommandDispatcher();
+
+    lb.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+    });
+    lb.AddInMemoryOutboxStorage();
+    lb.AddOutboxEventDispatcher();
+});
+```
+
+Resolve `IInboxProcessor` and `IOutboxProcessor` in tests and call `ProcessPendingAsync` directly. See [Testing](Testing.md) for contract test harnesses.
+
+**Result**: Fast, isolated tests with the same store role contracts as production adapters.
+
+---
+
+## Recipe: Full Ingress → Inbox → Handler → Outbox → AMQP Pipeline
+
+**Problem**: External systems publish commands to a queue. The service must consume them, execute handlers, and emit integration events to a broker.
+
+**Solution**: Compose ingress, inbox storage, command dispatch, outbox storage, and AMQP outbox dispatch.
+
+```csharp
+builder.Services.AddLiteBus(lb =>
+{
+    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(Program).Assembly));
+    lb.AddEventModule(e => e.RegisterFromAssembly(typeof(Program).Assembly));
+
+    lb.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+    });
+    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddInboxCommandDispatcher();
+    lb.AddInboxProcessorHosting();
+
+    lb.AddInboxAmqpIngress(ingress =>
+    {
+        ingress.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
+        ingress.Queue = "commands.inbox";
+    });
+    lb.AddInboxAmqpIngressHosting();
+
+    lb.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<PaymentProcessed>("payments.payment-processed", 1);
+    });
+    lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddOutboxAmqpDispatcher(amqp =>
+    {
+        amqp.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
+        amqp.DefaultExchange = "payments.events";
+    });
+    lb.AddOutboxProcessorHosting();
+});
+```
+
+Command handlers call `IOutbox.AddAsync` inside the same database transaction as domain writes. Ingress maps AMQP `message-id` headers to `InboxOptions.IdempotencyKey`.
+
+**Result**: Messages flow from the command queue through inbox processing into handlers, then from outbox storage to the integration exchange with at-least-once semantics at each step.
 
 ## Next
 

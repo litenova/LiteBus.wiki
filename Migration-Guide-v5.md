@@ -77,7 +77,7 @@ Every scheduled command and stored event needs a stable name and version. The st
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddCommandInboxModule(inbox =>
+    liteBus.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(
             "payments.commands.process-payment",
@@ -119,7 +119,7 @@ var dataSource = NpgsqlDataSource.Create(connectionString);
 
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddPostgreSqlCommandInboxStore(postgres =>
+    liteBus.AddPostgreSqlInboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
     });
@@ -137,9 +137,9 @@ The old `LiteBus.Commands.Extensions.Microsoft.Hosting` package was removed. Run
 Option A: LiteBus inbox hosting module (recommended when you use the generic host). Reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
-liteBus.AddCommandInboxModule(inbox => { /* contracts and processor options */ });
+liteBus.AddInboxModule(inbox => { /* contracts and processor options */ });
 
-liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
 Option B: your own worker calling one pass at a time:
@@ -220,7 +220,7 @@ builder.Services.AddLiteBus(liteBus =>
         outbox.UseLiteBusEventDispatcher();
     });
 
-    liteBus.AddPostgreSqlOutboxStore(postgres =>
+    liteBus.AddPostgreSqlOutboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
     });

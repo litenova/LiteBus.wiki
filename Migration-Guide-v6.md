@@ -1,0 +1,290 @@
+This guide covers the upgrade from LiteBus v5 to v6. Version 6 splits durable messaging into orthogonal **Storage**, **Dispatch**, and **Ingress** packages, completes neutral inbox and outbox naming, and requires an explicit dispatcher registration before processor hosting starts.
+
+## Why v6 Changes the Shape
+
+v5 bundled storage helpers, default dispatchers, and processor hosting assumptions into core inbox and outbox modules. v6 keeps core modules focused on accept and process loops only. Applications compose persistence, execution targets, and external ingress as separate NuGet packages.
+
+```text
+v5:  AddInboxModule + AddPostgreSqlInboxStorage + UseLiteBusEventDispatcher (optional)
+v6:  AddInboxModule + AddPostgreSqlInboxStorage + AddInboxCommandDispatcher + AddInboxProcessorHosting
+```
+
+## Package Rename Table
+
+| v5 package | v6 package |
+| --- | --- |
+| `LiteBus.Storage.PostgreSql` | `LiteBus.Storage.PostgreSql` |
+| `LiteBus.Inbox.Storage.PostgreSql` | `LiteBus.Inbox.Storage.PostgreSql` |
+| `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` |
+| `LiteBus.Outbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
+| `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` |
+| *(in core `LiteBus.Outbox`)* `LiteBusEventOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Events` |
+| *(in core `LiteBus.Inbox`)* `CommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.Commands` |
+| *(none)* | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| *(none)* | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| *(none)* | `LiteBus.Inbox.Storage.InMemory` |
+| *(none)* | `LiteBus.Outbox.Storage.InMemory` |
+| *(none)* | `LiteBus.Outbox.Dispatch.Amqp` |
+| *(none)* | `LiteBus.Inbox.Dispatch.Amqp` |
+| *(none)* | `LiteBus.Inbox.Ingress.Amqp` |
+| *(none)* | `LiteBus.Amqp` |
+| *(none)* | `LiteBus.Analyzers` |
+
+Core packages `LiteBus.Inbox`, `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox`, and `LiteBus.Outbox.Abstractions` remain but with renamed types and registration entry points.
+
+## Type and API Rename Table
+
+| v5 name | v6 name |
+| --- | --- |
+| `ICommandScheduler` | `IInbox` |
+| `ScheduleAsync` | `AddAsync` |
+| `CommandScheduleOptions` | `InboxOptions` |
+| `CommandReceipt<T>` | `InboxReceipt<T>` |
+| `CommandId` on receipt | `Id` on receipt |
+| `IOutboxWriter` / `IIntegrationOutbox` | `IOutbox` (single writer API) |
+| `OutboxOptions.MessageId` | `OutboxOptions.Id` |
+| `OutboxReceipt<TEvent>.MessageId` | `OutboxReceipt<T>.Id` |
+| `ICommandInboxWriter` | `IInboxStore` |
+| `ICommandInboxLeaseStore` | `IInboxLeaseStore` |
+| `ICommandInboxStateStore` | `IInboxStateStore` |
+| `IOutboxMessageWriter` | `IOutboxStore` |
+| `IOutboxMessageLeaseStore` | `IOutboxLeaseStore` |
+| `IOutboxMessageStateStore` | `IOutboxStateStore` |
+| `InboxCommandEnvelope` | `InboxEnvelope` |
+| `OutboxMessageEnvelope` | `OutboxEnvelope` |
+| `ICommandInboxProcessor` | `IInboxProcessor` |
+| `CommandInboxProcessorOptions` | `InboxProcessorOptions` |
+| `CommandInboxExecutionContextKeys` | `InboxExecutionContextKeys` |
+| `CommandInboxModule` / `AddInboxModule` | `InboxModule` / `AddInboxModule` |
+| `CommandScheduler` | `InboxWriter` |
+| `CommandInboxProcessor` | `InboxProcessor` |
+| `AddInboxProcessorHosting` | `AddInboxProcessorHosting` |
+| `UseLiteBusEventDispatcher()` | `AddOutboxEventDispatcher()` (separate package) |
+| `AddPostgreSqlInboxStorage` | `AddPostgreSqlInboxStorage` |
+| `AddPostgreSqlOutboxStorage` | `AddPostgreSqlOutboxStorage` |
+| `AddPostgreSqlInboxStorageSchemaHosting` | `AddPostgreSqlInboxStorageSchemaHosting` |
+| `AddPostgreSqlOutboxStorageSchemaHosting` | `AddPostgreSqlOutboxStorageSchemaHosting` |
+| `IIdempotentCommand` | removed; pass `InboxOptions.IdempotencyKey` explicitly |
+
+## Step 1: Replace Scheduler Calls With Inbox Writer Calls
+
+The inbox writer accepts any non-null message. Command dispatch validates `ICommand` at execution time.
+
+Before (v5):
+
+```csharp
+var receipt = await commandScheduler.ScheduleAsync(
+    new ProcessPaymentCommand(paymentId, amount),
+    new CommandScheduleOptions
+    {
+        IdempotencyKey = $"payment:{paymentId}",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+```
+
+After (v6):
+
+```csharp
+var receipt = await inbox.AddAsync(
+    new ProcessPaymentCommand(paymentId, amount),
+    new InboxOptions
+    {
+        IdempotencyKey = $"payment:{paymentId}",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+```
+
+Inject `IInbox` instead of `ICommandScheduler`. The receipt property is `Id`, not `CommandId`.
+
+## Step 2: Replace Outbox Writer Facades With `IOutbox`
+
+`IIntegrationOutbox` and the dual `IOutboxWriter` surface are replaced by one `IOutbox.AddAsync` method.
+
+Before (v5):
+
+```csharp
+await integrationOutbox.AddAsync(
+    new OrderSubmittedIntegrationEvent { OrderId = orderId },
+    new OutboxOptions
+    {
+        MessageId = eventId,
+        Topic = "orders",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+```
+
+After (v6):
+
+```csharp
+await outbox.AddAsync(
+    new OrderSubmittedIntegrationEvent { OrderId = orderId },
+    new OutboxOptions
+    {
+        Id = eventId,
+        Topic = "orders",
+        CorrelationId = correlationId
+    },
+    cancellationToken);
+```
+
+## Step 3: Register Core Modules, Storage, Dispatch, and Hosting Separately
+
+v6 requires four explicit registrations for each durable path: core module, storage adapter, dispatcher adapter, and (optionally) processor hosting.
+
+### Inbox (before → after)
+
+Before (v5):
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
+    });
+
+    liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    liteBus.AddInboxProcessorHosting();
+});
+```
+
+After (v6):
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
+        inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
+    });
+
+    liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    liteBus.AddInboxCommandDispatcher();
+    liteBus.AddInboxProcessorHosting();
+});
+```
+
+### Outbox (before → after)
+
+Before (v5):
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.order-submitted", 1);
+        outbox.UseLiteBusEventDispatcher();
+    });
+
+    liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    liteBus.AddOutboxProcessorHosting();
+});
+```
+
+After (v6):
+
+```csharp
+builder.Services.AddLiteBus(liteBus =>
+{
+    liteBus.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.order-submitted", 1);
+    });
+
+    liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    liteBus.AddOutboxEventDispatcher();
+    liteBus.AddOutboxProcessorHosting();
+});
+```
+
+For broker publication, replace `AddOutboxEventDispatcher()` with `AddOutboxAmqpDispatcher()` (or the RabbitMQ / LavinMQ alias extensions).
+
+## Step 4: Register a Dispatcher Before Processor Hosting
+
+Core inbox and outbox modules no longer register dispatchers. Processor hosting validates that exactly one `IInboxDispatcher` or `IOutboxDispatcher` is registered.
+
+| Path | Default in-process dispatcher | External dispatcher |
+| --- | --- | --- |
+| Inbox | `AddInboxCommandDispatcher()` | `AddInboxAmqpDispatcher()` |
+| Outbox | `AddOutboxEventDispatcher()` | `AddOutboxAmqpDispatcher()` |
+
+Starting the host without a dispatcher throws an `InvalidOperationException` from the hosting dependency validator.
+
+## Step 5: Update Store Interface Dependencies
+
+Application code and tests that depended on v5 store role names should switch to the neutral v6 interfaces.
+
+```csharp
+// Scheduling / writing
+IInboxStore store;
+
+// Processor leasing and state
+IInboxLeaseStore leaseStore;
+IInboxStateStore stateStore;
+```
+
+The same three-role split applies to outbox with `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore`.
+
+## Step 6: Update Inbox Execution Context Checks
+
+Replace `CommandInboxExecutionContextKeys.IsInboxExecution` with `InboxExecutionContextKeys.IsInboxExecution` in pre-handlers and post-handlers that skip side effects during replay.
+
+## Step 7: Add Optional Ingress for External Commands
+
+When commands arrive from RabbitMQ or LavinMQ instead of HTTP, register ingress separately from dispatch:
+
+```csharp
+liteBus.AddInboxAmqpIngress(ingress =>
+{
+    ingress.Queue = "commands.inbox";
+    ingress.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
+});
+
+liteBus.AddInboxAmqpIngressHosting();
+```
+
+Ingress writes through `IInbox.AddAsync`. The processor and command dispatcher execute handlers in process.
+
+## Step 8: Use InMemory Storage in Tests
+
+Replace hand-rolled test doubles with the published InMemory storage packages when possible:
+
+```csharp
+liteBus.AddInMemoryInboxStorage();
+liteBus.AddInMemoryOutboxStorage();
+```
+
+See [Testing](Testing.md) for contract test harnesses and Testcontainers requirements.
+
+## Step 9: Add Analyzers (Optional)
+
+Reference the analyzer package to catch duplicate handlers, query impurity, and missing contract registration at compile time:
+
+```xml
+<PackageReference Include="LiteBus.Analyzers" PrivateAssets="all" />
+```
+
+See [Analyzers](Analyzers.md) for rule IDs and severities.
+
+## Checklist
+
+- Replace `ICommandScheduler` with `IInbox` and `ScheduleAsync` with `AddAsync`.
+- Replace `IIntegrationOutbox` / `IOutboxWriter` with `IOutbox`.
+- Rename `CommandScheduleOptions` → `InboxOptions` and `OutboxOptions.MessageId` → `OutboxOptions.Id`.
+- Replace `AddInboxModule` with `AddInboxModule`.
+- Move PostgreSQL registration to `AddPostgreSqlInboxStorage` / `AddPostgreSqlOutboxStorage`.
+- Register `AddInboxCommandDispatcher` or another inbox dispatcher before `AddInboxProcessorHosting`.
+- Register `AddOutboxEventDispatcher`, `AddOutboxAmqpDispatcher`, or a custom dispatcher before `AddOutboxProcessorHosting`.
+- Update store interface injections to `IInboxStore` / `IOutboxStore` role names.
+- Update envelope types to `InboxEnvelope` / `OutboxEnvelope`.
+- Remove `IIdempotentCommand`; supply `InboxOptions.IdempotencyKey` explicitly.
+- Update NuGet package references using the package rename table.
+
+## Next
+
+Return to the [Migration Guides](Migration-Guides) index, read the [Dependency Graph](Dependency-Graph) for the full v6 package map, or open [samples/LiteBus.Samples.V6](../samples/LiteBus.Samples.V6/) for a composed registration example.

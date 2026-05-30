@@ -18,7 +18,7 @@ Run all tests:
 dotnet test LiteBus.slnx
 ```
 
-`LiteBus.PostgreSql.IntegrationTests` uses Testcontainers and needs a running Docker daemon. Without Docker those tests are skipped with a message saying so. To run the unit tests only:
+`LiteBus.Storage.PostgreSql.IntegrationTests` uses Testcontainers and needs a running Docker daemon. Without Docker those tests are skipped with a message saying so. To run the unit tests only:
 
 ```bash
 dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"

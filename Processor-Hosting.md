@@ -20,7 +20,7 @@ Reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddCommandInboxModule(inbox =>
+    liteBus.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
 
@@ -32,7 +32,7 @@ builder.Services.AddLiteBus(liteBus =>
         });
     });
 
-    liteBus.AddCommandInboxProcessorHosting(host =>
+    liteBus.AddInboxProcessorHosting(host =>
     {
         host.PollInterval = TimeSpan.FromSeconds(1);
         host.StartupDelay = TimeSpan.FromSeconds(5);
@@ -46,8 +46,8 @@ With Autofac, use the same hosting package inside `containerBuilder.AddLiteBus` 
 ```csharp
 containerBuilder.AddLiteBus(liteBus =>
 {
-    liteBus.AddCommandInboxModule(/* same as above */);
-    liteBus.AddCommandInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    liteBus.AddInboxModule(/* same as above */);
+    liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 ```
 
@@ -103,16 +103,16 @@ Checks read the hosting module's internal pass state (last successful pass, cons
 When using PostgreSQL stores, register schema hosting before processor hosting if you enable `EnsureSchemaCreationOnStartup`:
 
 ```csharp
-liteBus.AddPostgreSqlCommandInboxStore(postgres => postgres.EnsureSchemaCreationOnStartup());
-liteBus.AddPostgreSqlCommandInboxSchemaHosting();
-liteBus.AddCommandInboxProcessorHosting(/* ... */);
+liteBus.AddPostgreSqlInboxStorage(postgres => postgres.EnsureSchemaCreationOnStartup());
+liteBus.AddPostgreSqlInboxStorageSchemaHosting();
+liteBus.AddInboxProcessorHosting(/* ... */);
 
-liteBus.AddPostgreSqlOutboxStore(postgres => postgres.EnsureSchemaCreationOnStartup());
-liteBus.AddPostgreSqlOutboxSchemaHosting();
+liteBus.AddPostgreSqlOutboxStorage(postgres => postgres.EnsureSchemaCreationOnStartup());
+liteBus.AddPostgreSqlOutboxStorageSchemaHosting();
 liteBus.AddOutboxProcessorHosting(/* ... */);
 ```
 
-Reference `LiteBus.Inbox.PostgreSql.Extensions.Microsoft.Hosting` and `LiteBus.Outbox.PostgreSql.Extensions.Microsoft.Hosting` for those registrations.
+Reference `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` and `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` for those registrations.
 
 ## v4 migration note
 

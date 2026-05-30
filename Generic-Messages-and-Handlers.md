@@ -114,7 +114,7 @@ public sealed record ExportCompletedEvent<TPayload>(Guid ExportId) : IIntegratio
 
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddCommandInboxModule(inbox =>
+    liteBus.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ArchiveCommand<CustomerSnapshot>>(
             "archive.commands.customer-snapshot",

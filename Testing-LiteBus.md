@@ -297,7 +297,7 @@ using LiteBus.Messaging.Registry;
 
 ## PostgreSQL Integration Tests (Docker Required)
 
-`LiteBus.PostgreSql.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
+`LiteBus.Storage.PostgreSql.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
 
 ```bash
 dotnet test LiteBus.slnx

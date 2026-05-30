@@ -1,42 +1,48 @@
-The outbox stores events for publication after a state change commits, so an event is never published for a change that rolled back and never lost for a change that committed. This page is the contract and registration reference for the outbox; read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first for the durable path overview. `IEventPublisher.PublishAsync` remains an in-process notification API. Outbox publication is explicit through `IOutboxWriter` or `IIntegrationOutbox`.
+The outbox stores messages for publication after a state change commits, so a message is never published for a change that rolled back and never lost for a change that committed. This page is the contract and registration reference for the neutral outbox core; read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first for the durable path overview.
+
+## Core module
+
+`LiteBus.Outbox` is transport-neutral orchestration only. It registers:
+
+| Service | Implementation | Role |
+| --- | --- | --- |
+| `IOutbox` | `OutboxWriter` | Accept and serialize messages into storage |
+| `IOutboxProcessor` | `OutboxProcessor` | Lease due messages, dispatch, record retry or dead-letter state |
+| `OutboxProcessorOptions` | options instance | Batch size, lease duration, retry policy |
+
+Storage (`IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateStore`) and dispatch (`IOutboxDispatcher`) are registered separately by storage and dispatch packages, or by application DI.
 
 ## Contract
 
-Use `IIntegrationOutbox` for events that cross a bounded-context or process boundary.
+Use `IOutbox.AddAsync` when a message must survive process failure and be published after the surrounding state change commits.
 
 ```csharp
-public sealed record OrderSubmittedIntegrationEvent : IIntegrationEvent
+public sealed record OrderSubmittedIntegrationEvent
 {
     public required Guid OrderId { get; init; }
 }
 ```
 
 ```csharp
-var receipt = await integrationOutbox.AddAsync(
+var receipt = await outbox.AddAsync(
     new OrderSubmittedIntegrationEvent
     {
         OrderId = orderId
     },
     new OutboxOptions
     {
-        MessageId = eventId,
+        Id = messageId,
         Topic = "orders",
         CorrelationId = correlationId
     },
     cancellationToken);
 ```
 
-`IOutboxWriter` accepts any non-null event type. `IIntegrationOutbox` narrows the API to `IIntegrationEvent` so external publication is opt-in at the type level.
-
-Use `OutboxOptions.MessageId` when the application already has a stable event id. v5 does not put that id on a marker interface; the event contract stays focused on domain data while the outbox envelope owns storage identity.
-
-Use `OutboxOptions.VisibleAfter` for delayed first publication. Retry visibility after failures is still controlled by the processor and store state.
-
-When `UseLiteBusEventDispatcher()` is registered, the dispatcher copies stored correlation, causation, and tenant values into `MessageTraceContextKeys` on `EventMediationSettings.Items` before `PublishAsync`.
+Register each stored message type in `IMessageContractRegistry` with a stable name and version. Use `OutboxOptions.Id` when the application already has a stable message id. Use `OutboxOptions.Topic` when dispatch needs a publication target. Use `OutboxOptions.VisibleAfter` for delayed first publication. Retry visibility after failures is controlled by the processor and store state.
 
 ## Registration
 
-Register contracts and an outbox store.
+Register contracts through the core module. Register a store and dispatcher before starting processor hosting.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -50,32 +56,38 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-The processor dispatches through `IOutboxDispatcher`. To dispatch through LiteBus event handlers in the current process, opt in to the LiteBus event dispatcher and register the event module.
+The processor dispatches through `IOutboxDispatcher`. Register a dispatcher from a dispatch package (for example in-process LiteBus events or an external broker) or provide your own implementation:
+
+```csharp
+builder.Services.AddSingleton<IOutboxDispatcher, MyBrokerOutboxDispatcher>();
+```
+
+Storage modules such as `LiteBus.Outbox.Storage.PostgreSql` or `LiteBus.Outbox.Storage.InMemory` register the three store roles. Dispatch modules register `IOutboxDispatcher`. The core module does not reference Events, RabbitMQ, Npgsql, or EF.
+
+## In-Memory Store
+
+`LiteBus.Outbox.Storage.InMemory` provides a process-local store for unit tests and local development. It implements the writer, lease, and state roles on one instance and does not require PostgreSQL or Entity Framework Core.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
 {
-    liteBus.AddEventModule(events =>
-    {
-        events.Register<OrderSubmittedEventHandler>();
-    });
-
     liteBus.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
             "orders.events.order-submitted",
             version: 1);
-
-        outbox.UseLiteBusEventDispatcher();
     });
+
+    liteBus.AddInMemoryOutboxStorage();
+    liteBus.AddOutboxEventDispatcher();
 });
 ```
 
-External broker dispatchers can implement `IOutboxDispatcher` without changing the writer or processor.
+The store is thread-safe for concurrent calls within one process. Lease expiry and retry visibility follow the `OutboxLeaseRequest.Now` value your processor passes, so tests can advance time without waiting on real clocks. Register a dispatcher before enabling processor hosting.
 
 ## PostgreSQL Store
 
-The PostgreSQL package provides a raw Npgsql store.
+The PostgreSQL package provides a raw Npgsql store and is registered separately from the core module.
 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -89,7 +101,7 @@ builder.Services.AddLiteBus(liteBus =>
             version: 1);
     });
 
-    liteBus.AddPostgreSqlOutboxStore(postgres =>
+    liteBus.AddPostgreSqlOutboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
         postgres.UseOptions(new PostgreSqlOutboxStoreOptions
@@ -104,7 +116,7 @@ builder.Services.AddLiteBus(liteBus =>
 When you do not already have an `NpgsqlDataSource`, pass a connection string and the module creates one for you:
 
 ```csharp
-liteBus.AddPostgreSqlOutboxStore(postgres =>
+liteBus.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseConnectionString(configuration.GetConnectionString("OrdersDb")!);
 });
@@ -116,14 +128,14 @@ See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/Post
 // Option A: explicit bootstrap during startup or a deploy job
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellationToken);
 
-// Option B: opt-in host bootstrap (register AddPostgreSqlOutboxSchemaHosting before processor hosting)
-liteBus.AddPostgreSqlOutboxStore(postgres =>
+// Option B: opt-in host bootstrap (register AddPostgreSqlOutboxStorageSchemaHosting before processor hosting)
+liteBus.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
 });
 
-liteBus.AddPostgreSqlOutboxSchemaHosting();
+liteBus.AddPostgreSqlOutboxStorageSchemaHosting();
 ```
 
 `CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
@@ -132,9 +144,9 @@ The store uses `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leases. It does not
 
 ## Processing Flow
 
-1. Application code stores an event through `IOutboxWriter` or `IIntegrationOutbox` in the same transaction as the state change.
+1. Application code stores a message through `IOutbox.AddAsync` in the same transaction as the state change.
 2. The writer resolves a stable contract name and version.
-3. The writer serializes the event and stores an `OutboxMessageEnvelope`.
+3. The writer serializes the message and stores an outbox envelope.
 4. `IOutboxProcessor.ProcessPendingAsync` leases due messages.
 5. The processor calls `IOutboxDispatcher.DispatchAsync` for each message.
 6. The processor marks the message published, failed for retry, or dead-lettered.
@@ -143,18 +155,18 @@ The store uses `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leases. It does not
 
 | Interface | Used by | Responsibility |
 | --- | --- | --- |
-| `IOutboxMessageWriter` | `IOutboxWriter` | Append a pending outbox envelope and return the stored row |
-| `IOutboxMessageLeaseStore` | `IOutboxProcessor` | Atomically claim due messages for one publisher |
-| `IOutboxMessageStateStore` | `IOutboxProcessor` | Record published, failed, or dead-lettered publication results |
+| `IOutboxStore` | `IOutbox` | Append a pending outbox envelope and return the stored row |
+| `IOutboxLeaseStore` | `IOutboxProcessor` | Atomically claim due messages for one publisher |
+| `IOutboxStateStore` | `IOutboxProcessor` | Record published, failed, or dead-lettered publication results |
 
-The role split keeps event writers from depending on publisher-only operations. A single database implementation can still implement all roles when one table owns the transaction boundary.
+The role split keeps writers from depending on publisher-only operations. A single database implementation can still implement all roles when one table owns the transaction boundary.
 
-## Generic Events
+## Generic Messages
 
-Closed generic events are supported when each closed event type is registered with its own stable contract.
+Closed generic message types are supported when each closed shape is registered with its own stable contract.
 
 ```csharp
-public sealed record ExportCompletedEvent<TPayload> : IIntegrationEvent
+public sealed record ExportCompletedEvent<TPayload>
 {
     public required TPayload Payload { get; init; }
 }
@@ -171,9 +183,9 @@ Open generic outbox contracts are not supported. Do not register `ExportComplete
 | Field | Purpose |
 | --- | --- |
 | message id | Unique outbox message identity |
-| contract name | Stable persisted event name |
+| contract name | Stable persisted message name |
 | contract version | Payload version used by dispatchers |
-| serialized payload | Event data |
+| serialized payload | Message data |
 | topic | Optional publication target |
 | created timestamp | Storage time |
 | visible-after timestamp | Retry visibility |
@@ -206,10 +218,6 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 });
 ```
 
-## Boundary Rule
-
-The outbox is not an event mediator replacement. Use `PublishAsync` when the current process should notify handlers now. Use `IIntegrationOutbox.AddAsync` when a fact must survive process failure and be published after commit.
-
 ## Processor hosting
 
 `IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, reference `LiteBus.Outbox.Extensions.Microsoft.Hosting`:
@@ -223,8 +231,8 @@ liteBus.AddOutboxModule(outbox =>
 liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+Processor hosting validates that store roles and `IOutboxDispatcher` are registered before the host starts. Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
 
 ## Next
 
-Read [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work) to publish events alongside an aggregate save, then [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers) to forward events to a broker.
+Read [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Domain-Events-and-Unit-of-Work) to publish messages alongside an aggregate save, then [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers) to forward messages to a broker.
