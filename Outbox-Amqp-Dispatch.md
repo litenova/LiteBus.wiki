@@ -1,12 +1,12 @@
 # Outbox AMQP dispatch
 
-`LiteBus.Outbox.Dispatch.Amqp` publishes leased outbox envelopes to an AMQP 0.9.1 broker. RabbitMQ and LavinMQ are supported through the shared `LiteBus.Amqp` client (`RabbitMQ.Client`).
+`LiteBus.Outbox.Dispatch.Amqp` publishes leased outbox envelopes to an AMQP 0.9.1 broker. RabbitMQ and LavinMQ are supported through the shared `LiteBus.Transport.Amqp` client (`RabbitMQ.Client`).
 
 ## When to use it
 
 Use this dispatcher when integration events should leave the application process and reach downstream consumers through a message broker. The outbox processor still owns leasing, retries, and dead-letter state; this package only implements `IOutboxDispatcher`.
 
-For in-process replay into LiteBus event handlers, register `LiteBus.Outbox.Dispatch.Events` instead.
+For in-process replay into LiteBus event handlers, register `LiteBus.Outbox.Dispatch.InProcess` instead.
 
 ## Package dependencies
 
@@ -14,7 +14,7 @@ For in-process replay into LiteBus event handlers, register `LiteBus.Outbox.Disp
 |---|---|
 | `LiteBus.Outbox.Abstractions` | `IOutboxDispatcher`, `OutboxEnvelope` |
 | `LiteBus.Messaging` | Contract registry and JSON serializer |
-| `LiteBus.Amqp` | Connection manager and publisher |
+| `LiteBus.Transport.Amqp` | Connection manager and publisher |
 
 ## Registration
 
@@ -67,7 +67,7 @@ Set `OutboxOptions.Topic` when writing to the outbox if each event type should r
 
 The message body is the persisted JSON payload from the outbox store. The dispatcher validates that the contract resolves and deserializes before publishing; it does not re-serialize the CLR instance.
 
-Application headers use the constants in `LiteBus.Amqp.AmqpHeaders`:
+Application headers use the constants in `LiteBus.Transport.Amqp.AmqpHeaders`:
 
 | Header | Source |
 |---|---|

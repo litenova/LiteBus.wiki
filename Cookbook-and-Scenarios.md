@@ -297,11 +297,11 @@ public class EnrichResultPostHandler(IDemoService demoService)
 
 ---
 
-## Recipe: PostgreSQL Inbox, Command Dispatch, and Hosted Processor
+## Recipe: PostgreSQL Inbox, InProcess Dispatch, and Hosted Processor
 
 **Problem**: A payment workflow must survive process restarts. Commands accepted at the API should run later with at-least-once delivery through in-process handlers.
 
-**Solution**: Register the inbox core module, PostgreSQL storage, the command dispatcher, and inbox processor background service as separate steps. Store commands with `IInbox.AddAsync`.
+**Solution**: Register the inbox core module, PostgreSQL storage, the InProcess dispatcher, and inbox processor background service as separate steps. Store commands with `IInbox.AddAsync`.
 
 ### 1. Define the command and handler
 
@@ -340,7 +340,7 @@ builder.Services.AddLiteBus(lb =>
         // Optional: prefer migration-owned DDL in production — use DisableSchemaInitialization()
         // pg.EnsureSchemaCreationOnStartup();
     });
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -357,7 +357,7 @@ var receipt = await inbox.AddAsync(
     cancellationToken);
 ```
 
-**Result**: The command row persists in PostgreSQL. The processor leases it and the command dispatcher executes the handler through `ICommandMediator`.
+**Result**: The command row persists in PostgreSQL. The processor leases it and the InProcess dispatcher executes the handler through `ICommandMediator`.
 
 ---
 
@@ -403,11 +403,11 @@ await outbox.AddAsync(
 
 ---
 
-## Recipe: AMQP Inbox Ingress with Command Dispatch (RabbitMQ or LavinMQ)
+## Recipe: AMQP Inbox Ingress with InProcess Dispatch (RabbitMQ or LavinMQ)
 
 **Problem**: Remote systems publish commands to a broker queue. The service must accept them into the inbox, persist them, and execute in-process handlers with at-least-once semantics.
 
-**Solution**: Register inbox storage, command dispatch, and AMQP ingress. `AddInboxAmqpIngress` registers `AmqpInboxConsumer` by default.
+**Solution**: Register inbox storage, InProcess dispatch, and AMQP ingress. `AddInboxAmqpIngress` registers `AmqpInboxConsumer` by default.
 
 ```csharp
 builder.Services.AddLiteBus(lb =>
@@ -421,7 +421,7 @@ builder.Services.AddLiteBus(lb =>
     });
 
     lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 
     lb.AddInboxAmqpIngress(ingress =>
     {
@@ -436,7 +436,7 @@ builder.Services.AddLiteBus(lb =>
 
 Publishers must send JSON bodies with `litebus-contract-name`, `litebus-contract-version`, and optional LiteBus metadata headers. See [Inbox AMQP Ingress](Inbox-Amqp-Ingress.md).
 
-**Result**: Ingress accepts broker messages into the inbox store, the processor leases them, and the command dispatcher executes handlers through `ICommandMediator`.
+**Result**: Ingress accepts broker messages into the inbox store, the processor leases them, and the InProcess dispatcher executes handlers through `ICommandMediator`.
 
 ---
 
@@ -458,7 +458,7 @@ builder.Services.AddLiteBus(lb =>
     });
 
     lb.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
-    lb.AddOutboxEventDispatcher();
+    lb.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -483,14 +483,14 @@ services.AddLiteBus(lb =>
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
     });
     lb.AddInMemoryInboxStorage();
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
     });
     lb.AddInMemoryOutboxStorage();
-    lb.AddOutboxEventDispatcher();
+    lb.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -504,7 +504,7 @@ Resolve `IInboxProcessor` and `IOutboxProcessor` in tests and call `ProcessPendi
 
 **Problem**: External systems publish commands to a queue. The service must consume them, execute handlers, and emit integration events to a broker.
 
-**Solution**: Compose ingress, inbox storage, command dispatch, outbox storage, and AMQP outbox dispatch.
+**Solution**: Compose ingress, inbox storage, InProcess dispatch, outbox storage, and AMQP outbox dispatch.
 
 ```csharp
 builder.Services.AddLiteBus(lb =>
@@ -518,7 +518,7 @@ builder.Services.AddLiteBus(lb =>
         inbox.EnableInboxProcessor();
     });
     lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 
     lb.AddInboxAmqpIngress(ingress =>
     {

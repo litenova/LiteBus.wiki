@@ -15,7 +15,7 @@ services.AddLiteBus(lb =>
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
     });
     lb.AddInMemoryInboxStorage();
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -32,11 +32,11 @@ services.AddLiteBus(lb =>
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
     });
     lb.AddInMemoryOutboxStorage();
-    lb.AddOutboxEventDispatcher();
+    lb.AddOutboxInProcessDispatcher();
 });
 ```
 
-Register a mock or spy `IEventPublisher` only when testing code outside the dispatch package. When using `AddOutboxEventDispatcher`, the real event pipeline runs.
+Register a mock or spy `IEventPublisher` only when testing code outside the dispatch package. When using `AddOutboxInProcessDispatcher`, the real event pipeline runs.
 
 ### Lease and retry behavior
 
@@ -64,7 +64,7 @@ PostgreSQL storage integration tests use Testcontainers with `postgres:16-alpine
 - lease exclusivity across concurrent processors
 - retry visibility and dead-letter transitions
 - schema bootstrap, upgrade scripts, and drift validation
-- end-to-end flows with explicit `AddInboxCommandDispatcher` and `AddOutboxEventDispatcher`
+- end-to-end flows with explicit `AddInboxInProcessDispatcher` and `AddOutboxInProcessDispatcher`
 
 ### Requirements
 
@@ -83,7 +83,7 @@ services.AddLiteBus(lb =>
 {
     lb.AddInboxModule(inbox => inbox.Contracts.Register<MyCommand>("my.command", 1));
     lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxCommandDispatcher();
+    lb.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -111,6 +111,24 @@ MessageRegistryAccessor.Instance.Clear();
 ```
 
 Without this call, stale handler registrations from a previous test host can cause intermittent `InvalidOperationException` failures.
+
+## Code coverage
+
+Collect line coverage for shipping libraries under `src/` (tests and samples are excluded):
+
+```bash
+dotnet test LiteBus.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings
+```
+
+Unit tests only (no Docker):
+
+```bash
+dotnet test LiteBus.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings --filter "FullyQualifiedName!~IntegrationTests"
+```
+
+On Windows, `scripts/run-coverage.ps1` runs the same command and writes a summary under `coverage/report/` via ReportGenerator. Use `-UnitTestsOnly` to skip integration tests when Docker is unavailable.
+
+`coverlet.runsettings` sets a 90% line threshold for CI-style runs (`scripts/run-coverage.ps1 -EnforceThreshold`). For local measurement without failing below threshold, use `coverlet.measure.runsettings` or omit `-EnforceThreshold` when running the script.
 
 ## Next
 

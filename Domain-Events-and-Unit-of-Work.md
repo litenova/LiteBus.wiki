@@ -77,17 +77,17 @@ public sealed class DomainEventCollector
 }
 ```
 
-For outbox use, map domain events to integration events and store them through `IIntegrationOutbox` before the transaction commits. For in-process dispatch, publish after `SaveChangesAsync` returns.
+For outbox use, map domain events to integration-shaped messages and store them through `IOutbox` before the transaction commits. For in-process dispatch, publish after `SaveChangesAsync` returns.
 
 ```csharp
-await integrationOutbox.AddAsync(
+await outbox.AddAsync(
     new OrderSubmittedIntegrationEvent
     {
-        EventId = Guid.NewGuid(),
         OrderId = order.Id
     },
     new OutboxOptions
     {
+        Id = Guid.NewGuid(),
         Topic = "orders"
     },
     cancellationToken);

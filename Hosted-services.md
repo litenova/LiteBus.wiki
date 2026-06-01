@@ -21,7 +21,7 @@ liteBus.AddInboxModule(inbox =>
 });
 
 liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-liteBus.AddInboxCommandDispatcher();
+liteBus.AddInboxInProcessDispatcher();
 ```
 
 `EnableInboxProcessor` registers `InboxProcessorBackgroundService`.
@@ -34,6 +34,9 @@ liteBus.AddOutboxModule(outbox =>
     outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
     outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
+
+liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+liteBus.AddOutboxInProcessDispatcher();
 ```
 
 `EnableOutboxProcessor` registers `OutboxProcessorBackgroundService`.

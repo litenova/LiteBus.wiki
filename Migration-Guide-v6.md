@@ -6,7 +6,7 @@ v5 bundled storage helpers, default dispatchers, and processor background servic
 
 ```text
 v5:  AddInboxModule + AddPostgreSqlInboxStorage + UseLiteBusEventDispatcher (optional)
-v6:  AddInboxModule (with EnableInboxProcessor) + AddPostgreSqlInboxStorage + AddInboxCommandDispatcher
+v6:  AddInboxModule (with EnableInboxProcessor) + AddPostgreSqlInboxStorage + AddInboxInProcessDispatcher
 ```
 
 ## Package Rename Table
@@ -18,8 +18,8 @@ v6:  AddInboxModule (with EnableInboxProcessor) + AddPostgreSqlInboxStorage + Ad
 | `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlInboxSchemaInitializer` from `AddPostgreSqlInboxStorage` |
 | `LiteBus.Outbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
 | `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlOutboxSchemaInitializer` from `AddPostgreSqlOutboxStorage` |
-| *(in core `LiteBus.Outbox`)* `LiteBusEventOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Events` |
-| *(in core `LiteBus.Inbox`)* `CommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.Commands` |
+| *(in core `LiteBus.Outbox`)* `LiteBusEventOutboxDispatcher` | `LiteBus.Outbox.Dispatch.InProcess` |
+| *(in core `LiteBus.Inbox`)* `CommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.InProcess` |
 | *(none)* | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
 | *(none)* | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 | *(none)* | `LiteBus.Inbox.Storage.InMemory` |
@@ -27,7 +27,7 @@ v6:  AddInboxModule (with EnableInboxProcessor) + AddPostgreSqlInboxStorage + Ad
 | *(none)* | `LiteBus.Outbox.Dispatch.Amqp` |
 | *(none)* | `LiteBus.Inbox.Dispatch.Amqp` |
 | *(none)* | `LiteBus.Inbox.Ingress.Amqp` |
-| *(none)* | `LiteBus.Amqp` |
+| *(none)* | `LiteBus.Transport.Amqp` |
 | *(none)* | `LiteBus.Analyzers` |
 
 Core packages `LiteBus.Inbox`, `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox`, and `LiteBus.Outbox.Abstractions` remain but with renamed types and registration entry points.
@@ -60,7 +60,7 @@ Core packages `LiteBus.Inbox`, `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox`, a
 | `CommandInboxProcessor` | `InboxProcessor` |
 | `AddInboxProcessorHosting` | `InboxModuleBuilder.EnableInboxProcessor()` |
 | `AddOutboxProcessorHosting` | `OutboxModuleBuilder.EnableOutboxProcessor()` |
-| `UseLiteBusEventDispatcher()` | `AddOutboxEventDispatcher()` (separate package) |
+| `UseLiteBusEventDispatcher()` | `AddOutboxInProcessDispatcher()` (separate package) |
 | `AddPostgreSqlInboxStorage` | `AddPostgreSqlInboxStorage` |
 | `AddPostgreSqlOutboxStorage` | `AddPostgreSqlOutboxStorage` |
 | `AddPostgreSqlInboxStorageSchemaHosting` | Registered by `AddPostgreSqlInboxStorage` (disable with `DisableSchemaInitialization()`) |
@@ -165,7 +165,7 @@ builder.Services.AddLiteBus(liteBus =>
     });
 
     liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddInboxCommandDispatcher();
+    liteBus.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -199,11 +199,11 @@ builder.Services.AddLiteBus(liteBus =>
     });
 
     liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddOutboxEventDispatcher();
+    liteBus.AddOutboxInProcessDispatcher();
 });
 ```
 
-For broker publication, replace `AddOutboxEventDispatcher()` with `AddOutboxAmqpDispatcher()` (or the RabbitMQ / LavinMQ alias extensions).
+For broker publication, replace `AddOutboxInProcessDispatcher()` with `AddOutboxAmqpDispatcher()` (or the RabbitMQ / LavinMQ alias extensions).
 
 ## Step 4: Register a Dispatcher Before the Processor Background Service
 
@@ -211,10 +211,10 @@ Core inbox and outbox modules no longer register dispatchers. Starting the host 
 
 | Path | Default in-process dispatcher | External dispatcher |
 | --- | --- | --- |
-| Inbox | `AddInboxCommandDispatcher()` | `AddInboxAmqpDispatcher()` |
-| Outbox | `AddOutboxEventDispatcher()` | `AddOutboxAmqpDispatcher()` |
+| Inbox | `AddInboxInProcessDispatcher()` | `AddInboxAmqpDispatcher()` |
+| Outbox | `AddOutboxInProcessDispatcher()` | `AddOutboxAmqpDispatcher()` |
 
-Starting the host without a dispatcher throws an `InvalidOperationException` from the hosting dependency validator.
+Starting the host without a dispatcher throws `InvalidOperationException` when the generic host builds the processor background service and DI cannot resolve `IInboxProcessor` or `IOutboxProcessor` (which require `IInboxDispatcher` / `IOutboxDispatcher`).
 
 ## Step 5: Update Store Interface Dependencies
 
@@ -279,12 +279,16 @@ See [Analyzers](Analyzers.md) for rule IDs and severities.
 - Rename `CommandScheduleOptions` → `InboxOptions` and `OutboxOptions.MessageId` → `OutboxOptions.Id`.
 - Replace `AddInboxModule` with `AddInboxModule`.
 - Move PostgreSQL registration to `AddPostgreSqlInboxStorage` / `AddPostgreSqlOutboxStorage`.
-- Register `AddInboxCommandDispatcher` or another inbox dispatcher before enabling `EnableInboxProcessor()` on the inbox module.
-- Register `AddOutboxEventDispatcher`, `AddOutboxAmqpDispatcher`, or a custom dispatcher before enabling `EnableOutboxProcessor()` on the outbox module.
+- Register `AddInboxInProcessDispatcher` or another inbox dispatcher before enabling `EnableInboxProcessor()` on the inbox module.
+- Register `AddOutboxInProcessDispatcher`, `AddOutboxAmqpDispatcher`, or a custom dispatcher before enabling `EnableOutboxProcessor()` on the outbox module.
 - Update store interface injections to `IInboxStore` / `IOutboxStore` role names.
 - Update envelope types to `InboxEnvelope` / `OutboxEnvelope`.
 - Remove `IIdempotentCommand`; supply `InboxOptions.IdempotencyKey` explicitly.
 - Update NuGet package references using the package rename table.
+
+## Future work
+
+Packages and features planned after v6 (SQL Server storage, OpenTelemetry, mediator pipeline hooks, additional transports) are listed in [Roadmap](Roadmap#future-work).
 
 ## Next
 

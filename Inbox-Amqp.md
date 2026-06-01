@@ -8,7 +8,7 @@ Use `LiteBus.Inbox.Dispatch.Amqp` when inbox processing should forward leased en
 LiteBus.Inbox.Dispatch.Amqp
 ```
 
-Depends on `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging`, and `LiteBus.Amqp`.
+Depends on `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging`, and `LiteBus.Transport.Amqp`.
 
 ## Registration
 
@@ -86,7 +86,7 @@ Connection strings follow standard AMQP URI format:
 amqp://guest:guest@localhost:5672/
 ```
 
-RabbitMQ and LavinMQ both work with `LiteBus.Amqp`. See [AMQP Transport](Amqp-Transport.md) for broker-specific notes.
+RabbitMQ and LavinMQ both work with `LiteBus.Transport.Amqp`. See [AMQP Transport](Amqp-Transport.md) for broker-specific notes.
 
 ## Testing
 

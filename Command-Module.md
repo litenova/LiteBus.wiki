@@ -187,16 +187,16 @@ The optional `CommandMediationSettings` carries handler filter tags and per-call
 
 ## Deferring a command to the inbox
 
-`SendAsync` always runs the command now, in the current process. When you instead want to accept a command, store it, and execute it later with at-least-once delivery, schedule it through the command inbox with `ICommandScheduler.ScheduleAsync`. Only `ICommand` (no result) can be scheduled, because a future execution has no caller to return a result to.
+`SendAsync` always runs the command now, in the current process. When you instead want to accept a command, store it, and execute it later with at-least-once delivery, store it through the inbox with `IInbox.AddAsync`. Only `ICommand` (no result) can be stored, because a future execution has no caller to return a result to.
 
 ```csharp
-var receipt = await commandScheduler.ScheduleAsync(
+var receipt = await inbox.AddAsync(
     new ProcessPaymentCommand(orderId, amount),
-    new CommandScheduleOptions { IdempotencyKey = $"payment:{orderId}" },
+    new InboxOptions { IdempotencyKey = $"payment:{orderId}" },
     cancellationToken);
 ```
 
-The inbox, its stores, and the processor that drains it are covered in full on [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox).
+The inbox, its stores, dispatch adapters, and the processor that drains it are covered in full on [Inbox](https://github.com/litenova/LiteBus/wiki/Inbox).
 
 ## Shared features
 

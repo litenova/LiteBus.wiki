@@ -31,8 +31,8 @@ Schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Inbox.Dispatch.Commands` | Default inbox dispatcher through `ICommandMediator` |
-| `LiteBus.Outbox.Dispatch.Events` | In-process outbox dispatcher through `IEventPublisher` |
+| `LiteBus.Inbox.Dispatch.InProcess` | Default inbox dispatcher through `ICommandMediator` |
+| `LiteBus.Outbox.Dispatch.InProcess` | In-process outbox dispatcher through `IEventPublisher` |
 | `LiteBus.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP |
 | `LiteBus.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP |
 
@@ -43,7 +43,7 @@ RabbitMQ and LavinMQ use the same AMQP 0.9.1 implementations through alias regis
 | Package | Role |
 | --- | --- |
 | `LiteBus.Inbox.Ingress.Amqp` | Consume AMQP messages into `IInbox` |
-| `LiteBus.Amqp` | Shared connection, publish, and consume primitives |
+| `LiteBus.Transport.Amqp` | Shared connection, publish, and consume primitives |
 
 ### Developer tooling (implemented)
 
@@ -67,14 +67,48 @@ The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in inbox
 
 ## Future Work
 
-These items remain outside the v6 scope:
+These items extend the v6 reliability platform. Scope is CQRS infrastructure only; LiteBus does not ship consumer domain types, aggregates, or application-specific business modules.
 
-- `LiteBus.Inbox.Storage.SqlServer` and `LiteBus.Outbox.Storage.SqlServer`
-- `LiteBus.Testing` as a published package with fake mediators and assertion helpers
-- `LiteBus.OpenTelemetry` with activities, metrics, and correlation propagation
-- `LiteBus.Validation.FluentValidation`, `LiteBus.Authorization`, `LiteBus.Caching`
-- Kafka, Azure Service Bus, or MassTransit adapters (stay outside core packages)
-- Source generation and AOT-first registration (opt-in future work)
+### v6 naming consistency
+
+Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`). In-process mediator dispatch targets use `*.Dispatch.InProcess` (for example `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.InProcess`).
+
+### Storage and persistence
+
+- `LiteBus.Inbox.Storage.SqlServer` and `LiteBus.Outbox.Storage.SqlServer` with the same schema helper and migration-owned DDL model as PostgreSQL.
+- Contract migration and payload upgrader hooks for evolving envelope contracts without breaking in-flight messages.
+- Optional idempotency record store abstraction for handler-level deduplication beyond `InboxOptions.IdempotencyKey`.
+
+### Dispatch and ingress
+
+- `LiteBus.Inbox.Dispatch.InProcess` for event replay through `IEventPublisher` when inbox envelopes target in-process event handlers.
+- Webhook and gRPC outbox dispatch adapters for HTTP callbacks and RPC publication targets.
+- Kafka and Azure Service Bus transport adapters (explicitly outside core; community or separate packages).
+- HTTP webhook ingress adapter that writes accepted payloads to `IInbox`.
+- Dead-letter requeue and admin APIs for inspecting, replaying, and purging failed inbox and outbox records.
+
+### Mediator pipeline (application layer hooks)
+
+- `LiteBus.Validation` FluentValidation bridge for command and query pre-execution validation.
+- `LiteBus.Authorization` pipeline behaviors for permission checks before handler execution.
+- `LiteBus.Caching` for query result caching with explicit invalidation hooks.
+- Ambient transaction and unit-of-work hook interfaces only (no ORM coupling; applications wire EF Core or other providers).
+
+### Observability
+
+- `LiteBus.OpenTelemetry` with activities, metrics, and trace propagation on AMQP publish and consume paths.
+- Optional `LiteBus.Diagnostics.HealthChecks` for inbox and outbox processors, stores, and ingress consumers.
+
+### Developer experience
+
+- Published `LiteBus.Testing` package with fake mediators, inbox/outbox test doubles, and assertion helpers.
+- Source generators and AOT-friendly registration as an opt-in alternative to reflection-based discovery.
+- Contract catalog CLI and JSON Schema export for envelope contract documentation and CI validation.
+- Stricter analyzers (for example non-command inbox writes, processor enabled without a registered dispatcher).
+
+### Orchestration
+
+- Saga or process manager module with persisted instance state and correlation identifiers; no domain types in LiteBus assemblies.
 
 ## Compatibility
 

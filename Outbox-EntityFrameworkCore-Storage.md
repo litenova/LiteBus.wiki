@@ -14,7 +14,7 @@ Depends on:
 - `Microsoft.EntityFrameworkCore`
 - `Microsoft.EntityFrameworkCore.Relational`
 
-Register storage separately from the core outbox module and from dispatch packages such as `LiteBus.Outbox.Dispatch.Events` or `LiteBus.Outbox.Dispatch.Amqp`.
+Register storage separately from the core outbox module and from dispatch packages such as `LiteBus.Outbox.Dispatch.InProcess` or `LiteBus.Outbox.Dispatch.Amqp`.
 
 ## DbContext contract
 
@@ -61,7 +61,7 @@ builder.Services.AddLiteBus(lb =>
         });
     });
 
-    lb.AddOutboxEventDispatcher();
+    lb.AddOutboxInProcessDispatcher();
 });
 ```
 

@@ -50,11 +50,11 @@ Thrown when you call `Abort()` without a value on a result-returning command or 
 
 Fix: pass the value, `Abort(result)`. For a void command (`ICommand`), `Abort()` with no argument is correct. See [Execution Context](https://github.com/litenova/LiteBus/wiki/Execution-Context).
 
-## ArgumentException from ScheduleAsync
+## LB1004: Command with result scheduled to inbox
 
-Thrown by `ICommandScheduler.ScheduleAsync` when the command implements `ICommand<TResult>`. The inbox discards handler results when it replays a command later, so only result-less `ICommand` types can be scheduled.
+Diagnostic: `LB1004` (analyzer error) or runtime failure when `IInbox.AddAsync` is invoked with a command that implements `ICommand<TResult>`. The inbox discards handler results when it replays a message later, so only result-less `ICommand` types can be stored.
 
-Fix: schedule a result-less command, and query for the outcome separately when a caller needs it. See [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox).
+Fix: store a result-less command, and query for the outcome separately when a caller needs it. Reference `LiteBus.Analyzers` so LB1004 catches invalid inbox writes at compile time. See [Inbox](https://github.com/litenova/LiteBus/wiki/Inbox) and [Analyzers](Analyzers.md).
 
 ## Swallowed exception: an error-handler that does not rethrow
 
@@ -78,9 +78,13 @@ Fix: set explicit priorities, or switch event execution to `Sequential`. See [Ha
 
 ## InvalidOperationException from inbox or outbox hosting
 
-Thrown by the hosting dependency validators when a processor host is registered without its required store or module. The host has nothing to drive.
+Thrown when the generic host builds `InboxProcessorBackgroundService` or `OutboxProcessorBackgroundService` and DI cannot resolve required dependencies. Common causes:
 
-Fix: register the module and a store before enabling processor background services, in the documented order. For PostgreSQL with `EnsureSchemaCreationOnStartup`, schema initialization runs before processor background services start. See [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services).
+- `EnableInboxProcessor()` or `EnableOutboxProcessor()` is set but no `IInboxDispatcher` or `IOutboxDispatcher` is registered (`AddInboxInProcessDispatcher`, `AddOutboxInProcessDispatcher`, or another dispatch package).
+- Storage roles are missing (`AddPostgreSqlInboxStorage`, `AddInMemoryOutboxStorage`, etc.).
+- The core module was not registered.
+
+Fix: register core module, storage, and dispatch before enabling processor background services. For PostgreSQL with `EnsureSchemaCreationOnStartup`, schema initialization runs before processor background services start. See [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services) and [Reliable Messaging](Reliable-Messaging.md).
 
 ## PostgreSQL integration tests reported as skipped
 

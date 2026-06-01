@@ -18,17 +18,17 @@ Status: Accepted
 
 LiteBus mediates work inside a process. Inbox and outbox packages can store work and facts, but LiteBus does not become a distributed message broker. Broker adapters should live in optional packages.
 
-## ADR-0004: The Inbox Schedules Commands
+## ADR-0004: The Inbox Defers Execution
 
 Status: Accepted
 
-The command inbox stores `ICommand` for later execution. It does not return handler results and does not replace an outbox. Inbox submission uses `ICommandScheduler.ScheduleAsync`; `ICommandMediator.SendAsync` always executes in process.
+The inbox stores messages for later execution. It does not return handler results and does not replace an outbox. Inbox submission uses `IInbox.AddAsync`; `ICommandMediator.SendAsync` always executes in process. The default InProcess dispatcher validates `ICommand` at execution time.
 
 ## ADR-0005: The Outbox Is Separate from Event Mediation
 
 Status: Accepted
 
-Event mediation dispatches handlers in process. An outbox records facts that must be published after a state change. `IEventPublisher.PublishAsync` notifies in-process handlers now; `IIntegrationOutbox.AddAsync` stores an integration event for later publication.
+Event mediation dispatches handlers in process. An outbox records facts that must be published after a state change. `IEventPublisher.PublishAsync` notifies in-process handlers now; `IOutbox.AddAsync` stores a message for later publication through `IOutboxDispatcher`.
 
 ## ADR-0006: Ambient Context Uses AsyncLocal
 

@@ -6,6 +6,8 @@ If you are coming from MediatR, read [LiteBus vs. MediatR](https://github.com/li
 
 LiteBus has no opinion about your DI container. The core runtime is container-agnostic, and a thin adapter package wires it into either Microsoft.Extensions.DependencyInjection or Autofac. Install the adapter package for each module you use; it pulls in the module and the messaging core transitively, so you do not list those separately.
 
+The `LiteBus` meta-package includes inbox and outbox **core** orchestration but not storage, dispatch, or AMQP transport. When you need durability, add storage packages (for example `LiteBus.Inbox.Storage.PostgreSql`), dispatch packages (for example `LiteBus.Inbox.Dispatch.InProcess`), and optionally processor hosting through `EnableInboxProcessor()` / `EnableOutboxProcessor()`. See [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging).
+
 ### Microsoft.Extensions.DependencyInjection
 
 ```shell

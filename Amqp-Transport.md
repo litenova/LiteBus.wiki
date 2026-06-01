@@ -1,6 +1,6 @@
 # AMQP transport
 
-`LiteBus.Amqp` is the shared AMQP 0.9.1 transport layer used by LiteBus inbox and outbox adapters. It wraps `RabbitMQ.Client` and stays free of inbox/outbox abstractions so dispatch and ingress packages can compose it independently.
+`LiteBus.Transport.Amqp` is the shared AMQP 0.9.1 transport layer used by LiteBus inbox and outbox adapters. It wraps `RabbitMQ.Client` and stays free of inbox/outbox abstractions so dispatch and ingress packages can compose it independently.
 
 ## Supported brokers
 

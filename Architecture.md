@@ -11,7 +11,7 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 | Storage adapters | Persist envelopes (PostgreSQL, EF Core, InMemory) | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*`, `LiteBus.Storage.PostgreSql` |
 | Dispatch adapters | Execute or publish leased envelopes | `LiteBus.Inbox.Dispatch.*`, `LiteBus.Outbox.Dispatch.*` |
 | Ingress adapters | External transport into inbox storage | `LiteBus.Inbox.Ingress.*` |
-| Shared transport | AMQP connection and messaging primitives | `LiteBus.Amqp` |
+| Shared transport | AMQP connection and messaging primitives | `LiteBus.Transport.Amqp` |
 
 ## Startup Model
 
@@ -84,12 +84,12 @@ Dispatch adapters turn a leased envelope into a side effect. Core processors cal
 ```text
 Inbox processor
   -> IInboxDispatcher.DispatchAsync(InboxEnvelope)
-     -> Inbox.Dispatch.Commands: deserialize, require ICommand, ICommandMediator.SendAsync
+     -> Inbox.Dispatch.InProcess: deserialize, require ICommand, ICommandMediator.SendAsync
      -> Inbox.Dispatch.Amqp: publish payload to exchange/routing key
 
 Outbox processor
   -> IOutboxDispatcher.DispatchAsync(OutboxEnvelope)
-     -> Outbox.Dispatch.Events: deserialize, IEventPublisher.PublishAsync
+     -> Outbox.Dispatch.InProcess: deserialize, IEventPublisher.PublishAsync
      -> Outbox.Dispatch.Amqp: publish payload with contract headers
 ```
 
@@ -97,18 +97,18 @@ Outbox processor
 flowchart TB
   IP[IInboxProcessor]
   ID[IInboxDispatcher]
-  CMD[CommandInboxDispatcher]
+  INPROC[InProcessInboxDispatcher]
   AMQPI[AmqpInboxDispatcher]
   IP --> ID
-  ID --> CMD
+  ID --> INPROC
   ID --> AMQPI
 
   OP[IOutboxProcessor]
   OD[IOutboxDispatcher]
-  EVT[EventOutboxDispatcher]
+  OUTINPROC[InProcessOutboxDispatcher]
   AMQPO[AmqpOutboxDispatcher]
   OP --> OD
-  OD --> EVT
+  OD --> OUTINPROC
   OD --> AMQPO
 ```
 
@@ -127,7 +127,7 @@ AMQP queue
 
 Later (same process or fleet)
   -> IInboxProcessor
-    -> IInboxDispatcher (typically Commands)
+    -> IInboxDispatcher (typically InProcess)
     -> handler execution
 ```
 
@@ -144,7 +144,7 @@ flowchart LR
   ST --> PR --> DS
 ```
 
-Ingress depends on inbox core and `LiteBus.Amqp`. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
+Ingress depends on inbox core and `LiteBus.Transport.Amqp`. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
 
 ## End-to-End Pipeline Example
 
@@ -168,7 +168,7 @@ Closed generic messages are supported when each closed type has a registered con
 
 ## Boundaries
 
-- LiteBus mediates in process. Broker clients live in `LiteBus.Amqp` and dispatch/ingress packages.
+- LiteBus mediates in process. Broker clients live in `LiteBus.Transport.Amqp` and dispatch/ingress packages.
 - Core inbox and outbox do not reference Commands, Events, Npgsql, EF, or RabbitMQ.
 - DI adapters translate descriptors; mediator code does not depend on Microsoft DI or Autofac.
 - `LiteBus.Analyzers` validates registration patterns at compile time without runtime coupling.

@@ -90,14 +90,14 @@ await _commandMediator.SendAsync(command, "PublicAPI");
 | `Filters.Tags` | `IEnumerable<string>` | empty | Untagged handlers always run; tagged handlers run only when a tag matches. |
 | `Items` | `IDictionary<string, object>` | empty | Data seeded into `AmbientExecutionContext.Current.Items` before the pipeline runs. |
 
-### Deferred Execution: Command Inbox
+### Deferred Execution: Inbox
 
-`SendAsync` executes immediately in the current process. To accept a command, store it, and execute it later with at-least-once delivery, inject `ICommandScheduler` and call `ScheduleAsync`. Only `ICommand` (no result) can be scheduled because the processor discards handler results during replay.
+`SendAsync` executes immediately in the current process. To accept a command, store it, and execute it later with at-least-once delivery, inject `IInbox` and call `AddAsync`. Only `ICommand` (no result) should be stored because the processor discards handler results during replay. The LB1004 analyzer flags `ICommand<TResult>` at compile time.
 
 ```csharp
-var receipt = await commandScheduler.ScheduleAsync(
+var receipt = await inbox.AddAsync(
     new ProcessPaymentCommand(paymentId, amount),
-    new CommandScheduleOptions
+    new InboxOptions
     {
         IdempotencyKey = $"payment:{paymentId}",
         VisibleAfter   = DateTimeOffset.UtcNow.AddSeconds(30),
@@ -108,33 +108,23 @@ var receipt = await commandScheduler.ScheduleAsync(
     cancellationToken);
 ```
 
-`CommandScheduleOptions`:
+`InboxOptions`:
 
 | Property | Type | Default | Purpose |
 | :--- | :--- | :--- | :--- |
-| `CommandId` | `Guid?` | generated | Stable envelope id. Supply when the upstream request already has an operation id. |
-| `IdempotencyKey` | `string?` | `null` | Acceptance-level duplicate guard. Copied from `IIdempotentCommand.IdempotencyKey` when the command implements it and this property is `null`. |
-| `VisibleAfter` | `DateTimeOffset?` | `null` | Earliest time the processor may lease this command. `null` means due immediately. |
+| `Id` | `Guid?` | generated | Stable envelope id. Supply when the upstream request already has an operation id. |
+| `IdempotencyKey` | `string?` | `null` | Acceptance-level duplicate guard. |
+| `VisibleAfter` | `DateTimeOffset?` | `null` | Earliest time the processor may lease this message. `null` means due immediately. |
 | `CorrelationId` | `string?` | `null` | Groups related messages in logs and traces. |
-| `CausationId` | `string?` | `null` | Identifies the message or request that caused this command. |
+| `CausationId` | `string?` | `null` | Identifies the message or request that caused this acceptance. |
 | `TenantId` | `string?` | `null` | Tenant scope for multi-tenant applications. |
 
-The returned `CommandReceipt<TCommand>` confirms acceptance. It carries `CommandId`, `CommandType`, `ContractName`, `ContractVersion`, `AcceptedAt`, and the trace fields. It does not carry a business result.
+The returned `InboxReceipt<T>` confirms acceptance. It carries `Id`, `MessageType`, `ContractName`, `ContractVersion`, `AcceptedAt`, and the trace fields. It does not carry a business result.
 
-Commands that own their idempotency key implement `IIdempotentCommand` instead of passing the key through options:
-
-```csharp
-public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount)
-    : ICommand, IIdempotentCommand
-{
-    public string IdempotencyKey => $"payment:{PaymentId}";
-}
-```
-
-The inbox processor adds `CommandInboxExecutionContextKeys.IsInboxExecution = true` to `AmbientExecutionContext.Current.Items` during replay. Check this key to skip non-idempotent side effects:
+The inbox processor adds `InboxExecutionContextKeys.IsInboxExecution = true` to `AmbientExecutionContext.Current.Items` during replay. Check this key to skip non-idempotent side effects:
 
 ```csharp
-if (AmbientExecutionContext.Current.Items.ContainsKey(CommandInboxExecutionContextKeys.IsInboxExecution))
+if (AmbientExecutionContext.Current.Items.ContainsKey(InboxExecutionContextKeys.IsInboxExecution))
 {
     // replaying from inbox; skip external notifications
 }
@@ -163,7 +153,7 @@ builder.Services.AddLiteBus(liteBus =>
             version: 1);
 
         // Processor options control how the processor leases and retries rows.
-        inbox.UseProcessorOptions(new CommandInboxProcessorOptions
+        inbox.UseProcessorOptions(new InboxProcessorOptions
         {
             BatchSize     = 50,                         // commands leased per pass
             LeaseDuration = TimeSpan.FromMinutes(2),    // lease expiry; another processor can re-claim after this
@@ -189,6 +179,8 @@ builder.Services.AddLiteBus(liteBus =>
         });
         postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlInboxSchemaInitializer
     });
+
+    liteBus.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -392,21 +384,21 @@ See [Domain Events and Unit of Work](https://github.com/litenova/LiteBus/wiki/Do
 
 ### Reliable Publication: Outbox
 
-`PublishAsync` is in-process only. To survive a process crash, write the event to the outbox in the same transaction as the state change. The background processor publishes it later with at-least-once delivery.
+`PublishAsync` is in-process only. To survive a process crash, write the message to the outbox in the same transaction as the state change. The background processor publishes it later with at-least-once delivery.
 
-`IOutboxWriter` accepts any non-null event type. `IIntegrationOutbox` narrows to `IIntegrationEvent` so cross-boundary publication is opt-in at the type level.
+`IOutbox.AddAsync` accepts any non-null message type registered in the contract registry.
 
 ```csharp
-public sealed record OrderSubmittedIntegrationEvent : IIntegrationEvent
+public sealed record OrderSubmittedIntegrationEvent
 {
     public required Guid OrderId { get; init; }
 }
 
-var receipt = await integrationOutbox.AddAsync(
+var receipt = await outbox.AddAsync(
     new OrderSubmittedIntegrationEvent { OrderId = orderId },
     new OutboxOptions
     {
-        MessageId     = eventId,
+        Id            = eventId,
         CorrelationId = correlationId,
         CausationId   = causationId,
         TenantId      = tenantId,
@@ -420,14 +412,14 @@ var receipt = await integrationOutbox.AddAsync(
 
 | Property | Type | Default | Purpose |
 | :--- | :--- | :--- | :--- |
-| `MessageId` | `Guid?` | generated | Stable id for idempotent writes. |
+| `Id` | `Guid?` | generated | Stable id for idempotent writes. |
 | `CorrelationId` | `string?` | `null` | Groups related messages in logs and traces. |
 | `CausationId` | `string?` | `null` | Identifies the message that caused this event. |
 | `TenantId` | `string?` | `null` | Tenant scope for multi-tenant applications. |
 | `Topic` | `string?` | `null` | Dispatcher target, such as a broker topic or channel name. |
 | `VisibleAfter` | `DateTimeOffset?` | `null` | Earliest publication time. |
 
-When `UseLiteBusEventDispatcher()` is configured on the outbox module, the processor copies `CorrelationId`, `CausationId`, and `TenantId` from the stored envelope into `EventMediationSettings.Items` under `MessageTraceContextKeys` before calling `PublishAsync`.
+When `AddOutboxInProcessDispatcher()` is registered, the processor copies `CorrelationId`, `CausationId`, and `TenantId` from the stored envelope into `EventMediationSettings.Items` under `MessageTraceContextKeys` before calling `PublishAsync`.
 
 ### Outbox Registration
 
@@ -453,8 +445,7 @@ builder.Services.AddLiteBus(liteBus =>
             version: 1);
 
         // Dispatch stored events through LiteBus IEventPublisher in the same process.
-        // Remove this line when dispatching to an external broker instead.
-        outbox.UseLiteBusEventDispatcher();
+        // Use AddOutboxAmqpDispatcher instead when publishing to a broker.
 
         // Processor options control how the processor leases and retries rows.
         outbox.UseProcessorOptions(new OutboxProcessorOptions
@@ -483,6 +474,8 @@ builder.Services.AddLiteBus(liteBus =>
         });
         postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlOutboxSchemaInitializer
     });
+
+    liteBus.AddOutboxInProcessDispatcher();
 });
 ```
 

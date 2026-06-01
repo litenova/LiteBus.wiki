@@ -1,8 +1,8 @@
-The inbox and outbox modules define storage as a set of small interfaces and ship a PostgreSQL implementation. When you need a different database, or want the outbox to publish to a message broker instead of in-process handlers, you implement these roles yourself. This page lists each role, what it must guarantee, and how the processor uses it. Read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first; this page assumes you know the durable path.
+The inbox and outbox modules define storage as a set of small interfaces and ship PostgreSQL, EF Core, and InMemory implementations. When you need a different database, or want the outbox to publish to a message broker instead of in-process handlers, you implement these roles yourself. This page lists each role, what it must guarantee, and how the processor uses it. Read [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) first; this page assumes you know the durable path.
 
 ## Why the roles are split
 
-Scheduling code, the leasing processor, and result recording are separated into distinct interfaces so a store exposes only what each caller needs. The application's scheduling path depends on the writer alone; the processor depends on the lease and state roles. A single class may implement all the roles against one table, which is what the PostgreSQL package does, but the split lets you expose narrower capabilities or back different roles with different storage.
+Acceptance code, the leasing processor, and result recording are separated into distinct interfaces so a store exposes only what each caller needs. The application's acceptance path depends on the writer alone; the processor depends on the lease and state roles. A single class may implement all the roles against one table, which is what the PostgreSQL package does, but the split lets you expose narrower capabilities or back different roles with different storage.
 
 ## Inbox store roles
 
@@ -10,63 +10,75 @@ The inbox has three roles, all in `LiteBus.Inbox.Abstractions`.
 
 | Role | Used by | Responsibility |
 | --- | --- | --- |
-| `ICommandInboxWriter` | `ICommandScheduler.ScheduleAsync` | Append a pending command envelope. On a duplicate idempotency key, return the previously stored envelope instead of inserting a second row. |
-| `ICommandInboxLeaseStore` | Inbox processor | Atomically claim due commands for one worker: set owner and expiry, increment the attempt count. Expired leases must become claimable again. |
-| `ICommandInboxStateStore` | Inbox processor | Record the outcome after the handler runs: completed, failed with a next-visible time, or dead-lettered. Clear lease metadata on each transition. |
+| `IInboxStore` | `IInbox.AddAsync` | Append a pending inbox envelope. On a duplicate idempotency key, return the previously stored envelope instead of inserting a second row. |
+| `IInboxLeaseStore` | `IInboxProcessor` | Atomically claim due envelopes for one worker: set owner and expiry, increment the attempt count. Expired leases must become claimable again. |
+| `IInboxStateStore` | `IInboxProcessor` | Record the outcome after dispatch: completed, failed with a next-visible time, or dead-lettered. Clear lease metadata on each transition. |
 
 ### Writer
 
 ```csharp
-public interface ICommandInboxWriter
+public interface IInboxStore
 {
-    Task<InboxCommandEnvelope> AddAsync(InboxCommandEnvelope envelope, CancellationToken cancellationToken = default);
+    Task<InboxEnvelope> AddAsync(InboxEnvelope envelope, CancellationToken cancellationToken = default);
 }
 ```
 
-The envelope arrives with its identifier, contract name and version, serialized payload, visibility timestamp, idempotency key, and tracing metadata already assigned. Write it inside the caller's transaction boundary when one exists. Detect duplicates by idempotency key and return the existing envelope; this is what makes `ScheduleAsync` safe to retry.
+The envelope arrives with its identifier, contract name and version, serialized payload, visibility timestamp, idempotency key, and tracing metadata already assigned. Write it inside the caller's transaction boundary when one exists. Detect duplicates by idempotency key and return the existing envelope; this is what makes `AddAsync` safe to retry.
 
 ### Lease store
 
 ```csharp
-public interface ICommandInboxLeaseStore
+public interface IInboxLeaseStore
 {
-    Task<IReadOnlyList<InboxCommandEnvelope>> LeasePendingAsync(
+    Task<IReadOnlyList<InboxEnvelope>> LeasePendingAsync(
         InboxLeaseRequest request,
         CancellationToken cancellationToken = default);
 }
 ```
 
-`InboxLeaseRequest` carries the batch size, owner name, lease duration, and current time. Claim pending, failed-and-due, and expired-processing commands in one atomic step so two workers never hold the same command. The atomic claim is what gives the inbox at-least-once execution after a crash.
+`InboxLeaseRequest` carries the batch size, owner name, lease duration, and current time. Claim pending, failed-and-due, and expired-processing envelopes in one atomic step so two workers never hold the same row. The atomic claim is what gives the inbox at-least-once execution after a crash.
 
 ### State store
 
 ```csharp
-public interface ICommandInboxStateStore
+public interface IInboxStateStore
 {
-    Task MarkCompletedAsync(Guid commandId, CancellationToken cancellationToken = default);
-    Task MarkFailedAsync(InboxCommandFailure failure, CancellationToken cancellationToken = default);
-    Task MoveToDeadLetterAsync(InboxCommandDeadLetter deadLetter, CancellationToken cancellationToken = default);
+    Task MarkCompletedAsync(Guid messageId, CancellationToken cancellationToken = default);
+    Task MarkFailedAsync(InboxFailure failure, CancellationToken cancellationToken = default);
+    Task MoveToDeadLetterAsync(InboxDeadLetter deadLetter, CancellationToken cancellationToken = default);
 }
 ```
 
-The processor calls `MarkCompletedAsync` after `SendAsync` returns, `MarkFailedAsync` with the next-visible time after a throw, and `MoveToDeadLetterAsync` when retries are exhausted. Each transition should clear the lease so the row reflects a settled state.
+The processor calls `MarkCompletedAsync` after dispatch succeeds, `MarkFailedAsync` with the next-visible time after a throw, and `MoveToDeadLetterAsync` when retries are exhausted. Each transition should clear the lease so the row reflects a settled state.
 
 ## Outbox store roles
 
-The outbox mirrors the inbox, in `LiteBus.Outbox.Abstractions.Store`: `IOutboxMessageWriter`, `IOutboxMessageLeaseStore`, and `IOutboxMessageStateStore`. They carry the same guarantees as their inbox counterparts, operating on `OutboxMessageEnvelope` and `OutboxLeaseRequest`. Implement them the same way: idempotent append by message id, atomic lease, and settle-and-clear on each state transition.
+The outbox mirrors the inbox in `LiteBus.Outbox.Abstractions`: `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore`. They carry the same guarantees as their inbox counterparts, operating on `OutboxEnvelope` and `OutboxLeaseRequest`. Implement them the same way: idempotent append by message id, atomic lease, and settle-and-clear on each state transition.
 
-## The dispatcher: where the event goes
+## Dispatchers
 
-Publication is a separate role from storage. The outbox processor leases a message, then hands it to an `IOutboxDispatcher`:
+Dispatch adapters turn a leased envelope into a side effect. The processor calls `IInboxDispatcher.DispatchAsync` or `IOutboxDispatcher.DispatchAsync` and records success or failure based on thrown exceptions.
 
 ```csharp
+public interface IInboxDispatcher
+{
+    Task DispatchAsync(InboxEnvelope envelope, CancellationToken cancellationToken = default);
+}
+
 public interface IOutboxDispatcher
 {
-    Task DispatchAsync(OutboxMessageEnvelope message, CancellationToken cancellationToken = default);
+    Task DispatchAsync(OutboxEnvelope envelope, CancellationToken cancellationToken = default);
 }
 ```
 
-The dispatcher decides the destination: in-process LiteBus event handlers, a broker such as RabbitMQ or Kafka, an HTTP endpoint, or anything else. It receives the serialized envelope and is responsible for resolving the contract and deserializing the payload when the transport needs the CLR event. Throw when publication fails; the processor reads retry or dead-letter state from that exception, so do not swallow errors. To publish through LiteBus event handlers in the current process, opt in to the built-in dispatcher with `UseLiteBusEventDispatcher()` as shown on [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox).
+Register a built-in dispatcher or provide your own:
+
+| Path | In-process | External |
+| --- | --- | --- |
+| Inbox | `AddInboxInProcessDispatcher()` | `AddInboxAmqpDispatcher()` |
+| Outbox | `AddOutboxInProcessDispatcher()` | `AddOutboxAmqpDispatcher()` |
+
+To publish through LiteBus event handlers in the current process, register `LiteBus.Outbox.Dispatch.InProcess`. For broker publication, register `LiteBus.Outbox.Dispatch.Amqp` or a custom `IOutboxDispatcher`.
 
 A broker dispatcher sketch:
 
@@ -82,23 +94,23 @@ public sealed class BrokerOutboxDispatcher : IOutboxDispatcher
         _broker = broker;
     }
 
-    public async Task DispatchAsync(OutboxMessageEnvelope message, CancellationToken cancellationToken = default)
+    public async Task DispatchAsync(OutboxEnvelope message, CancellationToken cancellationToken = default)
     {
-        // Resolve the CLR type from the stored contract name and version, then forward the raw payload.
         await _broker.PublishAsync(message.Topic, message.Payload, cancellationToken);
-        // Throwing here lets the processor apply retry visibility; do not catch and ignore.
     }
 }
 ```
+
+Throw when publication fails; the processor reads retry or dead-letter state from that exception.
 
 ## Registering custom implementations
 
 Register your store roles and dispatcher in DI before enabling processor background services, in place of the PostgreSQL package:
 
 ```csharp
-builder.Services.AddSingleton<ICommandInboxWriter, MyInboxStore>();
-builder.Services.AddSingleton<ICommandInboxLeaseStore, MyInboxStore>();
-builder.Services.AddSingleton<ICommandInboxStateStore, MyInboxStore>();
+builder.Services.AddSingleton<IInboxStore, MyInboxStore>();
+builder.Services.AddSingleton<IInboxLeaseStore, MyInboxStore>();
+builder.Services.AddSingleton<IInboxStateStore, MyInboxStore>();
 
 builder.Services.AddSingleton<IOutboxDispatcher, BrokerOutboxDispatcher>();
 ```

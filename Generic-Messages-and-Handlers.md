@@ -110,7 +110,7 @@ Generic commands and events can be used with the durable inbox and outbox, but t
 
 ```csharp
 public sealed record ArchiveCommand<TPayload>(TPayload Payload) : ICommand;
-public sealed record ExportCompletedEvent<TPayload>(Guid ExportId) : IIntegrationEvent;
+public sealed record ExportCompletedEvent<TPayload>(Guid ExportId);
 
 builder.Services.AddLiteBus(liteBus =>
 {

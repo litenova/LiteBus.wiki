@@ -1,6 +1,6 @@
 LiteBus is an in-process mediator for .NET that separates what your application does (commands), what it reads (queries), and what it announces (events) into three distinct message types, each with its own handler pipeline. It is free under the MIT license and runs on .NET 8, 9, and 10.
 
-This wiki is the reference for LiteBus v5. It is written for three readers: a developer evaluating LiteBus for the first time, an engineer running it in production, and a contributor reading the internals. Each page states who it is for and links to the next page in reading order.
+This wiki is the reference for LiteBus v6. It is written for three readers: a developer evaluating LiteBus for the first time, an engineer running it in production, and a contributor reading the internals. Each page states who it is for and links to the next page in reading order.
 
 ## The three message types
 
@@ -20,7 +20,7 @@ A command such as `CreateProductCommand` is handled by one handler and may retur
 - **A typed pipeline per message.** Each message type has its own pre-handlers, post-handlers, and error-handlers. Cross-cutting steps such as validation, logging, and metrics attach to the stage where they belong rather than to one generic behavior chain. See [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline).
 - **Handler resolution cached at startup.** Reflection runs once during registration to build descriptors. Mediation reads cached metadata and resolves handler instances from the container on demand. See [Handler Resolution Internals](https://github.com/litenova/LiteBus/wiki/Handler-Resolution-Internals).
 - **Event concurrency you control.** Order event handlers into priority groups and run each group, and the handlers within it, either one after another or in parallel. See [Handler Priority](https://github.com/litenova/LiteBus/wiki/Handler-Priority).
-- **Durable boundaries when you need them.** The command inbox stores work for later execution and the outbox stores events for later publication, both with at-least-once delivery on PostgreSQL. See [Reliable Messaging Overview](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging).
+- **Durable boundaries when you need them.** The inbox stores work for later execution and the outbox stores messages for later publication, both with at-least-once delivery and composable storage and dispatch packages. See [Reliable Messaging Overview](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging).
 - **DI-agnostic core.** The runtime depends on no container. Adapters integrate Microsoft.Extensions.DependencyInjection and Autofac. See [Architecture](https://github.com/litenova/LiteBus/wiki/Architecture).
 
 ## Reading order
@@ -36,7 +36,7 @@ Read top to bottom for a first pass, or jump to the section that matches your ta
 | 5 | [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) | Pre, main, post, and error stages; ordering, errors, cancellation, abort |
 | 6 | [Execution Context](https://github.com/litenova/LiteBus/wiki/Execution-Context) | Share state across handlers and override results |
 | 7 | [Handler Composition](https://github.com/litenova/LiteBus/wiki/Handler-Priority) | Priority, filtering, polymorphism, generics, open generics |
-| 8 | [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) | Inbox, outbox, domain events, PostgreSQL storage, processor hosting |
+| 8 | [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging) | Inbox, outbox, domain events, storage, dispatch, processor hosting |
 | 9 | [Operating LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus) | Testing, performance, troubleshooting, best practices, recipes |
 | 10 | [Internals & Extending](https://github.com/litenova/LiteBus/wiki/Architecture) | Architecture, resolution internals, package graph, custom modules |
 
@@ -47,7 +47,9 @@ LiteBus ships as small packages so you install only what you use. The layers bui
 - **`LiteBus.Runtime`** registers modules and dependencies without knowing your DI container.
 - **`LiteBus.Messaging`** holds the message registry, handler descriptors, mediation pipeline, and execution context.
 - **`LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events`** add the three semantic mediators on top of messaging.
-- **`LiteBus.Inbox`, `LiteBus.Outbox`** add durable storage boundaries, with PostgreSQL stores and hosting extensions.
+- **`LiteBus.Inbox`, `LiteBus.Outbox`** add durable orchestration. Storage, dispatch, and ingress are separate packages.
+
+The `LiteBus` meta-package pulls in core modules including inbox and outbox orchestration, but not PostgreSQL storage, InProcess dispatch, or AMQP transport. Compose those explicitly when you need durability.
 
 The full reference, including every abstraction package and DI adapter, is in the [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph).
 

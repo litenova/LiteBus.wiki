@@ -79,7 +79,7 @@ builder.Services.AddLiteBus(liteBus =>
     });
 
     liteBus.AddInMemoryOutboxStorage();
-    liteBus.AddOutboxEventDispatcher();
+    liteBus.AddOutboxInProcessDispatcher();
 });
 ```
 

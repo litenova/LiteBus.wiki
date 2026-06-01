@@ -16,10 +16,8 @@ Contract version is per message type. Table schema version is per physical store
 | Package | Role |
 | --- | --- |
 | `LiteBus.Storage.PostgreSql` | Shared SQL templates, identifier quoting, schema version metadata, advisory locks, logging hook, drift exceptions |
-| `LiteBus.Inbox.Storage.PostgreSql` | Inbox store, `PostgreSqlInboxSchema` helper, inbox SQL files |
-| `LiteBus.Outbox.Storage.PostgreSql` | Outbox store, `PostgreSqlOutboxSchema` helper, outbox SQL files |
-| `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for inbox |
-| `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Opt-in hosted schema creation for outbox |
+| `LiteBus.Inbox.Storage.PostgreSql` | Inbox store, `PostgreSqlInboxSchema` helper, inbox SQL files, optional `PostgreSqlInboxSchemaInitializer` |
+| `LiteBus.Outbox.Storage.PostgreSql` | Outbox store, `PostgreSqlOutboxSchema` helper, outbox SQL files, optional `PostgreSqlOutboxSchemaInitializer` |
 
 `LiteBus.Storage.PostgreSql` depends only on `Npgsql`.
 
@@ -392,7 +390,7 @@ Prefer copying the shipped `.sql` files verbatim. Edit only when DBAs require re
 
 ## Custom Stores
 
-If you implement `ICommandInboxWriter` / `IOutboxMessageWriter` and your own storage, you own the schema entirely. LiteBus does not require the metadata table or `trace_context` column for custom stores. Match the envelope fields your implementation reads and writes.
+If you implement `IInboxStore` / `IOutboxStore` and your own storage, you own the schema entirely. LiteBus does not require the metadata table or `trace_context` column for custom stores. Match the envelope fields your implementation reads and writes.
 
 ## Future LiteBus Releases
 
@@ -407,7 +405,7 @@ LiteBus will not auto-run destructive changes (drops, renames, narrowing type ch
 
 ## Related Docs
 
-- [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox)
+- [Inbox](https://github.com/litenova/LiteBus/wiki/Inbox)
 - [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox)
 - [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services)
 - [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph)

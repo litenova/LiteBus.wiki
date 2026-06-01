@@ -85,5 +85,5 @@ Set `LITEBUS_TEST_POSTGRES_CONNECTION_STRING` to run integration tests against a
 
 ## Related docs
 
-- [Command Inbox](Command-Inbox.md)
+- [Inbox](Inbox.md)
 - [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md)

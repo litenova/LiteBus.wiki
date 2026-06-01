@@ -78,9 +78,9 @@ Register a storage module (for example PostgreSQL) or provide your own store imp
 
 ## Dispatch
 
-The processor executes each leased envelope through `IInboxDispatcher`. Register a dispatch module (for example the LiteBus command dispatcher package) or provide your own implementation.
+The processor executes each leased envelope through `IInboxDispatcher`. Register a dispatch module (for example `LiteBus.Inbox.Dispatch.InProcess` or AMQP) or provide your own implementation.
 
-Without a registered dispatcher, hosting startup validation fails with a clear error.
+Without a registered dispatcher, hosted service construction fails when DI cannot resolve `IInboxProcessor`.
 
 ## Processing flow
 

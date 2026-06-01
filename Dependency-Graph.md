@@ -17,19 +17,20 @@ Commands.Abstractions -> Commands
 Queries.Abstractions  -> Queries
 Events.Abstractions   -> Events
 
-Inbox.Abstractions -> Inbox -> Inbox.Extensions.Microsoft.Hosting
-Outbox.Abstractions -> Outbox -> Outbox.Extensions.Microsoft.Hosting
+Inbox.Abstractions -> Inbox
 
 Storage.PostgreSql (shared PG helpers)
   -> Inbox.Storage.PostgreSql
   -> Outbox.Storage.PostgreSql
 
-Inbox.Dispatch.Commands / Inbox.Dispatch.Amqp
-Outbox.Dispatch.Events / Outbox.Dispatch.Amqp
-Inbox.Ingress.Amqp -> LiteBus.Amqp
+Inbox.Dispatch.InProcess / Inbox.Dispatch.Amqp
+Outbox.Dispatch.InProcess / Outbox.Dispatch.Amqp
+Inbox.Ingress.Amqp -> LiteBus.Transport.Amqp
 
 Inbox.Storage.EntityFrameworkCore / Outbox.Storage.EntityFrameworkCore
 Inbox.Storage.InMemory / Outbox.Storage.InMemory
+
+Runtime.Extensions.Microsoft.Hosting / Runtime.Extensions.Autofac.Hosting
 
 LiteBus.Analyzers (Roslyn, no runtime dependency)
 ```
@@ -57,18 +58,18 @@ Semantic modules and durable core packages depend on Messaging and Runtime.Abstr
 | `LiteBus.Inbox.Storage.PostgreSql` | Npgsql inbox store (all three store roles), optional `PostgreSqlInboxSchemaInitializer` | `Inbox.Abstractions`, `Storage.PostgreSql` | `Npgsql` |
 | `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store | `Inbox.Abstractions` | EF Core |
 | `LiteBus.Inbox.Storage.InMemory` | Thread-safe in-memory inbox store | `Inbox.Abstractions` | none |
-| `LiteBus.Inbox.Dispatch.Commands` | Default `IInboxDispatcher` via `ICommandMediator` | `Inbox.Abstractions`, `Commands.Abstractions`, `Messaging` | none |
-| `LiteBus.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP | `Inbox.Abstractions`, `Messaging`, `LiteBus.Amqp` | via `LiteBus.Amqp` |
-| `LiteBus.Inbox.Ingress.Amqp` | Consume AMQP messages into `IInbox` | `Inbox.Abstractions`, `Inbox`, `Messaging`, `LiteBus.Amqp`, hosting | via `LiteBus.Amqp` |
+| `LiteBus.Inbox.Dispatch.InProcess` | Default `IInboxDispatcher` via `ICommandMediator` | `Inbox.Abstractions`, `Commands.Abstractions`, `Messaging` | none |
+| `LiteBus.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP | `Inbox.Abstractions`, `Messaging`, `LiteBus.Transport.Amqp` | via `LiteBus.Transport.Amqp` |
+| `LiteBus.Inbox.Ingress.Amqp` | Consume AMQP messages into `IInbox` | `Inbox.Abstractions`, `Inbox`, `Messaging`, `LiteBus.Transport.Amqp` | via `LiteBus.Transport.Amqp` |
 | `LiteBus.Outbox.Abstractions` | Outbox contracts, envelopes, store roles, dispatcher contract | `Messaging.Abstractions` | none |
 | `LiteBus.Outbox` | `OutboxWriter`, `OutboxProcessor`, module | `Outbox.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
 | `LiteBus.Outbox.Storage.PostgreSql` | Npgsql outbox store, optional `PostgreSqlOutboxSchemaInitializer` | `Outbox.Abstractions`, `Storage.PostgreSql` | `Npgsql` |
 | `LiteBus.Outbox.Storage.EntityFrameworkCore` | EF Core outbox store | `Outbox.Abstractions` | EF Core |
 | `LiteBus.Outbox.Storage.InMemory` | Thread-safe in-memory outbox store | `Outbox.Abstractions` | none |
-| `LiteBus.Outbox.Dispatch.Events` | Default `IOutboxDispatcher` via `IEventPublisher` | `Outbox.Abstractions`, `Events.Abstractions`, `Messaging` | none |
-| `LiteBus.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP | `Outbox.Abstractions`, `Messaging`, `LiteBus.Amqp` | via `LiteBus.Amqp` |
+| `LiteBus.Outbox.Dispatch.InProcess` | Default `IOutboxDispatcher` via `IEventPublisher` | `Outbox.Abstractions`, `Events.Abstractions`, `Messaging` | none |
+| `LiteBus.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP | `Outbox.Abstractions`, `Messaging`, `LiteBus.Transport.Amqp` | via `LiteBus.Transport.Amqp` |
 | `LiteBus.Storage.PostgreSql` | Shared PG quoting, schema version, advisory locks | none | `Npgsql` |
-| `LiteBus.Amqp` | Shared AMQP connection, publish, consume | none | `RabbitMQ.Client` |
+| `LiteBus.Transport.Amqp` | Shared AMQP connection, publish, consume | none | `RabbitMQ.Client` |
 | `LiteBus.Analyzers` | Roslyn analyzers for handler and contract rules | Roslyn only | `Microsoft.CodeAnalysis.CSharp` |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI |
 | `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Maps `IBackgroundService` to generic host `IHostedService` | `Runtime.Abstractions`, Microsoft hosting | none |
@@ -84,8 +85,8 @@ Semantic modules and durable core packages depend on Messaging and Runtime.Abstr
 | `Inbox` / `Outbox` core | Abstractions, Messaging, Runtime.Abstractions | Commands, Events, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
 | `*.Storage.*` | Abstractions, store SDK, `Storage.PostgreSql` when PG | Dispatch, Ingress, Commands, Events |
 | `*.Dispatch.*` | Abstractions, Messaging, target SDK | Storage, Ingress |
-| `*.Ingress.*` | Abstractions, Inbox core, `LiteBus.Amqp` | Storage, Dispatch |
-| `LiteBus.Amqp` | `RabbitMQ.Client` | Inbox, Outbox abstractions |
+| `*.Ingress.*` | Abstractions, Inbox core, `LiteBus.Transport.Amqp` | Storage, Dispatch |
+| `LiteBus.Transport.Amqp` | `RabbitMQ.Client` | Inbox, Outbox abstractions |
 | `LiteBus.Analyzers` | Roslyn | runtime libraries |
 
 Additional rules:
@@ -119,7 +120,7 @@ lb.AddInboxModule(inbox =>
     inbox.EnableInboxProcessor();
 });
 lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-lb.AddInboxCommandDispatcher();
+lb.AddInboxInProcessDispatcher();
 ```
 
 ### Outbox composition
@@ -131,7 +132,7 @@ lb.AddOutboxModule(outbox =>
     outbox.EnableOutboxProcessor();
 });
 lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-lb.AddOutboxEventDispatcher(); // or AddOutboxAmqpDispatcher
+lb.AddOutboxInProcessDispatcher(); // or AddOutboxAmqpDispatcher
 ```
 
 ### Storage alternatives
