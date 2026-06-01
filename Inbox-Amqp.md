@@ -20,6 +20,7 @@ builder.Services.AddLiteBus(lb =>
     lb.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPayment>("payments.process-payment", 1);
+        inbox.EnableInboxProcessor();
     });
 
     lb.AddInMemoryInboxStorage(); // or PostgreSQL / EF Core storage
@@ -30,8 +31,6 @@ builder.Services.AddLiteBus(lb =>
         amqp.DefaultExchange = "commands";
         amqp.ResolveRoutingKey = envelope => envelope.ContractName;
     });
-
-    lb.AddInboxProcessorHosting();
 });
 ```
 

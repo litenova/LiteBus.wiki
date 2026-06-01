@@ -177,7 +177,7 @@ Use this for internal services, prototypes, and test environments where a migrat
 
 ### 3. Opt-in host schema creation
 
-Enable automatic schema creation when the generic host starts. Both the store option and the hosting module must be registered.
+Enable automatic schema creation when the generic host starts. Set `EnsureSchemaCreationOnStartup` on store options; `AddPostgreSqlInboxStorage` registers `PostgreSqlInboxSchemaInitializer` by default.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -188,15 +188,15 @@ builder.Services.AddLiteBus(liteBus =>
         postgres.EnsureSchemaCreationOnStartup();
     });
 
-    // Register schema hosting BEFORE processor hosting.
-    liteBus.AddPostgreSqlInboxStorageSchemaHosting();
-
-    liteBus.AddInboxModule(inbox => { /* contracts */ });
-    liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    liteBus.AddInboxModule(inbox =>
+    {
+        /* contracts */
+        inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    });
 });
 ```
 
-The schema hosted service no-ops when `EnsureSchemaCreationOnStartup` is `false`.
+The schema initializer no-ops when `EnsureSchemaCreationOnStartup` is `false`. Disable it with `postgres.DisableSchemaInitialization()` when you manage DDL externally.
 
 ## Configuration Options
 
@@ -341,23 +341,27 @@ If you created tables with early v5 previews using `CreateIfNotExistsAsync` befo
 
 If metadata says version **2** but a column was removed manually, `EnsureAsync` trusts the physical column shape and re-applies missing upgrades.
 
-## Registration Order With Processor Hosting
+## Registration Order With Background Services
 
 Schema creation must finish before inbox or outbox processors lease rows. Register modules in this order:
 
 ```csharp
-liteBus.AddPostgreSqlInboxStorage(/* ... */);
-liteBus.AddPostgreSqlInboxStorageSchemaHosting();   // 1. schema creation
-liteBus.AddInboxModule(/* ... */);
-liteBus.AddInboxProcessorHosting(/* ... */);  // 2. processor
+liteBus.AddPostgreSqlInboxStorage(/* EnsureSchemaCreationOnStartup when needed */);
+liteBus.AddInboxModule(inbox =>
+{
+    /* contracts */
+    inbox.EnableInboxProcessor(/* ... */);
+});
 
-liteBus.AddPostgreSqlOutboxStorage(/* ... */);
-liteBus.AddPostgreSqlOutboxStorageSchemaHosting();           // 1. schema creation
-liteBus.AddOutboxModule(/* ... */);
-liteBus.AddOutboxProcessorHosting(/* ... */);         // 2. processor
+liteBus.AddPostgreSqlOutboxStorage(/* EnsureSchemaCreationOnStartup when needed */);
+liteBus.AddOutboxModule(outbox =>
+{
+    /* contracts */
+    outbox.EnableOutboxProcessor(/* ... */);
+});
 ```
 
-Schema hosting registers an `IHostedService` that completes `StartAsync` before background processor loops begin.
+`PostgreSqlInboxSchemaInitializer` and `PostgreSqlOutboxSchemaInitializer` complete `StartAsync` before processor background services begin leasing rows.
 
 ## Manual Deploy Job Example
 
@@ -405,10 +409,10 @@ LiteBus will not auto-run destructive changes (drops, renames, narrowing type ch
 
 - [Command Inbox](https://github.com/litenova/LiteBus/wiki/Command-Inbox)
 - [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox)
-- [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting)
+- [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services)
 - [Dependency Graph](https://github.com/litenova/LiteBus/wiki/Dependency-Graph)
 - [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5)
 
 ## Next
 
-Read [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) to run the background workers that drain these tables.
+Read [Hosted services](Hosted-services.md) to run the background workers that drain these tables.

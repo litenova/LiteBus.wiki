@@ -29,7 +29,7 @@
 * [AMQP Transport](https://github.com/litenova/LiteBus/wiki/Amqp-Transport)
 * [Outbox AMQP Dispatch](https://github.com/litenova/LiteBus/wiki/Outbox-Amqp-Dispatch)
 * [Inbox AMQP Ingress](https://github.com/litenova/LiteBus/wiki/Inbox-Amqp-Ingress)
-* [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting)
+* [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services)
 * [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers)
 * [Analyzers](https://github.com/litenova/LiteBus/wiki/Analyzers)
 

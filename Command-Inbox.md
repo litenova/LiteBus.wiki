@@ -108,14 +108,13 @@ See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/Post
 // Option A: explicit bootstrap during startup or a deploy job
 await PostgreSqlInboxSchema.EnsureAsync(dataSource, inboxOptions, cancellationToken);
 
-// Option B: opt-in host bootstrap (register AddPostgreSqlInboxStorageSchemaHosting before processor hosting)
+// Option B: opt-in host bootstrap — EnsureSchemaCreationOnStartup registers PostgreSqlInboxSchemaInitializer
 liteBus.AddPostgreSqlInboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
+    // postgres.DisableSchemaInitialization(); // when DDL is migration-owned
 });
-
-liteBus.AddPostgreSqlInboxStorageSchemaHosting();
 ```
 
 `CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
@@ -233,22 +232,19 @@ Store an inbox command in the same database transaction as the state change that
 
 Use the outbox for facts that must be published after a state change. The inbox schedules future command execution; the outbox records events for later publication.
 
-## Processor hosting
+## Processor background service
 
-`ICommandInboxProcessor.ProcessPendingAsync` runs one pass. For a background loop inside a generic host, reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
+`IInboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host loop, enable the inbox processor on the module builder:
 
 ```csharp
 liteBus.AddInboxModule(inbox =>
 {
-    inbox.UseProcessorOptions(new CommandInboxProcessorOptions { BatchSize = 50 });
+    inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
+    inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
-
-liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Optional health checks: `AddHealthChecks().AddLiteBusCommandInboxProcessor()`.
-
-See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) for adaptive polling, lifecycle hooks, Autofac registration, and how this differs from v4 hosting packages.
+See [Hosted services](Hosted-services.md) for adaptive polling, Autofac registration, and PostgreSQL schema initialization.
 
 ## Next
 

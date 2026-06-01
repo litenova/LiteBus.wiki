@@ -49,7 +49,7 @@ This page defines the terms used across the LiteBus wiki. Each entry gives a one
 | Stable contract | A persisted message identity made of a name and integer version, independent of CLR type names. See [Architecture Decisions](https://github.com/litenova/LiteBus/wiki/Architecture-Decisions). |
 | Lease | A claim a processor takes on a stored row so concurrent workers do not process it twice. See [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers). |
 | Dispatcher | The component that publishes a stored outbox message to its destination. See [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers). |
-| Processor | A hosted worker that leases stored rows and runs or publishes them. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting). |
+| Processor | A hosted worker that leases stored rows and runs or publishes them. See [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services). |
 | Dead-letter | The state a stored row enters after its maximum attempts are exhausted. See [Outbox](https://github.com/litenova/LiteBus/wiki/Outbox). |
 | At-least-once | The delivery guarantee inbox and outbox provide: a message runs one or more times, so handlers must be idempotent. See [Reliable Messaging](https://github.com/litenova/LiteBus/wiki/Reliable-Messaging). |
 

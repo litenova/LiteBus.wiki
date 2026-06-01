@@ -42,7 +42,7 @@ Register each stored message type in `IMessageContractRegistry` with a stable na
 
 ## Registration
 
-Register contracts through the core module. Register a store and dispatcher before starting processor hosting.
+Register contracts through the core module. Register a store and dispatcher before enabling processor background services.
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -83,7 +83,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-The store is thread-safe for concurrent calls within one process. Lease expiry and retry visibility follow the `OutboxLeaseRequest.Now` value your processor passes, so tests can advance time without waiting on real clocks. Register a dispatcher before enabling processor hosting.
+The store is thread-safe for concurrent calls within one process. Lease expiry and retry visibility follow the `OutboxLeaseRequest.Now` value your processor passes, so tests can advance time without waiting on real clocks. Register a dispatcher before enabling `EnableOutboxProcessor()`.
 
 ## PostgreSQL Store
 
@@ -128,14 +128,13 @@ See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/Post
 // Option A: explicit bootstrap during startup or a deploy job
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellationToken);
 
-// Option B: opt-in host bootstrap (register AddPostgreSqlOutboxStorageSchemaHosting before processor hosting)
+// Option B: opt-in host bootstrap — EnsureSchemaCreationOnStartup registers PostgreSqlOutboxSchemaInitializer
 liteBus.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
+    // postgres.DisableSchemaInitialization(); // when DDL is migration-owned
 });
-
-liteBus.AddPostgreSqlOutboxStorageSchemaHosting();
 ```
 
 `CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
@@ -218,20 +217,19 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 });
 ```
 
-## Processor hosting
+## Processor background service
 
-`IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, reference `LiteBus.Outbox.Extensions.Microsoft.Hosting`:
+`IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, enable the outbox processor on the outbox module builder:
 
 ```csharp
 liteBus.AddOutboxModule(outbox =>
 {
     outbox.UseProcessorOptions(new OutboxProcessorOptions { BatchSize = 100 });
+    outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
-
-liteBus.AddOutboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Processor hosting validates that store roles and `IOutboxDispatcher` are registered before the host starts. Optional: `AddHealthChecks().AddLiteBusOutboxProcessor()`. Inbox and outbox hosts are registered separately. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+Processor background services validate that store roles and `IOutboxDispatcher` are registered before the host starts. Inbox and outbox background services are registered separately. See [Hosted services](Hosted-services.md).
 
 ## Next
 

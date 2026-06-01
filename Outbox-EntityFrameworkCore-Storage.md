@@ -48,6 +48,7 @@ builder.Services.AddLiteBus(lb =>
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+        outbox.EnableOutboxProcessor();
     });
 
     lb.AddEfCoreOutboxStorage(ef =>
@@ -61,7 +62,6 @@ builder.Services.AddLiteBus(lb =>
     });
 
     lb.AddOutboxEventDispatcher();
-    lb.AddOutboxProcessorHosting();
 });
 ```
 

@@ -174,7 +174,7 @@ public sealed class CommandInboxWorker : IHostedService
 }
 ```
 
-There is no combined inbox+outbox host package in v5. Register two hosts or one worker that calls both processors explicitly. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+There is no combined inbox+outbox host package in v5. Register two hosts or one worker that calls both processors explicitly. See [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services).
 
 Keep retry settings, lease owner, batch size, and polling cadence explicit in your worker setup.
 

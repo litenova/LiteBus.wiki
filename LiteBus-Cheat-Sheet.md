@@ -142,7 +142,7 @@ if (AmbientExecutionContext.Current.Items.ContainsKey(CommandInboxExecutionConte
 
 ### Inbox Registration
 
-The inbox module, a PostgreSQL store, and a background processor hosting are registered together in `Program.cs`. The command handlers must also be registered so the processor can resolve them when replaying.
+The inbox module, a PostgreSQL store, and inbox processor background service are registered together in `Program.cs`. The command handlers must also be registered so the processor can resolve them when replaying.
 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -169,6 +169,14 @@ builder.Services.AddLiteBus(liteBus =>
             LeaseDuration = TimeSpan.FromMinutes(2),    // lease expiry; another processor can re-claim after this
             LeaseOwner    = Environment.MachineName     // identifies this instance in the store
         });
+
+        // Runs InboxProcessorBackgroundService inside the generic host.
+        inbox.EnableInboxProcessor(host =>
+        {
+            host.PollInterval       = TimeSpan.FromSeconds(1);  // wait between passes when the previous pass was not a full batch
+            host.StartupDelay       = TimeSpan.FromSeconds(5);  // delay after host start before the first pass
+            host.UseAdaptivePolling = true;                     // skip PollInterval after a full batch (back-pressure)
+        });
     });
 
     liteBus.AddPostgreSqlInboxStorage(postgres =>
@@ -179,15 +187,7 @@ builder.Services.AddLiteBus(liteBus =>
             SchemaName = "app",
             TableName  = "litebus_inbox_commands"
         });
-        postgres.EnsureSchemaCreationOnStartup();       // creates the table if it does not exist
-    });
-
-    // Runs the processor on a background thread inside the generic host.
-    liteBus.AddInboxProcessorHosting(host =>
-    {
-        host.PollInterval       = TimeSpan.FromSeconds(1);  // wait between passes when the previous pass was not a full batch
-        host.StartupDelay       = TimeSpan.FromSeconds(5);  // delay after host start before the first pass
-        host.UseAdaptivePolling = true;                     // skip PollInterval after a full batch (back-pressure)
+        postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlInboxSchemaInitializer
     });
 });
 ```
@@ -198,8 +198,8 @@ Schema creation options (choose one):
 // Option A: explicit during startup or a CI deploy job — run before the host starts
 await PostgreSqlInboxSchema.EnsureAsync(dataSource, inboxOptions, cancellationToken);
 
-// Option B: host-managed bootstrap — add before AddInboxProcessorHosting
-liteBus.AddPostgreSqlInboxStorageSchemaHosting();
+// Option B: host-managed bootstrap — EnsureSchemaCreationOnStartup on AddPostgreSqlInboxStorage
+// Disable with postgres.DisableSchemaInitialization() when DDL is migration-owned
 ```
 
 ---
@@ -431,7 +431,7 @@ When `UseLiteBusEventDispatcher()` is configured on the outbox module, the proce
 
 ### Outbox Registration
 
-The outbox module, a PostgreSQL store, and a background processor hosting are registered together in `Program.cs`. When dispatching through LiteBus event handlers, the event module must also be registered.
+The outbox module, a PostgreSQL store, and outbox processor background service are registered together in `Program.cs`. When dispatching through LiteBus event handlers, the event module must also be registered.
 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
@@ -463,6 +463,14 @@ builder.Services.AddLiteBus(liteBus =>
             LeaseDuration = TimeSpan.FromMinutes(2),    // lease expiry
             LeaseOwner    = Environment.MachineName
         });
+
+        // Runs OutboxProcessorBackgroundService inside the generic host.
+        outbox.EnableOutboxProcessor(host =>
+        {
+            host.PollInterval       = TimeSpan.FromSeconds(1);
+            host.StartupDelay       = TimeSpan.FromSeconds(5);
+            host.UseAdaptivePolling = true;                     // skip PollInterval after a full batch
+        });
     });
 
     liteBus.AddPostgreSqlOutboxStorage(postgres =>
@@ -473,15 +481,7 @@ builder.Services.AddLiteBus(liteBus =>
             SchemaName = "app",
             TableName  = "litebus_outbox_messages"
         });
-        postgres.EnsureSchemaCreationOnStartup();       // creates the table if it does not exist
-    });
-
-    // Runs the processor on a background thread inside the generic host.
-    liteBus.AddOutboxProcessorHosting(host =>
-    {
-        host.PollInterval       = TimeSpan.FromSeconds(1);
-        host.StartupDelay       = TimeSpan.FromSeconds(5);
-        host.UseAdaptivePolling = true;                     // skip PollInterval after a full batch
+        postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlOutboxSchemaInitializer
     });
 });
 ```
@@ -492,8 +492,8 @@ Schema creation options (choose one):
 // Option A: explicit during startup or a CI deploy job
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellationToken);
 
-// Option B: host-managed bootstrap — add before AddOutboxProcessorHosting
-liteBus.AddPostgreSqlOutboxStorageSchemaHosting();
+// Option B: host-managed bootstrap — EnsureSchemaCreationOnStartup on AddPostgreSqlOutboxStorage
+// Disable with postgres.DisableSchemaInitialization() when DDL is migration-owned
 ```
 
 ---

@@ -26,6 +26,7 @@ builder.Services.AddLiteBus(lb =>
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+        outbox.EnableOutboxProcessor();
     });
 
     lb.AddInMemoryOutboxStorage(); // or PostgreSQL / EF Core storage
@@ -35,8 +36,6 @@ builder.Services.AddLiteBus(lb =>
         amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "orders.events";
     });
-
-    lb.AddOutboxProcessorHosting();
 });
 ```
 

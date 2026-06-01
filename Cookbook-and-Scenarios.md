@@ -297,11 +297,11 @@ public class EnrichResultPostHandler(IDemoService demoService)
 
 ---
 
-## Recipe: PostgreSQL Inbox, Command Dispatch, and Processor Hosting
+## Recipe: PostgreSQL Inbox, Command Dispatch, and Hosted Processor
 
 **Problem**: A payment workflow must survive process restarts. Commands accepted at the API should run later with at-least-once delivery through in-process handlers.
 
-**Solution**: Register the inbox core module, PostgreSQL storage, the command dispatcher, and processor hosting as separate steps. Store commands with `IInbox.AddAsync`.
+**Solution**: Register the inbox core module, PostgreSQL storage, the command dispatcher, and inbox processor background service as separate steps. Store commands with `IInbox.AddAsync`.
 
 ### 1. Define the command and handler
 
@@ -331,14 +331,16 @@ builder.Services.AddLiteBus(lb =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
+        inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 
-    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    lb.AddPostgreSqlInboxStorage(pg =>
+    {
+        pg.UseDataSource(dataSource);
+        // Optional: prefer migration-owned DDL in production — use DisableSchemaInitialization()
+        // pg.EnsureSchemaCreationOnStartup();
+    });
     lb.AddInboxCommandDispatcher();
-    lb.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
-
-    // Optional: prefer migration-owned DDL in production
-    lb.AddPostgreSqlInboxStorageSchemaHosting();
 });
 ```
 
@@ -371,6 +373,7 @@ builder.Services.AddLiteBus(lb =>
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+        outbox.EnableOutboxProcessor();
     });
 
     lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
@@ -379,7 +382,6 @@ builder.Services.AddLiteBus(lb =>
         amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "orders.events";
     });
-    lb.AddOutboxProcessorHosting();
 });
 ```
 
@@ -405,7 +407,7 @@ await outbox.AddAsync(
 
 **Problem**: Remote systems publish commands to a broker queue. The service must accept them into the inbox, persist them, and execute in-process handlers with at-least-once semantics.
 
-**Solution**: Register inbox storage, command dispatch, AMQP ingress, and both processor and ingress hosting.
+**Solution**: Register inbox storage, command dispatch, and AMQP ingress. `AddInboxAmqpIngress` registers `AmqpInboxConsumer` by default.
 
 ```csharp
 builder.Services.AddLiteBus(lb =>
@@ -415,6 +417,7 @@ builder.Services.AddLiteBus(lb =>
     lb.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+        inbox.EnableInboxProcessor();
     });
 
     lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
@@ -428,9 +431,6 @@ builder.Services.AddLiteBus(lb =>
             Connection = { Uri = new Uri(configuration.GetConnectionString("Amqp")!) }
         });
     });
-
-    lb.AddInboxAmqpIngressHosting();
-    lb.AddInboxProcessorHosting();
 });
 ```
 
@@ -454,11 +454,11 @@ builder.Services.AddLiteBus(lb =>
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+        outbox.EnableOutboxProcessor();
     });
 
     lb.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
     lb.AddOutboxEventDispatcher();
-    lb.AddOutboxProcessorHosting();
 });
 ```
 
@@ -515,21 +515,21 @@ builder.Services.AddLiteBus(lb =>
     lb.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+        inbox.EnableInboxProcessor();
     });
     lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
     lb.AddInboxCommandDispatcher();
-    lb.AddInboxProcessorHosting();
 
     lb.AddInboxAmqpIngress(ingress =>
     {
         ingress.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
         ingress.Queue = "commands.inbox";
     });
-    lb.AddInboxAmqpIngressHosting();
 
     lb.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<PaymentProcessed>("payments.payment-processed", 1);
+        outbox.EnableOutboxProcessor();
     });
     lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
     lb.AddOutboxAmqpDispatcher(amqp =>
@@ -537,7 +537,6 @@ builder.Services.AddLiteBus(lb =>
         amqp.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "payments.events";
     });
-    lb.AddOutboxProcessorHosting();
 });
 ```
 

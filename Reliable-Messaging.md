@@ -37,7 +37,7 @@ Every durable message needs a stable contract: a name and an integer version reg
 
 The modules define the roles; a store package provides the storage. The inbox writes through `ICommandInboxWriter`, leases through `ICommandInboxLeaseStore`, and records results through `ICommandInboxStateStore`. The outbox writes through `IOutboxWriter` and publishes through `IOutboxDispatcher`. The PostgreSQL package implements the store roles against one table per module; you can also implement the roles yourself or write a dispatcher that forwards to a broker. See [Custom Stores and Dispatchers](https://github.com/litenova/LiteBus/wiki/Custom-Stores-and-Dispatchers).
 
-A background processor leases pending rows, runs the command or publishes the event, and applies retry visibility on failure. Hosting it is covered on [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting). Schema creation and migration for the PostgreSQL store are covered on [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
+A background processor leases pending rows, runs the command or publishes the event, and applies retry visibility on failure. Hosting it is covered on [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services). Schema creation and migration for the PostgreSQL store are covered on [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management).
 
 ```mermaid
 flowchart LR

@@ -17,7 +17,7 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 
 Applications call `AddLiteBus` and register modules. Each module contributes dependency descriptors to the runtime registry. The selected DI adapter translates descriptors into container registrations.
 
-Core inbox and outbox modules register writers and processors only. Storage, dispatch, and ingress are separate registrations. Processor hosting fails fast when no dispatcher is registered.
+Core inbox and outbox modules register writers and processors only. Storage, dispatch, and ingress are separate registrations. Processor background services fail fast when no dispatcher is registered.
 
 ## Mediation Pipeline
 
@@ -112,7 +112,7 @@ flowchart TB
   OD --> AMQPO
 ```
 
-Register exactly one dispatcher per durable path. Processor hosting validates this at startup.
+Register exactly one dispatcher per durable path. Processor background services validate this at startup.
 
 ## Ingress Axis
 
@@ -120,7 +120,7 @@ Ingress adapters accept messages from external transports and write them through
 
 ```text
 AMQP queue
-  -> AmqpInboxIngressConsumer (BackgroundService)
+  -> AmqpInboxConsumer (BackgroundService)
     -> map headers + body to InboxOptions
     -> IInbox.AddAsync
     -> ack/nack on store acceptance

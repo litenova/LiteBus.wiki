@@ -11,7 +11,7 @@ v6 restructures durable messaging into orthogonal packages and completes neutral
 - `ICommandMediator.SendAsync` always executes immediately in process.
 - `IEventPublisher.PublishAsync` always publishes to in-process handlers immediately.
 - Core inbox and outbox modules register writers and processors only. Dispatchers are explicit.
-- Processor hosting validates that exactly one `IInboxDispatcher` or `IOutboxDispatcher` is registered.
+- Processor background services validate that exactly one `IInboxDispatcher` or `IOutboxDispatcher` is registered.
 
 ### Storage adapters (implemented)
 
@@ -51,7 +51,7 @@ RabbitMQ and LavinMQ use the same AMQP 0.9.1 implementations through alias regis
 | --- | --- |
 | `LiteBus.Analyzers` | Roslyn rules for duplicate handlers, query impurity, missing contracts, inbox misuse |
 
-Analyzer rules include LB1001 through LB1007 (duplicate handlers, query impurity, result commands in inbox, unsupported open generics, priority conflicts, missing contract registration).
+Analyzer rules include LB1001, LB1003, LB1004, LB1005, LB1007, LB1008, LB1009, and LB1010 (duplicate command and query handlers, missing command and query handlers, query impurity, result commands in inbox, unsupported open generics, missing contract registration).
 
 ## Domain Events and Unit of Work
 

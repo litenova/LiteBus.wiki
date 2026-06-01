@@ -124,4 +124,4 @@ Integration tests live in `tests/LiteBus.Amqp.IntegrationTests/` and require Doc
 dotnet test tests/LiteBus.Amqp.IntegrationTests/LiteBus.Amqp.IntegrationTests.csproj
 ```
 
-The suite starts `rabbitmq:4-management` and `cloudamqp/lavinmq` containers and verifies publish, consume, ack, nack/requeue, header round-trip, and connection recreation.
+The suite starts `rabbitmq:4-management` and `cloudamqp/lavinmq` containers and verifies publish, consume, ack, nack/requeue, header round-trip, consumer stop, publish cancellation, duplicate consumer start, unreachable broker connection failures, and connection or channel recreation after the broker closes the connection.

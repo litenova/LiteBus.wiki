@@ -17,12 +17,13 @@ The analyzers do not change runtime behavior. They report diagnostics during bui
 | ID | Severity | Description |
 |---|---|---|
 | LB1001 | Error | More than one command handler is registered for the same command type. |
-| LB1002 | Warning | More than one event handler handles the same event with overlapping routing tags. |
 | LB1003 | Warning | A query handler depends on a side-effecting mediator or durable writer. |
 | LB1004 | Error | A command that implements `ICommand<TResult>` is stored through `IInbox.AddAsync`. |
 | LB1005 | Error | An open generic handler exposes an unsupported number of type parameters. |
-| LB1006 | Warning | Two handlers for the same message and pipeline stage share the same priority value. |
 | LB1007 | Warning | A handled command or event type lacks durable contract registration. |
+| LB1008 | Error | A command type has no main command handler in the compilation. |
+| LB1009 | Error | A query type has no main query handler in the compilation. |
+| LB1010 | Error | More than one query handler is registered for the same query type. |
 
 ## LB1001 Duplicate command handler
 
@@ -37,22 +38,9 @@ public sealed class SecondHandler : ICommandHandler<CreateUserCommand> { /* ... 
 
 **Fix:** Keep one handler or merge the logic into a single class.
 
-## LB1002 Duplicate event handler routing
-
-Event handlers may coexist for the same event only when their routing tags do not overlap. Untagged handlers always overlap with each other.
-
-**Invalid**
-
-```csharp
-public sealed class AuditHandler : IEventHandler<OrderCreated> { /* ... */ }
-public sealed class MetricsHandler : IEventHandler<OrderCreated> { /* ... */ }
-```
-
-**Fix:** Apply distinct `[HandlerTag]` or `[HandlerTags]` values, or merge the handlers.
-
 ## LB1003 Query handler impurity
 
-Query handlers should be side-effect free. The analyzer reports constructor, field, or property dependencies on:
+Query handlers should be side-effect free. The analyzer reports impure types injected through the handler constructor on:
 
 - `ICommandMediator`
 - `IEventMediator` or `IEventPublisher`
@@ -86,22 +74,6 @@ public sealed class InvalidLogger<TCommand, TContext> : ICommandPreHandler<TComm
 
 **Fix:** Reduce the handler to one type parameter or register a closed generic handler instead.
 
-## LB1006 Handler priority conflict
-
-When two handlers for the same message type and pipeline stage share a priority value, execution order is undefined.
-
-**Invalid**
-
-```csharp
-[HandlerPriority(1)]
-public sealed class FirstValidation : ICommandPreHandler<CreateUserCommand> { /* ... */ }
-
-[HandlerPriority(1)]
-public sealed class SecondValidation : ICommandPreHandler<CreateUserCommand> { /* ... */ }
-```
-
-**Fix:** Assign distinct `[HandlerPriority]` values when order matters.
-
 ## LB1007 Missing message contract registration
 
 Commands and events that are handled in the application and may be stored in the inbox or outbox need a durable contract registration.
@@ -120,6 +92,43 @@ public sealed record ProcessPaymentCommand(int PaymentId) : ICommand;
 ```
 
 **Fix:** Add `[MessageContract("name", version)]` to the message type or call `Contracts.Register<TMessage>(...)` during module setup.
+
+## LB1008 Missing command handler
+
+Each concrete command type needs exactly one main handler in the project. A handler registered for a base command type or an open generic `ICommandHandler<TCommand>` also satisfies this rule.
+
+**Invalid**
+
+```csharp
+public sealed record CreateUserCommand(string Name) : ICommand;
+```
+
+**Fix:** Add `ICommandHandler<CreateUserCommand>` or register a handler for a base type that covers the command.
+
+## LB1009 Missing query handler
+
+Each concrete query type needs exactly one main handler in the project. A handler registered for a base query type or an open generic `IQueryHandler<TQuery, TResult>` also satisfies this rule.
+
+**Invalid**
+
+```csharp
+public sealed record GetUserQuery(int UserId) : IQuery<string>;
+```
+
+**Fix:** Add `IQueryHandler<GetUserQuery, string>` or register a handler for a base type that covers the query.
+
+## LB1010 Duplicate query handler
+
+LiteBus allows exactly one main query handler per query type.
+
+**Invalid**
+
+```csharp
+public sealed class FirstGetUserQueryHandler : IQueryHandler<GetUserQuery, string> { /* ... */ }
+public sealed class SecondGetUserQueryHandler : IQueryHandler<GetUserQuery, string> { /* ... */ }
+```
+
+**Fix:** Keep one handler or merge the logic into a single class.
 
 ## Suppressing diagnostics
 

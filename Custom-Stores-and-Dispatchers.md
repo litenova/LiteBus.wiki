@@ -93,7 +93,7 @@ public sealed class BrokerOutboxDispatcher : IOutboxDispatcher
 
 ## Registering custom implementations
 
-Register your store roles and dispatcher in DI before processor hosting, in place of the PostgreSQL package:
+Register your store roles and dispatcher in DI before enabling processor background services, in place of the PostgreSQL package:
 
 ```csharp
 builder.Services.AddSingleton<ICommandInboxWriter, MyInboxStore>();
@@ -116,4 +116,4 @@ Hold these and the processor's at-least-once behavior and retry logic work uncha
 
 ## Next
 
-Read [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) to run the workers that drive these roles, then [Troubleshooting](https://github.com/litenova/LiteBus/wiki/Troubleshooting) for the exceptions a store or dispatcher can surface.
+Read [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services) to run the workers that drive these roles, then [Troubleshooting](https://github.com/litenova/LiteBus/wiki/Troubleshooting) for the exceptions a store or dispatcher can surface.

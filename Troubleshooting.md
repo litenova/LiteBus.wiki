@@ -80,7 +80,7 @@ Fix: set explicit priorities, or switch event execution to `Sequential`. See [Ha
 
 Thrown by the hosting dependency validators when a processor host is registered without its required store or module. The host has nothing to drive.
 
-Fix: register the module and a store before processor hosting, in the documented order. For PostgreSQL with `EnsureSchemaCreationOnStartup`, register schema hosting before processor hosting. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+Fix: register the module and a store before enabling processor background services, in the documented order. For PostgreSQL with `EnsureSchemaCreationOnStartup`, schema initialization runs before processor background services start. See [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services).
 
 ## PostgreSQL integration tests reported as skipped
 

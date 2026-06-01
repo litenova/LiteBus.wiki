@@ -125,4 +125,4 @@ Command handlers can change state and publish domain events. Query handlers shou
 
 ## Next
 
-Read [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) to create the store tables, then [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting) to run the background workers.
+Read [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/PostgreSQL-Schema-Management) to create the store tables, then [Hosted services](https://github.com/litenova/LiteBus/wiki/Hosted-services) to run the background workers.

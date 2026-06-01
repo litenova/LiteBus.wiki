@@ -127,20 +127,19 @@ inbox.UseProcessorOptions(new InboxProcessorOptions
 
 When attempts are exhausted, the processor moves the envelope to dead-letter state.
 
-## Processor hosting
+## Processor background service
 
-`IInboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
+`IInboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host loop, enable the inbox processor on the inbox module builder:
 
 ```csharp
 liteBus.AddInboxModule(inbox =>
 {
     inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 100 });
+    inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
-
-liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
-Optional: `AddHealthChecks().AddLiteBusInboxProcessor()`. Register storage and dispatch before starting the host. See [Processor Hosting](https://github.com/litenova/LiteBus/wiki/Processor-Hosting).
+Register storage and dispatch before starting the host. See [Hosted services](Hosted-services.md).
 
 ## Next
 
