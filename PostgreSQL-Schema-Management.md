@@ -368,7 +368,7 @@ liteBus.AddOutboxModule(outbox =>
 });
 ```
 
-Schema initializers implement `IBackgroundServiceStartupInitializer` and run sequentially before processor loops. Register storage modules before inbox or outbox modules so schema ensure/validate completes first. See [Hosted services](Hosted-services.md).
+Schema initializers implement `IStartupTask` and run sequentially before processor loops. Register storage modules before inbox or outbox modules so schema ensure/validate completes first. See [Hosted services](Hosted-services.md).
 
 ## Entity Framework Core storage
 
