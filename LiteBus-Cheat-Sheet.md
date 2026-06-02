@@ -175,7 +175,7 @@ builder.Services.AddLiteBus(liteBus =>
         postgres.UseOptions(new PostgreSqlInboxStoreOptions
         {
             SchemaName = "app",
-            TableName  = "litebus_inbox_commands"
+            TableName  = "litebus_inbox_messages"
         });
         postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlInboxSchemaInitializer
     });

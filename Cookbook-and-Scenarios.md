@@ -462,7 +462,7 @@ builder.Services.AddLiteBus(lb =>
 });
 ```
 
-Copy `GetModelBuilderConfiguration()` from the EF storage package into your migrations. See [Outbox EntityFrameworkCore Storage](Outbox-EntityFrameworkCore-Storage.md).
+Apply `OutboxEntityFrameworkCoreModelExtensions.GetModelBuilderConfiguration()` in `OnModelCreating` so your migrations match `EfCoreOutboxStore`. See [Outbox EntityFrameworkCore Storage](Outbox-EntityFrameworkCore-Storage.md).
 
 **Result**: Outbox rows live in EF-managed tables. The event dispatcher replays stored events into local `IEventPublisher` handlers.
 

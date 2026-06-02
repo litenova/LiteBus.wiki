@@ -76,7 +76,7 @@ When object names differ from LiteBus defaults, call `GetCreateScript` or `GetUp
 var options = new PostgreSqlInboxStoreOptions
 {
     SchemaName = "app",
-    TableName = "litebus_inbox_commands"
+    TableName = "litebus_inbox_messages"
 };
 
 var ddl = PostgreSqlInboxSchema.GetCreateScript(options);
@@ -141,7 +141,7 @@ If you contribute to LiteBus, keep SQL paths stable. The loader resolves `{Assem
 | Token | Example rendered value | Used in |
 | --- | --- | --- |
 | `{{QuotedSchemaName}}` | `"app"` | Store table create scripts |
-| `{{QualifiedTableName}}` | `"app"."litebus_inbox_commands"` | Store DDL and v2 upgrade |
+| `{{QualifiedTableName}}` | `"app"."litebus_inbox_messages"` | Store DDL and inbox/outbox upgrade scripts |
 | `{{QuotedMetadataSchemaName}}` | `"app"` | Metadata table create |
 | `{{QualifiedMetadataTableName}}` | `"app"."litebus_schema_versions"` | Metadata DDL |
 | `{{IdempotencyIndexName}}` | quoted index name | Inbox only |
@@ -203,7 +203,7 @@ Both inbox and outbox share the same option shape through `PostgreSqlSchemaStore
 | Option | Default | Purpose |
 | --- | --- | --- |
 | `SchemaName` | `public` | PostgreSQL schema for the store table |
-| `TableName` | `litebus_inbox_commands` / `litebus_outbox_messages` | Store table name |
+| `TableName` | `litebus_inbox_messages` / `litebus_outbox_messages` | Store table name |
 | `MetadataSchemaName` | `public` | Schema for the version metadata table |
 | `MetadataTableName` | `litebus_schema_versions` | Version metadata table name |
 | `EnsureSchemaCreationOnStartup` | `false` | Run `EnsureAsync` inside `PostgreSql*SchemaInitializer` when the host starts |
@@ -219,7 +219,7 @@ Example with custom object names and logging:
 postgres.UseOptions(new PostgreSqlInboxStoreOptions
 {
     SchemaName = "messaging",
-    TableName = "command_inbox",
+    TableName = "app_inbox",
     MetadataSchemaName = "messaging",
     MetadataTableName = "litebus_schema_versions",
     Logger = new ConsolePostgreSqlSchemaLogger()
@@ -279,7 +279,7 @@ One metadata table serves all LiteBus store tables in the database. Each inbox o
 
 | Component | Version | Notes |
 | --- | --- | --- |
-| Inbox | **2** | v1 initial table; v2 adds nullable `trace_context jsonb` reserved for future tracing metadata |
+| Inbox | **3** | v1 initial table; v2 adds nullable `trace_context jsonb`; v3 renames `command_id` → `message_id` and default table `litebus_inbox_commands` → `litebus_inbox_messages` when present |
 | Outbox | **2** | v1 initial table; v2 adds nullable `trace_context jsonb` reserved for future tracing metadata |
 
 Constants: `PostgreSqlInboxSchema.CurrentSchemaVersion` and `PostgreSqlOutboxSchema.CurrentSchemaVersion`.
@@ -377,11 +377,13 @@ LiteBus ships EF Core inbox and outbox stores for applications that already use 
 | Topic | PostgreSQL Npgsql store | EF Core store |
 | --- | --- | --- |
 | Schema ownership | Migration-owned SQL, `EnsureAsync`, or opt-in host bootstrap | Application EF migrations |
-| Default table | `public.litebus_inbox_commands` / `public.litebus_outbox_messages` | Same defaults via `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` |
+| Default table | `public.litebus_inbox_messages` / `public.litebus_outbox_messages` | Same defaults via `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` |
 | Column mapping | Canonical `.sql` files | `GetModelBuilderConfiguration()` on `InboxMessageEntity` / `OutboxMessageEntity` |
-| Table schema version | `CurrentSchemaVersion` (2) with `trace_context` | Align migrations with version 2 when sharing a database with Npgsql stores |
+| Table schema version | Inbox **3** (outbox **2**); inbox v3 upgrade via `GetUpgradeScript(2, 3)` | Align EF migrations with inbox v3 / outbox v2 when sharing a database with Npgsql stores |
 
-The built-in EF fluent configuration maps the same snake_case column names as the PostgreSQL scripts, including optional `trace_context` as `jsonb`. Stores do not read `trace_context` yet. If you created migrations before version 2, add the column in a new migration (same as `add_trace_context_column.sql`).
+The built-in EF fluent configuration maps the same snake_case column names as the PostgreSQL scripts. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` when you want `payload` and optional `trace_context` mapped as `jsonb` on PostgreSQL; other providers use their own JSON column types (see [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md)). Stores do not read `trace_context` yet. If you created migrations before version 2, add the column in a new migration (same as `add_trace_context_column.sql`).
+
+When using EF Core storage, pass the same `SchemaName` and `TableName` to `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` and to `GetModelBuilderConfiguration()` so lease SQL and migrations target the same table.
 
 See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) and [Outbox Entity Framework Core Storage](Outbox-EntityFrameworkCore-Storage.md).
 

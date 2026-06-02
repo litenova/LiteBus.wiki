@@ -18,6 +18,7 @@ v6 restructures durable messaging into orthogonal packages and completes neutral
 | Package | Role |
 | --- | --- |
 | `LiteBus.Storage.PostgreSql` | Shared PostgreSQL schema helpers |
+| `LiteBus.Storage.EntityFrameworkCore` | Shared EF Core relational leasing SQL and model helpers |
 | `LiteBus.Inbox.Storage.PostgreSql` | Npgsql inbox store |
 | `LiteBus.Outbox.Storage.PostgreSql` | Npgsql outbox store |
 | `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store ([docs](Inbox-EntityFrameworkCore-Storage.md)) |
@@ -71,7 +72,7 @@ These items extend the v6 reliability platform. Scope is CQRS infrastructure onl
 
 ### v6 naming consistency
 
-Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`). In-process mediator dispatch targets use `*.Dispatch.InProcess` (for example `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.InProcess`).
+Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`). In-process mediator dispatch targets use `*.Dispatch.InProcess` (for example `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.InProcess`). Inbox PostgreSQL and EF Core stores default to `litebus_inbox_messages` with primary key column `message_id`, aligned with outbox storage naming.
 
 ### Storage and persistence
 

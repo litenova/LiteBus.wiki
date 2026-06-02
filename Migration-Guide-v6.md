@@ -272,8 +272,22 @@ Reference the analyzer package to catch duplicate handlers, query impurity, and 
 
 See [Analyzers](Analyzers.md) for rule IDs and severities.
 
+## Step 10: Rename inbox storage table and column (breaking)
+
+Early v6 releases used command-oriented PostgreSQL and EF defaults (`litebus_inbox_commands`, `command_id`). Current defaults match the neutral outbox layout (`litebus_inbox_messages`, `message_id`).
+
+If you deployed with the interim names, apply a migration before upgrading to a package that expects the neutral defaults:
+
+```sql
+ALTER TABLE public.litebus_inbox_commands RENAME TO litebus_inbox_messages;
+ALTER TABLE public.litebus_inbox_messages RENAME COLUMN command_id TO message_id;
+```
+
+When you use custom schema or table names, set the same values on `PostgreSqlInboxStoreOptions` / `EfCoreInboxStoreOptions` and on `GetModelBuilderConfiguration()` so lease SQL and EF migrations stay aligned. See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md).
+
 ## Checklist
 
+- Rename inbox store table and primary key column to `litebus_inbox_messages` / `message_id`, or override store options and keep migrations aligned.
 - Replace `ICommandScheduler` with `IInbox` and `ScheduleAsync` with `AddAsync`.
 - Replace `IIntegrationOutbox` / `IOutboxWriter` with `IOutbox`.
 - Rename `CommandScheduleOptions` → `InboxOptions` and `OutboxOptions.MessageId` → `OutboxOptions.Id`.

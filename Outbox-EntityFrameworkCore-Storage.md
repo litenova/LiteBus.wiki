@@ -40,7 +40,7 @@ builder.Services.AddLiteBus(liteBus =>
 | --- | --- |
 | `message_id` | Primary key (`Guid`, application-assigned) |
 | `contract_name`, `contract_version` | Stable message contract |
-| `payload` | `jsonb` serialized event |
+| `payload` | JSON serialized event (store type depends on provider; see below) |
 | `topic` | Optional routing hint for external dispatchers |
 | `created_at`, `visible_after`, `attempt_count`, `status` | Scheduling and lifecycle |
 | `lease_owner`, `lease_expires_at` | Processor leasing |
@@ -51,9 +51,42 @@ Indexes: composite index on `(status, visible_after, lease_expires_at, created_a
 
 Override names with `EfCoreOutboxStoreOptions` when needed.
 
+## Provider-specific model configuration
+
+Pass `EfCoreStorageProvider` to `GetModelBuilderConfiguration()` so payload and trace columns use the correct store types. On PostgreSQL, pass `EfCoreStorageProvider.PostgreSql` so EF maps `payload` as `jsonb`; omitting the provider leaves payload as plain text and inserts fail against LiteBus PostgreSQL tables (`42804: column "payload" is of type jsonb but expression is of type text`).
+
+```csharp
+protected override void OnModelCreating(ModelBuilder modelBuilder)
+{
+    var outboxOptions = new EfCoreOutboxStoreOptions();
+
+    if (Database.IsNpgsql())
+    {
+        modelBuilder.GetModelBuilderConfiguration(outboxOptions, EfCoreStorageProvider.PostgreSql);
+        return;
+    }
+
+    modelBuilder.GetModelBuilderConfiguration(outboxOptions);
+}
+```
+
+See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) for the full provider column-type table. SQL Server apps should set `SchemaName = "dbo"` in store options so raw lease SQL matches your migrations.
+
+Supported leasing providers match inbox EF storage: PostgreSQL, SQL Server, MySQL (Pomelo), and the in-memory provider for tests. SQLite is not supported for concurrent processor leasing.
+
+## Align store options with your EF model
+
+Pass the same `EfCoreOutboxStoreOptions` schema and table names to `GetModelBuilderConfiguration()` in `OnModelCreating` as you register through `AddEfCoreOutboxStorage`. See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) for the same pitfall on inbox storage.
+
+## Processing notes
+
+`EfCoreOutboxStore` reloads rows after insert when the store normalizes JSON payloads. Leasing uses the same multi-provider skip-locked SQL as `EfCoreInboxStore`.
+
+Register dispatchers before `EnableOutboxProcessor()`.
+
 ## Alignment with PostgreSQL `CurrentSchemaVersion`
 
-`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **2**. Version 2 adds nullable `trace_context jsonb`. The shipped EF fluent configuration maps `trace_context` as optional `jsonb`; `EfCoreOutboxStore` does not read or write it yet.
+`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **2**. Version 2 adds nullable `trace_context`. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` so the fluent model maps `trace_context` as optional `jsonb`. `EfCoreOutboxStore` does not read or write it yet.
 
 Add the column in your migration when you need the same physical schema as LiteBus PostgreSQL scripts:
 
@@ -65,12 +98,6 @@ migrationBuilder.AddColumn<string>(
     type: "jsonb",
     nullable: true);
 ```
-
-## Processing notes
-
-`EfCoreOutboxStore` reloads rows after insert on PostgreSQL so returned payloads match `jsonb` normalization. Leasing uses `FOR UPDATE SKIP LOCKED` with your configured qualified table name.
-
-Register dispatchers before `EnableOutboxProcessor()`.
 
 ## Related docs
 
