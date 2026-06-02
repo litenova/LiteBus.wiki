@@ -128,12 +128,13 @@ See [PostgreSQL Schema Management](https://github.com/litenova/LiteBus/wiki/Post
 // Option A: explicit bootstrap during startup or a deploy job
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellationToken);
 
-// Option B: opt-in host bootstrap — EnsureSchemaCreationOnStartup registers PostgreSqlOutboxSchemaInitializer
+// Option B: opt-in host bootstrap — EnableSchemaInitialization (default) registers PostgreSqlOutboxSchemaInitializer;
+// EnsureSchemaCreationOnStartup() makes the initializer run EnsureAsync on startup
 liteBus.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
-    // postgres.DisableSchemaInitialization(); // when DDL is migration-owned
+    // postgres.DisableSchemaInitialization(); // when DDL is migration-owned and you want no schema hosted service
 });
 ```
 

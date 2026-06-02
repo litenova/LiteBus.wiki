@@ -20,12 +20,12 @@ v6 restructures durable messaging into orthogonal packages and completes neutral
 | `LiteBus.Storage.PostgreSql` | Shared PostgreSQL schema helpers |
 | `LiteBus.Inbox.Storage.PostgreSql` | Npgsql inbox store |
 | `LiteBus.Outbox.Storage.PostgreSql` | Npgsql outbox store |
-| `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store |
-| `LiteBus.Outbox.Storage.EntityFrameworkCore` | EF Core outbox store |
+| `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store ([docs](Inbox-EntityFrameworkCore-Storage.md)) |
+| `LiteBus.Outbox.Storage.EntityFrameworkCore` | EF Core outbox store ([docs](Outbox-EntityFrameworkCore-Storage.md)) |
 | `LiteBus.Inbox.Storage.InMemory` | In-memory inbox store for tests |
 | `LiteBus.Outbox.Storage.InMemory` | In-memory outbox store for tests |
 
-Schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript`), explicit bootstrap (`EnsureAsync`), opt-in host bootstrap, version metadata, advisory-locked upgrades, and startup validation.
+PostgreSQL schema helpers support migration-owned DDL (`GetCreateScript`, `GetUpgradeScript`), explicit bootstrap (`EnsureAsync`), opt-in host bootstrap (`EnableSchemaInitialization` plus `EnsureSchemaCreationOnStartup`), version metadata, advisory-locked upgrades, and `ValidateAsync` (after ensure on the host, or standalone in deploy jobs). EF Core stores use application migrations; see the EF storage docs linked above.
 
 ### Dispatch adapters (implemented)
 

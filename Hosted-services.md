@@ -43,9 +43,31 @@ liteBus.AddOutboxInProcessDispatcher();
 
 ## PostgreSQL schema bootstrap
 
-`AddPostgreSqlInboxStorage` and `AddPostgreSqlOutboxStorage` register `PostgreSqlInboxSchemaInitializer` / `PostgreSqlOutboxSchemaInitializer` by default when `EnsureSchemaCreationOnStartup` is enabled on store options.
+`AddPostgreSqlInboxStorage` and `AddPostgreSqlOutboxStorage` register `PostgreSqlInboxSchemaInitializer` / `PostgreSqlOutboxSchemaInitializer` as `IBackgroundServiceStartupInitializer` when `EnableSchemaInitialization` is enabled on the storage builder (the default).
 
-Disable with `postgres.DisableSchemaInitialization()` on the storage builder.
+```csharp
+liteBus.AddPostgreSqlInboxStorage(postgres =>
+{
+    postgres.UseDataSource(dataSource);
+    postgres.EnsureSchemaCreationOnStartup(); // sets EnsureSchemaCreationOnStartup = true
+});
+```
+
+The generic host runs startup initializers sequentially before processor or ingress loops. When `EnsureSchemaCreationOnStartup` is `true`, the initializer calls `EnsureAsync`. When `ValidateSchemaCreationOnStartup` is `true` (the default), it calls `ValidateAsync`, including validate-only startup when ensure is `false`. Disable the background service with `postgres.DisableSchemaInitialization()` when you manage DDL externally. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
+
+## Registration order
+
+Register storage (and dispatchers) before enabling processor loops so dependencies exist when modules build:
+
+```csharp
+liteBus.AddPostgreSqlInboxStorage(/* ... */);
+liteBus.AddInboxInProcessDispatcher();
+liteBus.AddInboxModule(inbox => inbox.EnableInboxProcessor(/* ... */));
+```
+
+The same pattern applies to outbox: storage, dispatcher, then `EnableOutboxProcessor`.
+
+Startup initializers (`IBackgroundServiceStartupInitializer`, including PostgreSQL schema initializers) run sequentially in registration order before continuous background services such as inbox or outbox processors start. Register storage modules before processor modules so schema work completes first. Other `IBackgroundService` loops wait on a startup gate until initializers finish.
 
 ## AMQP inbox ingress
 

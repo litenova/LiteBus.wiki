@@ -175,7 +175,7 @@ Use this for internal services, prototypes, and test environments where a migrat
 
 ### 3. Opt-in host schema creation
 
-Enable automatic schema creation when the generic host starts. Set `EnsureSchemaCreationOnStartup` on store options; `AddPostgreSqlInboxStorage` registers `PostgreSqlInboxSchemaInitializer` by default.
+Enable automatic schema creation when the generic host starts. Call `EnsureSchemaCreationOnStartup()` on the storage builder (or set `EnsureSchemaCreationOnStartup = true` on store options). `AddPostgreSqlInboxStorage` registers `PostgreSqlInboxSchemaInitializer` whenever `EnableSchemaInitialization` is enabled (the default).
 
 ```csharp
 builder.Services.AddLiteBus(liteBus =>
@@ -194,7 +194,7 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-The schema initializer no-ops when `EnsureSchemaCreationOnStartup` is `false`. Disable it with `postgres.DisableSchemaInitialization()` when you manage DDL externally.
+When `EnsureSchemaCreationOnStartup` is `false`, the initializer skips `EnsureAsync` but still runs `ValidateAsync` when `ValidateSchemaCreationOnStartup` is `true`. Use `postgres.DisableSchemaInitialization()` when you do not want the hosted initializer at all.
 
 ## Configuration Options
 
@@ -206,9 +206,12 @@ Both inbox and outbox share the same option shape through `PostgreSqlSchemaStore
 | `TableName` | `litebus_inbox_commands` / `litebus_outbox_messages` | Store table name |
 | `MetadataSchemaName` | `public` | Schema for the version metadata table |
 | `MetadataTableName` | `litebus_schema_versions` | Version metadata table name |
-| `EnsureSchemaCreationOnStartup` | `false` | Run `EnsureAsync` when the host starts |
-| `ValidateSchemaCreationOnStartup` | `true` | Run `ValidateAsync` after schema creation on startup |
+| `EnsureSchemaCreationOnStartup` | `false` | Run `EnsureAsync` inside `PostgreSql*SchemaInitializer` when the host starts |
+| `ValidateSchemaCreationOnStartup` | `true` | Run `ValidateAsync` in the initializer when enabled, including validate-only when ensure is `false` |
+| `ValidateIndexesOnStartup` | `true` | When validation runs, also verify required store indexes exist |
 | `Logger` | `null` | Optional `IPostgreSqlSchemaLogger` for schema operations |
+
+When `ValidateSchemaCreationOnStartup` is `true`, the initializer runs `ValidateAsync` even if `EnsureSchemaCreationOnStartup` is `false` (validate-only startup). When both are enabled, ensure runs first, then validation.
 
 Example with custom object names and logging:
 
@@ -272,7 +275,7 @@ Primary key: `(component, schema_name, table_name)`.
 
 One metadata table serves all LiteBus store tables in the database. Each inbox or outbox table you configure gets its own row.
 
-## Current Schema Versions (v5.0)
+## Current Schema Versions
 
 | Component | Version | Notes |
 | --- | --- | --- |
@@ -281,7 +284,11 @@ One metadata table serves all LiteBus store tables in the database. Each inbox o
 
 Constants: `PostgreSqlInboxSchema.CurrentSchemaVersion` and `PostgreSqlOutboxSchema.CurrentSchemaVersion`.
 
-The store implementations do not read `trace_context` yet. The column exists so future LiteBus releases can add tracing metadata without another immediate breaking DDL change.
+The Npgsql store implementations do not read `trace_context` yet. The column exists so future LiteBus releases can add tracing metadata without another immediate breaking DDL change.
+
+### Indexes: ensure vs validate
+
+`EnsureAsync` runs the idempotent `ensure_indexes` script after create or upgrade so required indexes exist. `ValidateAsync` checks that the table exists, required columns for `CurrentSchemaVersion` are present, and metadata (or inferred column shape) matches the expected version. It does not verify individual index definitions. Missing indexes surface at runtime through slow queries or lease contention, not through `ValidateAsync`.
 
 ## API Reference
 
@@ -341,10 +348,11 @@ If metadata says version **2** but a column was removed manually, `EnsureAsync` 
 
 ## Registration Order With Background Services
 
-Schema creation must finish before inbox or outbox processors lease rows. Register modules in this order:
+Register storage and dispatchers before processor modules so dependencies resolve during module build:
 
 ```csharp
 liteBus.AddPostgreSqlInboxStorage(/* EnsureSchemaCreationOnStartup when needed */);
+liteBus.AddInboxInProcessDispatcher();
 liteBus.AddInboxModule(inbox =>
 {
     /* contracts */
@@ -352,6 +360,7 @@ liteBus.AddInboxModule(inbox =>
 });
 
 liteBus.AddPostgreSqlOutboxStorage(/* EnsureSchemaCreationOnStartup when needed */);
+liteBus.AddOutboxInProcessDispatcher();
 liteBus.AddOutboxModule(outbox =>
 {
     /* contracts */
@@ -359,7 +368,22 @@ liteBus.AddOutboxModule(outbox =>
 });
 ```
 
-`PostgreSqlInboxSchemaInitializer` and `PostgreSqlOutboxSchemaInitializer` complete `StartAsync` before processor background services begin leasing rows.
+Schema initializers implement `IBackgroundServiceStartupInitializer` and run sequentially before processor loops. Register storage modules before inbox or outbox modules so schema ensure/validate completes first. See [Hosted services](Hosted-services.md).
+
+## Entity Framework Core storage
+
+LiteBus ships EF Core inbox and outbox stores for applications that already use `DbContext` and migrations. EF apps own all DDL; LiteBus does not register `PostgreSql*SchemaInitializer` for EF storage.
+
+| Topic | PostgreSQL Npgsql store | EF Core store |
+| --- | --- | --- |
+| Schema ownership | Migration-owned SQL, `EnsureAsync`, or opt-in host bootstrap | Application EF migrations |
+| Default table | `public.litebus_inbox_commands` / `public.litebus_outbox_messages` | Same defaults via `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` |
+| Column mapping | Canonical `.sql` files | `GetModelBuilderConfiguration()` on `InboxMessageEntity` / `OutboxMessageEntity` |
+| Table schema version | `CurrentSchemaVersion` (2) with `trace_context` | Align migrations with version 2 when sharing a database with Npgsql stores |
+
+The built-in EF fluent configuration maps the same snake_case column names as the PostgreSQL scripts, including optional `trace_context` as `jsonb`. Stores do not read `trace_context` yet. If you created migrations before version 2, add the column in a new migration (same as `add_trace_context_column.sql`).
+
+See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) and [Outbox Entity Framework Core Storage](Outbox-EntityFrameworkCore-Storage.md).
 
 ## Manual Deploy Job Example
 
