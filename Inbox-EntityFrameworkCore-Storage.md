@@ -2,7 +2,7 @@
 
 
 
-`LiteBus.Inbox.Storage.EntityFrameworkCore` provides `EfCoreInboxStore`, which implements `IInboxStore`, `IInboxLeaseStore`, and `IInboxStateStore` on a single `DbContext`.
+`modules.Inbox.Storage.EntityFrameworkCore` provides `EfCoreInboxStore`, which implements `IInboxStore`, `IInboxLeaseStore`, and `IInboxStateStore` on a single `DbContext`.
 
 
 
@@ -24,15 +24,15 @@ For PostgreSQL-backed apps that use raw Npgsql inbox storage instead, see [Postg
 
 ```csharp
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 
 {
 
-    liteBus.AddEfCoreInboxStorage(options => options.UseDbContext<AppDbContext>());
+    modules.AddEfCoreInboxStorage(options => options.UseDbContext<AppDbContext>());
 
 
 
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
 
     {
 
@@ -44,7 +44,7 @@ builder.Services.AddLiteBus(liteBus =>
 
 
 
-    liteBus.AddInboxInProcessDispatcher();
+    modules.AddInboxInProcessDispatcher();
 
 });
 
@@ -106,7 +106,7 @@ Override names with `EfCoreInboxStoreOptions`:
 
 ```csharp
 
-liteBus.AddEfCoreInboxStorage(options =>
+modules.AddEfCoreInboxStorage(options =>
 
 {
 

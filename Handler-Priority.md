@@ -15,7 +15,7 @@ This feature replaces the `[HandlerOrder]` attribute from versions prior to v4.0
 Apply the `[HandlerPriority]` attribute to any handler class.
 
 ```csharp
-using LiteBus.Messaging.Abstractions;
+using modules.Messaging.Abstractions;
 
 [HandlerPriority(1)]
 public class MyFirstHandler : ICommandPreHandler<MyCommand>

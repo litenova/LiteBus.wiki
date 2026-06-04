@@ -8,7 +8,7 @@ This page defines the terms used across the LiteBus wiki. Each entry gives a one
 | Command | A message expressing an intention to change state. Resolves to exactly one main handler. See [Command Module](https://github.com/litenova/LiteBus/wiki/Command-Module). |
 | Query | A message that reads state and returns a result. Resolves to exactly one main handler. See [Query Module](https://github.com/litenova/LiteBus/wiki/Query-Module). |
 | Event | A message reporting a fact. Broadcasts to every matching handler, or none. Can be a plain CLR object. See [Event Module](https://github.com/litenova/LiteBus/wiki/Event-Module). |
-| Message | Any command, query, or event mediated by LiteBus. |
+| Message | Any command, query, or event mediated by modules. |
 | Handler | A class that processes a message. The single class that does the work is the main handler. |
 
 ## Pipeline

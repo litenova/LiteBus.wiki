@@ -7,15 +7,15 @@ The InMemory storage packages implement all three store roles (`IInboxStore` / `
 ### Inbox unit test setup
 
 ```csharp
-services.AddLiteBus(lb =>
+services.AddLiteBus(modules =>
 {
-    lb.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
-    lb.AddInboxModule(inbox =>
+    modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
     });
-    lb.AddInMemoryInboxStorage();
-    lb.AddInboxInProcessDispatcher();
+    modules.AddInMemoryInboxStorage();
+    modules.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -24,15 +24,15 @@ Resolve `IInbox`, call `AddAsync`, then resolve `IInboxProcessor` and call `Proc
 ### Outbox unit test setup
 
 ```csharp
-services.AddLiteBus(lb =>
+services.AddLiteBus(modules =>
 {
-    lb.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
-    lb.AddOutboxModule(outbox =>
+    modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
     });
-    lb.AddInMemoryOutboxStorage();
-    lb.AddOutboxInProcessDispatcher();
+    modules.AddInMemoryOutboxStorage();
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -48,12 +48,12 @@ services.AddSingleton<TimeProvider>(new ManualTimeProvider(DateTimeOffset.UtcNow
 
 ## Shared Store Contract Tests
 
-`LiteBus.Storage.Testing` defines abstract `InboxStoreContractTests` and `OutboxStoreContractTests` suites. `LiteBus.Inbox.Storage.InMemory.UnitTests` inherits the inbox contract tests against `InMemoryInboxStore`, covering append, idempotency, leasing, completion, retry visibility, dead-letter, lease expiry reclaim, and concurrent disjoint leases.
+`modules.Storage.Testing` defines abstract `InboxStoreContractTests` and `OutboxStoreContractTests` suites. `modules.Inbox.Storage.InMemory.UnitTests` inherits the inbox contract tests against `InMemoryInboxStore`, covering append, idempotency, leasing, completion, retry visibility, dead-letter, lease expiry reclaim, and concurrent disjoint leases.
 
 Run the inbox in-memory store tests without Docker:
 
 ```bash
-dotnet test tests/LiteBus.Inbox.Storage.InMemory.UnitTests/LiteBus.Inbox.Storage.InMemory.UnitTests.csproj
+dotnet test tests/modules.Inbox.Storage.InMemory.UnitTests/modules.Inbox.Storage.InMemory.UnitTests.csproj
 ```
 
 ## PostgreSQL Integration Tests
@@ -79,11 +79,11 @@ await container.StartAsync();
 
 var dataSource = NpgsqlDataSource.Create(container.GetConnectionString());
 
-services.AddLiteBus(lb =>
+services.AddLiteBus(modules =>
 {
-    lb.AddInboxModule(inbox => inbox.Contracts.Register<MyCommand>("my.command", 1));
-    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxInProcessDispatcher();
+    modules.AddInboxModule(inbox => inbox.Contracts.Register<MyCommand>("my.command", 1));
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -96,34 +96,28 @@ AMQP dispatch and ingress tests use Testcontainers with:
 
 The same test suite runs against both images because both speak AMQP 0.9.1 through `RabbitMQ.Client`.
 
-Tests cover publish, consume, ack, nack/requeue, and connection recovery in `LiteBus.Amqp.IntegrationTests`, `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests`, and `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`.
+Tests cover publish, consume, ack, nack/requeue, and connection recovery in `modules.Amqp.IntegrationTests`, `modules.Outbox.Dispatch.Amqp.IntegrationTests`, and `modules.Inbox.Ingress.Amqp.IntegrationTests`.
 
 ## Mediator Integration Tests
 
-For command and query pipeline tests without durable storage, see [Testing LiteBus](Testing-LiteBus). That page covers handler unit tests, full pipeline integration tests, and the `MessageRegistryAccessor.Instance.Clear()` workaround for `WebApplicationFactory`.
+For command and query pipeline tests without durable storage, see [Testing LiteBus](Testing-LiteBus). That page covers handler unit tests, full pipeline integration tests, and `WebApplicationFactory` guidance.
 
 ## WebApplicationFactory Isolation
 
-When multiple integration tests host the same process, clear the static message registry between factory instances:
-
-```csharp
-MessageRegistryAccessor.Instance.Clear();
-```
-
-Without this call, stale handler registrations from a previous test host can cause intermittent `InvalidOperationException` failures.
+Each `AddLiteBus` call creates a dedicated `IMessageRegistry` for that module configuration. Register handlers inside each `WebApplicationFactory` instance's `ConfigureTestServices` so factories do not share registrations. See [Testing LiteBus](Testing-LiteBus) for examples.
 
 ## Code coverage
 
 Collect line coverage for shipping libraries under `src/` (tests and samples are excluded):
 
 ```bash
-dotnet test LiteBus.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings
+dotnet test modules.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings
 ```
 
 Unit tests only (no Docker):
 
 ```bash
-dotnet test LiteBus.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings --filter "FullyQualifiedName!~IntegrationTests"
+dotnet test modules.slnx --collect:"XPlat Code Coverage" --results-directory ./coverage --settings coverlet.runsettings --filter "FullyQualifiedName!~IntegrationTests"
 ```
 
 On Windows, `scripts/run-coverage.ps1` runs the same command and writes a summary under `coverage/report/` via ReportGenerator. Use `-UnitTestsOnly` to skip integration tests when Docker is unavailable.

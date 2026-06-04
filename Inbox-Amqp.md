@@ -1,31 +1,31 @@
 # Inbox AMQP Dispatch
 
-Use `LiteBus.Inbox.Dispatch.Amqp` when inbox processing should forward leased envelopes to a remote worker through RabbitMQ, LavinMQ, or any other AMQP 0.9.1 broker.
+Use `modules.Inbox.Dispatch.Amqp` when inbox processing should forward leased envelopes to a remote worker through RabbitMQ, LavinMQ, or any other AMQP 0.9.1 broker.
 
 ## Package
 
 ```text
-LiteBus.Inbox.Dispatch.Amqp
+modules.Inbox.Dispatch.Amqp
 ```
 
-Depends on `LiteBus.Inbox.Abstractions`, `LiteBus.Messaging`, and `LiteBus.Transport.Amqp`.
+Depends on `modules.Inbox.Abstractions`, `modules.Messaging`, and `modules.Transport.Amqp`.
 
 ## Registration
 
 Register the AMQP dispatcher after `AddInboxModule` and your inbox storage module. Do not register another `IInboxDispatcher` in the same application.
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPayment>("payments.process-payment", 1);
         inbox.EnableInboxProcessor();
     });
 
-    lb.AddInMemoryInboxStorage(); // or PostgreSQL / EF Core storage
+    modules.AddInMemoryInboxStorage(); // or PostgreSQL / EF Core storage
 
-    lb.AddInboxAmqpDispatcher(amqp =>
+    modules.AddInboxAmqpDispatcher(amqp =>
     {
         amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "commands";
@@ -86,14 +86,14 @@ Connection strings follow standard AMQP URI format:
 amqp://guest:guest@localhost:5672/
 ```
 
-RabbitMQ and LavinMQ both work with `LiteBus.Transport.Amqp`. See [AMQP Transport](Amqp-Transport.md) for broker-specific notes.
+RabbitMQ and LavinMQ both work with `modules.Transport.Amqp`. See [AMQP Transport](Amqp-Transport.md) for broker-specific notes.
 
 ## Testing
 
-Integration tests in `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` run the same scenario against RabbitMQ and LavinMQ Testcontainers images. They require Docker.
+Integration tests in `modules.Inbox.Dispatch.Amqp.IntegrationTests` run the same scenario against RabbitMQ and LavinMQ Testcontainers images. They require Docker.
 
 ```bash
-dotnet test tests/LiteBus.Inbox.Dispatch.Amqp.IntegrationTests/LiteBus.Inbox.Dispatch.Amqp.IntegrationTests.csproj
+dotnet test tests/modules.Inbox.Dispatch.Amqp.IntegrationTests/modules.Inbox.Dispatch.Amqp.IntegrationTests.csproj
 ```
 
 ## Related

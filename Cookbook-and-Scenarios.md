@@ -131,9 +131,9 @@ public sealed class CommandLoggingPostHandler<TCommand> : ICommandPostHandler<TC
 If the open generic handlers are in the same assembly you're scanning, `RegisterFromAssembly` discovers them automatically:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         // Discovers both open generic and concrete handlers
         module.RegisterFromAssembly(typeof(Program).Assembly);
@@ -144,9 +144,9 @@ builder.Services.AddLiteBus(liteBus =>
 If they're in a **different assembly** (e.g., a shared infrastructure library), register them explicitly:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         // From external library
         module.Register(typeof(CommandLoggingPreHandler<>));
@@ -218,9 +218,9 @@ public sealed class FluentValidationPreHandler<TCommand> : ICommandPreHandler<TC
 If the open generic validator is in the same assembly you're scanning, `RegisterFromAssembly` discovers it automatically:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly); // picks up FluentValidationPreHandler<> too
     });
@@ -233,9 +233,9 @@ builder.Services.AddValidatorsFromAssemblyContaining<Program>();
 If the handler is in a **different assembly**, register it explicitly:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         module.Register(typeof(FluentValidationPreHandler<>)); // from external library
         module.RegisterFromAssembly(typeof(Program).Assembly);
@@ -323,24 +323,24 @@ public sealed class ProcessPaymentCommandHandler : ICommandHandler<ProcessPaymen
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
+    modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
 
-    lb.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 
-    lb.AddPostgreSqlInboxStorage(pg =>
+    modules.AddPostgreSqlInboxStorage(pg =>
     {
         pg.UseDataSource(dataSource);
         // Optional: prefer migration-owned DDL in production — use DisableSchemaInitialization()
         // pg.EnsureSchemaCreationOnStartup();
     });
-    lb.AddInboxInProcessDispatcher();
+    modules.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -368,16 +368,16 @@ var receipt = await inbox.AddAsync(
 **Solution**: Store events with `IOutbox.AddAsync`, persist with PostgreSQL storage, and register the AMQP outbox dispatcher.
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.EnableOutboxProcessor();
     });
 
-    lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddOutboxAmqpDispatcher(amqp =>
+    modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddOutboxAmqpDispatcher(amqp =>
     {
         amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "orders.events";
@@ -410,20 +410,20 @@ await outbox.AddAsync(
 **Solution**: Register inbox storage, InProcess dispatch, and AMQP ingress. `AddInboxAmqpIngress` registers `AmqpInboxConsumer` by default.
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
+    modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
 
-    lb.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.EnableInboxProcessor();
     });
 
-    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxInProcessDispatcher();
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddInboxInProcessDispatcher();
 
-    lb.AddInboxAmqpIngress(ingress =>
+    modules.AddInboxAmqpIngress(ingress =>
     {
         ingress.UseOptions(new AmqpInboxIngressOptions
         {
@@ -447,18 +447,18 @@ Publishers must send JSON bodies with `litebus-contract-name`, `litebus-contract
 **Solution**: Register EF Core outbox storage and the event dispatcher package.
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddEventModule(e => e.RegisterFromAssembly(typeof(OrderSubmittedHandler).Assembly));
+    modules.AddEventModule(e => e.RegisterFromAssembly(typeof(OrderSubmittedHandler).Assembly));
 
-    lb.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.EnableOutboxProcessor();
     });
 
-    lb.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
-    lb.AddOutboxInProcessDispatcher();
+    modules.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -475,22 +475,22 @@ Apply `OutboxEntityFrameworkCoreModelExtensions.GetModelBuilderConfiguration()` 
 **Solution**: Use InMemory storage packages and explicit dispatch registration.
 
 ```csharp
-services.AddLiteBus(lb =>
+services.AddLiteBus(modules =>
 {
-    lb.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
-    lb.AddInboxModule(inbox =>
+    modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
     });
-    lb.AddInMemoryInboxStorage();
-    lb.AddInboxInProcessDispatcher();
+    modules.AddInMemoryInboxStorage();
+    modules.AddInboxInProcessDispatcher();
 
-    lb.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
     });
-    lb.AddInMemoryOutboxStorage();
-    lb.AddOutboxInProcessDispatcher();
+    modules.AddInMemoryOutboxStorage();
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -507,32 +507,32 @@ Resolve `IInboxProcessor` and `IOutboxProcessor` in tests and call `ProcessPendi
 **Solution**: Compose ingress, inbox storage, InProcess dispatch, outbox storage, and AMQP outbox dispatch.
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddCommandModule(c => c.RegisterFromAssembly(typeof(Program).Assembly));
-    lb.AddEventModule(e => e.RegisterFromAssembly(typeof(Program).Assembly));
+    modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(Program).Assembly));
+    modules.AddEventModule(e => e.RegisterFromAssembly(typeof(Program).Assembly));
 
-    lb.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.EnableInboxProcessor();
     });
-    lb.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddInboxInProcessDispatcher();
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddInboxInProcessDispatcher();
 
-    lb.AddInboxAmqpIngress(ingress =>
+    modules.AddInboxAmqpIngress(ingress =>
     {
         ingress.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
         ingress.Queue = "commands.inbox";
     });
 
-    lb.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<PaymentProcessed>("payments.payment-processed", 1);
         outbox.EnableOutboxProcessor();
     });
-    lb.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-    lb.AddOutboxAmqpDispatcher(amqp =>
+    modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddOutboxAmqpDispatcher(amqp =>
     {
         amqp.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "payments.events";

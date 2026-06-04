@@ -10,7 +10,7 @@ Fix:
 
 - Register the handler's assembly: `module.RegisterFromAssembly(typeof(SomeHandler).Assembly)`, or register the handler explicitly.
 - Confirm the message implements the right marker (`ICommand`, `IQuery<T>`, `IEvent`) for the module you registered.
-- In `WebApplicationFactory` tests, a stale process-level registry can resolve the wrong handler and surface a related `InvalidOperationException: The required service ... is not registered`. Clear it with `MessageRegistryAccessor.Instance.Clear()` in factory setup, or inherit `LiteBusTestBase`. See [Testing LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus).
+- In `WebApplicationFactory` tests, register LiteBus modules inside each factory's `ConfigureTestServices` so handler discovery uses that factory's own `IMessageRegistry`. See [Testing LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus).
 
 ## MultipleHandlerFoundException
 
@@ -54,7 +54,7 @@ Fix: pass the value, `Abort(result)`. For a void command (`ICommand`), `Abort()`
 
 Diagnostic: `LB1004` (analyzer error) or runtime failure when `IInbox.AddAsync` is invoked with a command that implements `ICommand<TResult>`. The inbox discards handler results when it replays a message later, so only result-less `ICommand` types can be stored.
 
-Fix: store a result-less command, and query for the outcome separately when a caller needs it. Reference `LiteBus.Analyzers` so LB1004 catches invalid inbox writes at compile time. See [Inbox](https://github.com/litenova/LiteBus/wiki/Inbox) and [Analyzers](Analyzers.md).
+Fix: store a result-less command, and query for the outcome separately when a caller needs it. Reference `modules.Analyzers` so LB1004 catches invalid inbox writes at compile time. See [Inbox](https://github.com/litenova/LiteBus/wiki/Inbox) and [Analyzers](Analyzers.md).
 
 ## Swallowed exception: an error-handler that does not rethrow
 
@@ -88,9 +88,9 @@ Fix: register core module, storage, and dispatch before enabling processor backg
 
 ## PostgreSQL integration tests reported as skipped
 
-Behavior. `LiteBus.Storage.PostgreSql.IntegrationTests` uses Testcontainers and needs Docker. Without Docker the tests are skipped with a message saying so.
+Behavior. `modules.Storage.PostgreSql.IntegrationTests` uses Testcontainers and needs Docker. Without Docker the tests are skipped with a message saying so.
 
-Fix: start Docker Desktop or the Docker daemon, then rerun `dotnet test LiteBus.slnx`. To run unit tests only: `dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"`.
+Fix: start Docker Desktop or the Docker daemon, then rerun `dotnet test modules.slnx`. To run unit tests only: `dotnet test modules.slnx --filter "FullyQualifiedName!~PostgreSql"`.
 
 ## Next
 

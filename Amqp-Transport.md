@@ -1,6 +1,6 @@
 # AMQP transport
 
-`LiteBus.Transport.Amqp` is the shared AMQP 0.9.1 transport layer used by LiteBus inbox and outbox adapters. It wraps `RabbitMQ.Client` and stays free of inbox/outbox abstractions so dispatch and ingress packages can compose it independently.
+`modules.Transport.Amqp` is the shared AMQP 0.9.1 transport layer used by LiteBus inbox and outbox adapters. It wraps `RabbitMQ.Client` and stays free of inbox/outbox abstractions so dispatch and ingress packages can compose it independently.
 
 ## Supported brokers
 
@@ -112,16 +112,16 @@ Consumers use manual acknowledgement. Handlers must call `AckAsync` or `NackAsyn
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Outbox.Dispatch.Amqp` | Publishes processed outbox envelopes to AMQP |
-| `LiteBus.Inbox.Ingress.Amqp` | Consumes AMQP messages into `IInbox` |
-| `LiteBus.Inbox.Dispatch.Amqp` | Optional remote command dispatch over AMQP |
+| `modules.Outbox.Dispatch.Amqp` | Publishes processed outbox envelopes to AMQP |
+| `modules.Inbox.Ingress.Amqp` | Consumes AMQP messages into `IInbox` |
+| `modules.Inbox.Dispatch.Amqp` | Optional remote command dispatch over AMQP |
 
 ## Testing
 
-Integration tests live in `tests/LiteBus.Amqp.IntegrationTests/` and require Docker:
+Integration tests live in `tests/modules.Amqp.IntegrationTests/` and require Docker:
 
 ```powershell
-dotnet test tests/LiteBus.Amqp.IntegrationTests/LiteBus.Amqp.IntegrationTests.csproj
+dotnet test tests/modules.Amqp.IntegrationTests/modules.Amqp.IntegrationTests.csproj
 ```
 
 The suite starts `rabbitmq:4-management` and `cloudamqp/lavinmq` containers and verifies publish, consume, ack, nack/requeue, header round-trip, consumer stop, publish cancellation, duplicate consumer start, unreachable broker connection failures, and connection or channel recreation after the broker closes the connection.

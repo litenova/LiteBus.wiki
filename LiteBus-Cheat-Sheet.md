@@ -17,12 +17,12 @@ Inject `ICommandMediator`, `IQueryMediator`, or `IEventPublisher` into your serv
 ## Installation
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
     var assembly = typeof(Program).Assembly;
-    liteBus.AddCommandModule(module => module.RegisterFromAssembly(assembly));
-    liteBus.AddQueryModule(module => module.RegisterFromAssembly(assembly));
-    liteBus.AddEventModule(module => module.RegisterFromAssembly(assembly));
+    modules.AddCommandModule(module => module.RegisterFromAssembly(assembly));
+    modules.AddQueryModule(module => module.RegisterFromAssembly(assembly));
+    modules.AddEventModule(module => module.RegisterFromAssembly(assembly));
 });
 ```
 
@@ -137,14 +137,14 @@ The inbox module, a PostgreSQL store, and inbox processor background service are
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(commands =>
+    modules.AddCommandModule(commands =>
     {
         commands.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly);
     });
 
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         // Register a stable contract name and version for each schedulable command type.
         // The name and version are persisted in the inbox row; changing them breaks deserialization of stored rows.
@@ -169,7 +169,7 @@ builder.Services.AddLiteBus(liteBus =>
         });
     });
 
-    liteBus.AddPostgreSqlInboxStorage(postgres =>
+    modules.AddPostgreSqlInboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);             // or .UseConnectionString(connectionString)
         postgres.UseOptions(new PostgreSqlInboxStoreOptions
@@ -180,7 +180,7 @@ builder.Services.AddLiteBus(liteBus =>
         postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlInboxSchemaInitializer
     });
 
-    liteBus.AddInboxInProcessDispatcher();
+    modules.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -428,15 +428,15 @@ The outbox module, a PostgreSQL store, and outbox processor background service a
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
     // Register event handlers when using the LiteBus in-process dispatcher.
-    liteBus.AddEventModule(events =>
+    modules.AddEventModule(events =>
     {
         events.RegisterFromAssembly(typeof(Program).Assembly);
     });
 
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         // Register a stable contract name and version for each outbox event type.
         // The name and version are persisted in the outbox row; changing them breaks deserialization of stored rows.
@@ -464,7 +464,7 @@ builder.Services.AddLiteBus(liteBus =>
         });
     });
 
-    liteBus.AddPostgreSqlOutboxStorage(postgres =>
+    modules.AddPostgreSqlOutboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);             // or .UseConnectionString(connectionString)
         postgres.UseOptions(new PostgreSqlOutboxStoreOptions
@@ -475,7 +475,7 @@ builder.Services.AddLiteBus(liteBus =>
         postgres.EnsureSchemaCreationOnStartup();       // registers PostgreSqlOutboxSchemaInitializer
     });
 
-    liteBus.AddOutboxInProcessDispatcher();
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 

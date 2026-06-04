@@ -4,26 +4,26 @@ LiteBus separates dependency registration from host execution.
 
 | Layer | Responsibility | Package |
 | :--- | :--- | :--- |
-| `IStartupTask` | Contract: `RunAsync(CancellationToken)` for one-shot host startup work | `LiteBus.Runtime.Abstractions` |
-| `IModuleConfiguration.RegisterStartupTask` | Manifest of startup task types modules want the host to run before background services | `LiteBus.Runtime` |
-| `IBackgroundService` | Contract: `ExecuteAsync(CancellationToken)` until canceled | `LiteBus.Runtime.Abstractions` |
-| `IModuleConfiguration.RegisterBackgroundService` | Manifest of background service types modules want the host to run | `LiteBus.Runtime` |
-| `IDependencyRegistry.Register` | Service descriptors only (`DependencyDescriptor`) | `LiteBus.Runtime.Abstractions` |
-| Generic host bridge | Runs startup tasks, then maps each background service to `IHostedService` | `LiteBus.Runtime.Extensions.Microsoft.Hosting` or `LiteBus.Runtime.Extensions.Autofac.Hosting` |
+| `IStartupTask` | Contract: `RunAsync(CancellationToken)` for one-shot host startup work | `modules.Runtime.Abstractions` |
+| `IModuleConfiguration.RegisterStartupTask` | Manifest of startup task types modules want the host to run before background services | `modules.Runtime` |
+| `IBackgroundService` | Contract: `ExecuteAsync(CancellationToken)` until canceled | `modules.Runtime.Abstractions` |
+| `IModuleConfiguration.RegisterBackgroundService` | Manifest of background service types modules want the host to run | `modules.Runtime` |
+| `IDependencyRegistry.Register` | Service descriptors only (`DependencyDescriptor`) | `modules.Runtime.Abstractions` |
+| Generic host bridge | Runs startup tasks, then maps each background service to `IHostedService` | `modules.Runtime.Extensions.Microsoft.Hosting` or `modules.Runtime.Extensions.Autofac.Hosting` |
 
 Call `services.AddLiteBus(...)` or `containerBuilder.AddLiteBus(...)`. The DI adapter registers services; the hosting extension registers startup tasks and background services as generic host `IHostedService` after all modules build.
 
 ## Inbox processor
 
 ```csharp
-liteBus.AddInboxModule(inbox =>
+modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<MyCommand>("my.command", 1);
     inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 
-liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-liteBus.AddInboxInProcessDispatcher();
+modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+modules.AddInboxInProcessDispatcher();
 ```
 
 `EnableInboxProcessor` registers `InboxProcessorBackgroundService`.
@@ -31,14 +31,14 @@ liteBus.AddInboxInProcessDispatcher();
 ## Outbox processor
 
 ```csharp
-liteBus.AddOutboxModule(outbox =>
+modules.AddOutboxModule(outbox =>
 {
     outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
     outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 
-liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-liteBus.AddOutboxInProcessDispatcher();
+modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+modules.AddOutboxInProcessDispatcher();
 ```
 
 `EnableOutboxProcessor` registers `OutboxProcessorBackgroundService`.
@@ -48,7 +48,7 @@ liteBus.AddOutboxInProcessDispatcher();
 `AddPostgreSqlInboxStorage` and `AddPostgreSqlOutboxStorage` register `PostgreSqlInboxSchemaInitializer` / `PostgreSqlOutboxSchemaInitializer` as `IStartupTask` when `EnableSchemaInitialization` is enabled on the storage builder (the default).
 
 ```csharp
-liteBus.AddPostgreSqlInboxStorage(postgres =>
+modules.AddPostgreSqlInboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup(); // sets EnsureSchemaCreationOnStartup = true
@@ -62,9 +62,9 @@ The generic host runs startup tasks sequentially before processor or ingress loo
 Register storage (and dispatchers) before enabling processor loops so dependencies exist when modules build:
 
 ```csharp
-liteBus.AddPostgreSqlInboxStorage(/* ... */);
-liteBus.AddInboxInProcessDispatcher();
-liteBus.AddInboxModule(inbox => inbox.EnableInboxProcessor(/* ... */));
+modules.AddPostgreSqlInboxStorage(/* ... */);
+modules.AddInboxInProcessDispatcher();
+modules.AddInboxModule(inbox => inbox.EnableInboxProcessor(/* ... */));
 ```
 
 The same pattern applies to outbox: storage, dispatcher, then `EnableOutboxProcessor`.

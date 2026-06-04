@@ -2,11 +2,11 @@ The outbox stores messages for publication after a state change commits, so a me
 
 ## Core module
 
-`LiteBus.Outbox` is transport-neutral orchestration only. It registers:
+`modules.Outbox` is transport-neutral orchestration only. It registers:
 
 | Service | Implementation | Role |
 | --- | --- | --- |
-| `IOutbox` | `OutboxWriter` | Accept and serialize messages into storage |
+| `IOutbox` | `Outbox` | Accept and serialize messages into storage |
 | `IOutboxProcessor` | `OutboxProcessor` | Lease due messages, dispatch, record retry or dead-letter state |
 | `OutboxProcessorOptions` | options instance | Batch size, lease duration, retry policy |
 
@@ -14,7 +14,7 @@ Storage (`IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateStore`) and dispatch 
 
 ## Contract
 
-Use `IOutbox.AddAsync` when a message must survive process failure and be published after the surrounding state change commits.
+Use `IOutbox.EnqueueAsync` when a message must survive process failure and be published after the surrounding state change commits. `AddAsync` remains as an obsolete alias.
 
 ```csharp
 public sealed record OrderSubmittedIntegrationEvent
@@ -24,7 +24,7 @@ public sealed record OrderSubmittedIntegrationEvent
 ```
 
 ```csharp
-var receipt = await outbox.AddAsync(
+var receipt = await outbox.EnqueueAsync(
     new OrderSubmittedIntegrationEvent
     {
         OrderId = orderId
@@ -38,16 +38,16 @@ var receipt = await outbox.AddAsync(
     cancellationToken);
 ```
 
-Register each stored message type in `IMessageContractRegistry` with a stable name and version. Use `OutboxOptions.Id` when the application already has a stable message id. Use `OutboxOptions.Topic` when dispatch needs a publication target. Use `OutboxOptions.VisibleAfter` for delayed first publication. Retry visibility after failures is controlled by the processor and store state.
+Register each stored message type in `IMessageContractRegistry` with a stable name and version, or apply `[MessageContract]` and call `RegisterFromAssembly` during module configuration. Use `OutboxOptions.Id` when the application already has a stable message id. Use `OutboxOptions.IdempotencyKey` when duplicate enqueue attempts must return the original stored row. Use `OutboxOptions.Topic` when dispatch needs a publication target. Use `OutboxOptions.VisibleAfter` for delayed first publication. Retry visibility after failures is controlled by the processor and store state.
 
 ## Registration
 
 Register contracts through the core module. Register a store and dispatcher before enabling processor background services.
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
             name: "orders.events.order-submitted",
@@ -56,30 +56,34 @@ builder.Services.AddLiteBus(liteBus =>
 });
 ```
 
-The processor dispatches through `IOutboxDispatcher`. Register a dispatcher from a dispatch package (for example in-process LiteBus events or an external broker) or provide your own implementation:
+## Processing versus publishing
+
+Inbox and outbox use asymmetric naming on purpose. Inbox **acceptance** (`AcceptAsync`) only stores a command; **processing** happens later in `IInboxProcessor` when a dispatcher runs the handler. Outbox **enqueue** (`EnqueueAsync`) only stores an event; **publication** happens later in `IOutboxProcessor` when a dispatcher calls `IEventMediator` or an external broker. Do not call `PublishAsync` directly for cross-process notifications that must commit with application state; enqueue through `IOutbox` instead.
+
+The processor dispatches through `IOutboxDispatcher`. Register a dispatcher from a dispatch package (for example in-process LiteBus events or an external broker) or provide your own implementation. Prefer `AddOutboxAmqpDispatcher()` over broker-specific alias methods; RabbitMQ and LavinMQ share the same registration:
 
 ```csharp
 builder.Services.AddSingleton<IOutboxDispatcher, MyBrokerOutboxDispatcher>();
 ```
 
-Storage modules such as `LiteBus.Outbox.Storage.PostgreSql` or `LiteBus.Outbox.Storage.InMemory` register the three store roles. Dispatch modules register `IOutboxDispatcher`. The core module does not reference Events, RabbitMQ, Npgsql, or EF.
+Storage modules such as `modules.Outbox.Storage.PostgreSql` or `modules.Outbox.Storage.InMemory` register the three store roles. Dispatch modules register `IOutboxDispatcher`. The core module does not reference Events, RabbitMQ, Npgsql, or EF.
 
 ## In-Memory Store
 
-`LiteBus.Outbox.Storage.InMemory` provides a process-local store for unit tests and local development. It implements the writer, lease, and state roles on one instance and does not require PostgreSQL or Entity Framework Core.
+`modules.Outbox.Storage.InMemory` provides a process-local store for unit tests and local development. It implements the writer, lease, and state roles on one instance and does not require PostgreSQL or Entity Framework Core.
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
             "orders.events.order-submitted",
             version: 1);
     });
 
-    liteBus.AddInMemoryOutboxStorage();
-    liteBus.AddOutboxInProcessDispatcher();
+    modules.AddInMemoryOutboxStorage();
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -92,16 +96,16 @@ The PostgreSQL package provides a raw Npgsql store and is registered separately 
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
             "orders.events.order-submitted",
             version: 1);
     });
 
-    liteBus.AddPostgreSqlOutboxStorage(postgres =>
+    modules.AddPostgreSqlOutboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
         postgres.UseOptions(new PostgreSqlOutboxStoreOptions
@@ -116,7 +120,7 @@ builder.Services.AddLiteBus(liteBus =>
 When you do not already have an `NpgsqlDataSource`, pass a connection string and the module creates one for you:
 
 ```csharp
-liteBus.AddPostgreSqlOutboxStorage(postgres =>
+modules.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseConnectionString(configuration.GetConnectionString("OrdersDb")!);
 });
@@ -130,7 +134,7 @@ await PostgreSqlOutboxSchema.EnsureAsync(dataSource, outboxOptions, cancellation
 
 // Option B: opt-in host bootstrap — EnableSchemaInitialization (default) registers PostgreSqlOutboxSchemaInitializer;
 // EnsureSchemaCreationOnStartup() makes the initializer run EnsureAsync on startup
-liteBus.AddPostgreSqlOutboxStorage(postgres =>
+modules.AddPostgreSqlOutboxStorage(postgres =>
 {
     postgres.UseDataSource(dataSource);
     postgres.EnsureSchemaCreationOnStartup();
@@ -141,6 +145,30 @@ liteBus.AddPostgreSqlOutboxStorage(postgres =>
 `CreateIfNotExistsAsync` remains available as an alias for `EnsureAsync`.
 
 The store uses `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leases. It does not depend on EF Core.
+
+### Transactional writes (PostgreSQL)
+
+`IOutbox.AddAsync` against the default `PostgreSqlOutboxStore` opens its own connection and commits immediately. That is not atomic with manual SQL or ADO.NET work in another transaction.
+
+When domain state and outbox rows must share one PostgreSQL transaction, bind the store to the caller connection:
+
+```csharp
+await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
+await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+var transactionalStore = outboxStore.UseExistingConnection(connection, transaction);
+
+await ExecuteDomainSqlAsync(connection, transaction, cancellationToken);
+await transactionalStore.AddAsync(envelope, cancellationToken);
+
+await transaction.CommitAsync(cancellationToken);
+```
+
+If the transaction rolls back, neither the domain change nor the outbox row is visible.
+
+## Entity Framework Core transactional writes
+
+See [Entity Framework Core outbox storage](Outbox-EntityFrameworkCore-Storage.md). The default `EfCoreOutboxStore` resolves a scoped `DbContext` per call and commits inside `AddAsync`. Use `UseExistingDbContext<TContext>(context)` or `LiteBusOutboxSaveChangesInterceptor` so outbox rows commit with the same `SaveChanges` as domain entities.
 
 ## Processing Flow
 
@@ -223,7 +251,7 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 `IOutboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host background loop, enable the outbox processor on the outbox module builder:
 
 ```csharp
-liteBus.AddOutboxModule(outbox =>
+modules.AddOutboxModule(outbox =>
 {
     outbox.UseProcessorOptions(new OutboxProcessorOptions { BatchSize = 100 });
     outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));

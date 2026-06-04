@@ -1,10 +1,10 @@
-This page indexes the version-to-version upgrade guides for LiteBus. Each guide lists breaking changes and the steps to move your code forward. Start with the guide for the version you are leaving.
+This page indexes the version-to-version upgrade guides for modules. Each guide lists breaking changes and the steps to move your code forward. Start with the guide for the version you are leaving.
 
 ## Guides
 
 | From → To | What changed | Guide |
 | --- | --- | --- |
-| v4.x → v5.0 | The attribute-based command inbox is replaced by explicit inbox and outbox modules with stable contracts and role-split stores. Descriptor and open generic failures now throw typed exceptions. The solution moved to `LiteBus.slnx`. | [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5) |
+| v4.x → v5.0 | The attribute-based command inbox is replaced by explicit inbox and outbox modules with stable contracts and role-split stores. Descriptor and open generic failures now throw typed exceptions. The solution moved to `modules.slnx`. | [Migration Guide v5](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v5) |
 | v3.x → v4.0 | The library became DI-agnostic with container-specific extension packages. Event mediation gained `[HandlerPriority]` and concurrency controls. Several interfaces and properties were renamed. | [Migration Guide v4](https://github.com/litenova/LiteBus/wiki/Migration-Guide-v4) |
 
 ## Upgrading across more than one major version

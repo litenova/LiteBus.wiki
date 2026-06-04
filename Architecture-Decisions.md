@@ -10,7 +10,7 @@ LiteBus keeps `ICommand`, `IQuery`, and `IEvent` as separate concepts. A command
 
 Status: Accepted
 
-Events can be plain CLR objects. This lets domain projects define events without referencing LiteBus. Applications that prefer explicit markers can still implement `IEvent`.
+Events can be plain CLR objects. This lets domain projects define events without referencing modules. Applications that prefer explicit markers can still implement `IEvent`.
 
 ## ADR-0003: LiteBus Is In-Process
 

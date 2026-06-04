@@ -2,14 +2,14 @@ The inbox stores messages for deferred execution by a background processor, so w
 
 ## Contract
 
-Use `IInbox.AddAsync` when the caller should receive an acceptance receipt instead of waiting for a handler to run.
+Use `IInbox.AcceptAsync` when the caller should receive an acceptance receipt instead of waiting for a durable command queue to run the handler. The inbox is a durable command queue: acceptance stores work; a background processor executes it with at-least-once semantics.
 
 ```csharp
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
 ```
 
 ```csharp
-var receipt = await inbox.AddAsync(
+var receipt = await inbox.AcceptAsync(
     new ProcessPaymentCommand(paymentId, amount),
     new InboxOptions
     {
@@ -36,24 +36,24 @@ public sealed record InboxReceipt<T>
 }
 ```
 
-Use a query or read model when a caller needs the final state later. There is no attribute-based inbox path; acceptance is explicit through `IInbox.AddAsync`.
+Use a query or read model when a caller needs the final state later. Acceptance is explicit through `IInbox.AcceptAsync`. `AddAsync` remains as an obsolete alias.
 
 ## Core module
 
-`LiteBus.Inbox` registers orchestration only:
+`modules.Inbox` registers orchestration only:
 
 | Service | Implementation | Role |
 | --- | --- | --- |
-| `IInbox` | `InboxWriter` | Serialize and store accepted envelopes |
+| `IInbox` | `Inbox` | Serialize and store accepted envelopes |
 | `IInboxProcessor` | `InboxProcessor` | Lease due envelopes, dispatch, record state |
 | `InboxProcessorOptions` | configured instance | Batch size, lease duration, retry policy |
 
 Storage and dispatch are registered separately. The core module does not reference Commands, Events, PostgreSQL, EF Core, or RabbitMQ.
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(
             name: "payments.commands.process-payment",
@@ -78,7 +78,7 @@ Register a storage module (for example PostgreSQL) or provide your own store imp
 
 ## Dispatch
 
-The processor executes each leased envelope through `IInboxDispatcher`. Register a dispatch module (for example `LiteBus.Inbox.Dispatch.InProcess` or AMQP) or provide your own implementation.
+The processor executes each leased envelope through `IInboxDispatcher`. Register a dispatch module (for example `modules.Inbox.Dispatch.InProcess` or AMQP) or provide your own implementation.
 
 Without a registered dispatcher, hosted service construction fails when DI cannot resolve `IInboxProcessor`.
 
@@ -132,7 +132,7 @@ When attempts are exhausted, the processor moves the envelope to dead-letter sta
 `IInboxProcessor.ProcessPendingAsync` runs one pass. For a generic-host loop, enable the inbox processor on the inbox module builder:
 
 ```csharp
-liteBus.AddInboxModule(inbox =>
+modules.AddInboxModule(inbox =>
 {
     inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 100 });
     inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));

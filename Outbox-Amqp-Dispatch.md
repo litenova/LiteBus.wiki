@@ -1,37 +1,37 @@
 # Outbox AMQP dispatch
 
-`LiteBus.Outbox.Dispatch.Amqp` publishes leased outbox envelopes to an AMQP 0.9.1 broker. RabbitMQ and LavinMQ are supported through the shared `LiteBus.Transport.Amqp` client (`RabbitMQ.Client`).
+`modules.Outbox.Dispatch.Amqp` publishes leased outbox envelopes to an AMQP 0.9.1 broker. RabbitMQ and LavinMQ are supported through the shared `modules.Transport.Amqp` client (`RabbitMQ.Client`).
 
 ## When to use it
 
 Use this dispatcher when integration events should leave the application process and reach downstream consumers through a message broker. The outbox processor still owns leasing, retries, and dead-letter state; this package only implements `IOutboxDispatcher`.
 
-For in-process replay into LiteBus event handlers, register `LiteBus.Outbox.Dispatch.InProcess` instead.
+For in-process replay into LiteBus event handlers, register `modules.Outbox.Dispatch.InProcess` instead.
 
 ## Package dependencies
 
 | Package | Role |
 |---|---|
-| `LiteBus.Outbox.Abstractions` | `IOutboxDispatcher`, `OutboxEnvelope` |
-| `LiteBus.Messaging` | Contract registry and JSON serializer |
-| `LiteBus.Transport.Amqp` | Connection manager and publisher |
+| `modules.Outbox.Abstractions` | `IOutboxDispatcher`, `OutboxEnvelope` |
+| `modules.Messaging` | Contract registry and JSON serializer |
+| `modules.Transport.Amqp` | Connection manager and publisher |
 
 ## Registration
 
 Register storage, the outbox module, and the AMQP dispatcher separately:
 
 ```csharp
-builder.Services.AddLiteBus(lb =>
+builder.Services.AddLiteBus(modules =>
 {
-    lb.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.EnableOutboxProcessor();
     });
 
-    lb.AddInMemoryOutboxStorage(); // or PostgreSQL / EF Core storage
+    modules.AddInMemoryOutboxStorage(); // or PostgreSQL / EF Core storage
 
-    lb.AddOutboxAmqpDispatcher(amqp =>
+    modules.AddOutboxAmqpDispatcher(amqp =>
     {
         amqp.Connection.Uri = new Uri(configuration.GetConnectionString("Amqp")!);
         amqp.DefaultExchange = "orders.events";
@@ -44,8 +44,8 @@ builder.Services.AddLiteBus(lb =>
 RabbitMQ and LavinMQ share the same implementation. These extensions are aliases for discoverability:
 
 ```csharp
-lb.AddOutboxRabbitMqDispatcher(...);  // same as AddOutboxAmqpDispatcher
-lb.AddOutboxLavinMqDispatcher(...);   // same as AddOutboxAmqpDispatcher
+modules.AddOutboxRabbitMqDispatcher(...);  // same as AddOutboxAmqpDispatcher
+modules.AddOutboxLavinMqDispatcher(...);   // same as AddOutboxAmqpDispatcher
 ```
 
 Only connection settings change between brokers.
@@ -67,7 +67,7 @@ Set `OutboxOptions.Topic` when writing to the outbox if each event type should r
 
 The message body is the persisted JSON payload from the outbox store. The dispatcher validates that the contract resolves and deserializes before publishing; it does not re-serialize the CLR instance.
 
-Application headers use the constants in `LiteBus.Transport.Amqp.AmqpHeaders`:
+Application headers use the constants in `modules.Transport.Amqp.AmqpHeaders`:
 
 | Header | Source |
 |---|---|

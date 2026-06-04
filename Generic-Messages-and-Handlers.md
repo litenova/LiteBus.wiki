@@ -54,9 +54,9 @@ When registering a generic handler with the dependency injection container, you 
 
 ```csharp
 // In Program.cs
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         // Register the open generic type.
         module.Register(typeof(CreateEntityCommandHandler<,>));
@@ -112,16 +112,16 @@ Generic commands and events can be used with the durable inbox and outbox, but t
 public sealed record ArchiveCommand<TPayload>(TPayload Payload) : ICommand;
 public sealed record ExportCompletedEvent<TPayload>(Guid ExportId);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ArchiveCommand<CustomerSnapshot>>(
             "archive.commands.customer-snapshot",
             version: 1);
     });
 
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<ExportCompletedEvent<CustomerExport>>(
             "exports.events.customer-export-completed",

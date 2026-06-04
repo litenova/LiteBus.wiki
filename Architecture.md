@@ -4,14 +4,14 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 
 | Layer | Responsibility | Main packages |
 | --- | --- | --- |
-| Runtime | Container-neutral module and dependency registration | `LiteBus.Runtime.Abstractions`, `LiteBus.Runtime` |
-| Messaging | Message registry, handler descriptors, mediation pipeline, contract registry | `LiteBus.Messaging.Abstractions`, `LiteBus.Messaging` |
-| Semantic modules | Command, query, and event mediators | `LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events` |
-| Durable core | Accept messages, lease rows, record state | `LiteBus.Inbox`, `LiteBus.Outbox` |
-| Storage adapters | Persist envelopes (PostgreSQL, EF Core, InMemory) | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*`, `LiteBus.Storage.PostgreSql` |
-| Dispatch adapters | Execute or publish leased envelopes | `LiteBus.Inbox.Dispatch.*`, `LiteBus.Outbox.Dispatch.*` |
-| Ingress adapters | External transport into inbox storage | `LiteBus.Inbox.Ingress.*` |
-| Shared transport | AMQP connection and messaging primitives | `LiteBus.Transport.Amqp` |
+| Runtime | Container-neutral module and dependency registration | `modules.Runtime.Abstractions`, `modules.Runtime` |
+| Messaging | Message registry, handler descriptors, mediation pipeline, contract registry | `modules.Messaging.Abstractions`, `modules.Messaging` |
+| Semantic modules | Command, query, and event mediators | `modules.Commands`, `modules.Queries`, `modules.Events` |
+| Durable core | Accept messages, lease rows, record state | `modules.Inbox`, `modules.Outbox` |
+| Storage adapters | Persist envelopes (PostgreSQL, EF Core, InMemory) | `modules.Inbox.Storage.*`, `modules.Outbox.Storage.*`, `modules.Storage.PostgreSql` |
+| Dispatch adapters | Execute or publish leased envelopes | `modules.Inbox.Dispatch.*`, `modules.Outbox.Dispatch.*` |
+| Ingress adapters | External transport into inbox storage | `modules.Inbox.Ingress.*` |
+| Shared transport | AMQP connection and messaging primitives | `modules.Transport.Amqp` |
 
 ## Startup Model
 
@@ -144,7 +144,7 @@ flowchart LR
   ST --> PR --> DS
 ```
 
-Ingress depends on inbox core and `LiteBus.Transport.Amqp`. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
+Ingress depends on inbox core and `modules.Transport.Amqp`. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
 
 ## End-to-End Pipeline Example
 
@@ -168,10 +168,10 @@ Closed generic messages are supported when each closed type has a registered con
 
 ## Boundaries
 
-- LiteBus mediates in process. Broker clients live in `LiteBus.Transport.Amqp` and dispatch/ingress packages.
+- LiteBus mediates in process. Broker clients live in `modules.Transport.Amqp` and dispatch/ingress packages.
 - Core inbox and outbox do not reference Commands, Events, Npgsql, EF, or RabbitMQ.
 - DI adapters translate descriptors; mediator code does not depend on Microsoft DI or Autofac.
-- `LiteBus.Analyzers` validates registration patterns at compile time without runtime coupling.
+- `modules.Analyzers` validates registration patterns at compile time without runtime coupling.
 
 ## Next
 

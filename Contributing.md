@@ -5,7 +5,7 @@ This page explains how to build, test, and document LiteBus when contributing. I
 The solution uses the `.slnx` format. Build the whole solution from the repository root:
 
 ```bash
-dotnet build LiteBus.slnx
+dotnet build modules.slnx
 ```
 
 `StyleCop.Analyzers` is referenced from `src/Directory.Build.props`. Only documentation rule categories (SA1600 through SA1629) are warnings; layout and naming rules are disabled so existing code does not churn. Fix documentation analyzer warnings before finishing a change under `src/`. File header rules (SA1633 and related) are disabled, so do not add copyright or license banners.
@@ -15,13 +15,13 @@ dotnet build LiteBus.slnx
 Run all tests:
 
 ```bash
-dotnet test LiteBus.slnx
+dotnet test modules.slnx
 ```
 
-`LiteBus.Storage.PostgreSql.IntegrationTests` uses Testcontainers and needs a running Docker daemon. Without Docker those tests are skipped with a message saying so. To run the unit tests only:
+`modules.Storage.PostgreSql.IntegrationTests` uses Testcontainers and needs a running Docker daemon. Without Docker those tests are skipped with a message saying so. To run the unit tests only:
 
 ```bash
-dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
+dotnet test modules.slnx --filter "FullyQualifiedName!~PostgreSql"
 ```
 
 See [Testing LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus) for the in-memory test patterns and the registry-clearing helper used in host-based tests.

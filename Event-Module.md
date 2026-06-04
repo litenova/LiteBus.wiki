@@ -16,10 +16,10 @@ public sealed record ProductCreatedEvent(Guid ProductId, string Name) : IEvent;
 
 ### POCO events
 
-LiteBus can publish any class or record without an interface. This matters for domain models: an aggregate can raise `OrderShipped` as a plain type, and the domain layer stays free of any reference to LiteBus.
+LiteBus can publish any class or record without an interface. This matters for domain models: an aggregate can raise `OrderShipped` as a plain type, and the domain layer stays free of any reference to modules.
 
 ```csharp
-// Lives in the domain layer, depends on nothing from LiteBus.
+// Lives in the domain layer, depends on nothing from modules.
 public sealed record OrderShipped(Guid OrderId, string TrackingNumber, DateTime ShippedAt);
 ```
 
@@ -55,7 +55,7 @@ Both handlers run when `OrderShipped` is published. Order and concurrency are co
 
 ## Publishing
 
-Inject `IEventPublisher`. It is an alias interface: `IEventPublisher : IEventMediator`, so the two are interchangeable and the publisher name reads better at the call site.
+Inject `IEventMediator` to publish domain events to in-process handlers immediately.
 
 ```csharp
 public interface IEventMediator
@@ -63,8 +63,6 @@ public interface IEventMediator
     Task PublishAsync(IEvent @event, EventMediationSettings? settings = null, CancellationToken cancellationToken = default);
     Task PublishAsync<TEvent>(TEvent @event, EventMediationSettings? settings = null, CancellationToken cancellationToken = default) where TEvent : notnull;
 }
-
-public interface IEventPublisher : IEventMediator { }
 ```
 
 A common pattern is a command handler that publishes a domain event after it commits its work:
@@ -72,12 +70,12 @@ A common pattern is a command handler that publishes a domain event after it com
 ```csharp
 public sealed class ShipOrderCommandHandler : ICommandHandler<ShipOrderCommand>
 {
-    private readonly IEventPublisher _eventPublisher;
+    private readonly IEventMediator _eventMediator;
     private readonly IOrderRepository _orders;
 
-    public ShipOrderCommandHandler(IEventPublisher eventPublisher, IOrderRepository orders)
+    public ShipOrderCommandHandler(IEventMediator eventMediator, IOrderRepository orders)
     {
-        _eventPublisher = eventPublisher;
+        _eventMediator = eventMediator;
         _orders = orders;
     }
 
@@ -87,7 +85,7 @@ public sealed class ShipOrderCommandHandler : ICommandHandler<ShipOrderCommand>
         var tracking = order.Ship();
         await _orders.SaveAsync(order, cancellationToken);
 
-        await _eventPublisher.PublishAsync(new OrderShipped(order.Id, tracking, DateTime.UtcNow), cancellationToken);
+        await _eventMediator.PublishAsync(new OrderShipped(order.Id, tracking, DateTime.UtcNow), cancellationToken);
     }
 }
 ```
@@ -117,7 +115,7 @@ var settings = new EventMediationSettings
     }
 };
 
-await _eventPublisher.PublishAsync(myEvent, settings);
+await _eventMediator.PublishAsync(myEvent, settings);
 ```
 
 The two switches compose. Sequential groups with parallel handlers gives ordered phases where each phase fans out: phase one (priority 0) runs all its handlers in parallel and completes, then phase two (priority 10) begins. When priority groups run in parallel, priority becomes grouping metadata only; a later group can finish before an earlier one. Ordering is explained in full on [Handler Priority](https://github.com/litenova/LiteBus/wiki/Handler-Priority).

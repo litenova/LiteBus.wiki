@@ -1,6 +1,6 @@
 # Outbox Entity Framework Core storage
 
-`LiteBus.Outbox.Storage.EntityFrameworkCore` provides `EfCoreOutboxStore`, which implements `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore` on a single `DbContext`.
+`modules.Outbox.Storage.EntityFrameworkCore` provides `EfCoreOutboxStore`, which implements `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore` on a single `DbContext`.
 
 ## Schema ownership
 
@@ -11,21 +11,62 @@ For Npgsql outbox storage and shared PostgreSQL schema helpers, see [PostgreSQL 
 ## Registration
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
+    modules.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
 
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
         outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 
-    liteBus.AddOutboxInProcessDispatcher();
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
 `AppDbContext` must implement `IOutboxDbContext` and expose `DbSet<OutboxMessageEntity> OutboxMessages`.
+
+## Transactional writes
+
+The default `IOutboxStore` registration calls `SaveChanges` inside `EfCoreOutboxStore.AddAsync` on a scoped context. That commits outbox rows in a separate unit of work from your application `DbContext` unless you opt in to one of the patterns below.
+
+### Participate in the caller `DbContext`
+
+```csharp
+var store = serviceProvider.GetRequiredService<EfCoreOutboxStore>();
+var transactionalStore = store.UseExistingDbContext(appDbContext);
+
+await transactionalStore.AddAsync(envelope, cancellationToken);
+await appDbContext.SaveChangesAsync(cancellationToken);
+```
+
+`UseExistingDbContext` stages the outbox entity on the supplied context. The caller owns `SaveChanges` and any explicit transaction.
+
+### `SaveChanges` interceptor
+
+Register the interceptor in LiteBus and on your `DbContext` options:
+
+```csharp
+modules.AddEfCoreOutboxStorage(storage =>
+{
+    storage.UseDbContext<AppDbContext>();
+    storage.EnableSaveChangesInterceptor();
+});
+
+// In AddDbContext / OnConfiguring:
+options.AddLiteBusOutboxInterceptor(
+    serviceProvider.GetRequiredService<LiteBusOutboxSaveChangesInterceptor>());
+```
+
+Queue envelopes before `SaveChanges`:
+
+```csharp
+interceptor.Enqueue(envelope);
+await appDbContext.SaveChangesAsync(cancellationToken);
+```
+
+`LiteBusOutboxSaveChangesInterceptor` copies queued envelopes into `IOutboxDbContext.OutboxMessages` during `SavingChanges`, so domain entities and outbox rows share one EF transaction.
 
 ## Default table and columns
 

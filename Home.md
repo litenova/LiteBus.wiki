@@ -12,7 +12,7 @@ LiteBus models every interaction as a command, a query, or an event. The split i
 | Query | Read state, no side effects | Exactly one | `Task<TResult>` or `IAsyncEnumerable<TResult>` | `IQuery<TResult>`, `IStreamQuery<TResult>` |
 | Event | Announce a fact that already happened | Zero, one, or many | nothing | `IEvent`, or any POCO |
 
-A command such as `CreateProductCommand` is handled by one handler and may return the new product id. A query such as `GetProductByIdQuery` reads data and returns a DTO. An event such as `ProductCreatedEvent` notifies every interested handler and returns nothing. Events do not require an interface, so a domain model can publish plain C# objects without referencing LiteBus.
+A command such as `CreateProductCommand` is handled by one handler and may return the new product id. A query such as `GetProductByIdQuery` reads data and returns a DTO. An event such as `ProductCreatedEvent` notifies every interested handler and returns nothing. Events do not require an interface, so a domain model can publish plain C# objects without referencing modules.
 
 ## Why teams choose LiteBus
 
@@ -44,10 +44,10 @@ Read top to bottom for a first pass, or jump to the section that matches your ta
 
 LiteBus ships as small packages so you install only what you use. The layers build on each other:
 
-- **`LiteBus.Runtime`** registers modules and dependencies without knowing your DI container.
-- **`LiteBus.Messaging`** holds the message registry, handler descriptors, mediation pipeline, and execution context.
-- **`LiteBus.Commands`, `LiteBus.Queries`, `LiteBus.Events`** add the three semantic mediators on top of messaging.
-- **`LiteBus.Inbox`, `LiteBus.Outbox`** add durable orchestration. Storage, dispatch, and ingress are separate packages.
+- **`modules.Runtime`** registers modules and dependencies without knowing your DI container.
+- **`modules.Messaging`** holds the message registry, handler descriptors, mediation pipeline, and execution context.
+- **`modules.Commands`, `modules.Queries`, `modules.Events`** add the three semantic mediators on top of messaging.
+- **`modules.Inbox`, `modules.Outbox`** add durable orchestration. Storage, dispatch, and ingress are separate packages.
 
 The `LiteBus` meta-package pulls in core modules including inbox and outbox orchestration, but not PostgreSQL storage, InProcess dispatch, or AMQP transport. Compose those explicitly when you need durability.
 

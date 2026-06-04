@@ -1,4 +1,4 @@
-This page explains how the message registry turns registered CLR types into the handler lists a strategy runs, and why direct, indirect, and open generic handlers resolve the way they do. Read it after [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) when you need to reason about resolution edge cases or extend the registry. The behavior here is grounded in `MessageRegistry` and `MessageDescriptor` under `src/LiteBus.Messaging/Registry`.
+This page explains how the message registry turns registered CLR types into the handler lists a strategy runs, and why direct, indirect, and open generic handlers resolve the way they do. Read it after [The Handler Pipeline](https://github.com/litenova/LiteBus/wiki/The-Handler-Pipeline) when you need to reason about resolution edge cases or extend the registry. The behavior here is grounded in `MessageRegistry` and `MessageDescriptor` under `src/modules.Messaging/Registry`.
 
 ## The two views
 
@@ -49,7 +49,7 @@ Because closing happens during registration, the per-message handler lists are c
 
 ## Why a stale registry breaks tests
 
-The registry is process-wide through `MessageRegistryAccessor.Instance`. A test host that builds the service provider more than once, such as `WebApplicationFactory`, can leave descriptors from a prior run linked to types the new container does not register, which surfaces as a resolution failure. `Clear` resets all five collections. See [Testing LiteBus](https://github.com/litenova/LiteBus/wiki/Testing-LiteBus) and the matching entry in [Troubleshooting](https://github.com/litenova/LiteBus/wiki/Troubleshooting).
+Each LiteBus module build obtains one `IMessageRegistry` from `IModuleConfiguration.GetOrCreateContext` (created by `MessageModule`, consumed by command, query, and event modules). The same instance is registered as `IMessageRegistry`, `IMessageReader`, and `IMessageWriter` in DI for that host. Exact-type dispatch uses O(1) `IMessageReader.Find`; assignability fallback enumerates committed descriptors. For test isolation, create a new registry per test rather than reusing one instance. See [Testing LiteBus](Testing-LiteBus).
 
 ## Next
 

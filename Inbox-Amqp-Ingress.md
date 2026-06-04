@@ -2,11 +2,11 @@
 
 
 
-AMQP inbox ingress consumes commands from a broker queue and accepts them into the inbox store through `IInbox.AddAsync`. Pair this package with an inbox store, a command dispatcher, and inbox processor background service so accepted messages execute in process after they are persisted.
+AMQP inbox ingress consumes commands from a broker queue and accepts them into the inbox store through `IInbox.AcceptAsync`. Pair this package with an inbox store, a command dispatcher, and inbox processor background service so accepted messages execute in process after they are persisted.
 
 
 
-RabbitMQ and LavinMQ both speak AMQP 0.9.1. This package uses `LiteBus.Transport.Amqp` and `RabbitMQ.Client` for both brokers.
+RabbitMQ and LavinMQ both speak AMQP 0.9.1. This package uses `modules.Transport.Amqp` and `RabbitMQ.Client` for both brokers.
 
 
 
@@ -16,11 +16,11 @@ RabbitMQ and LavinMQ both speak AMQP 0.9.1. This package uses `LiteBus.Transport
 
 1. An upstream publisher sends a JSON payload to the ingress queue with LiteBus AMQP headers.
 
-2. `AmqpInboxConsumer` receives the delivery and maps headers to `InboxOptions`.
+2. `AmqpInboxConsumer` owns the long-running AMQP subscription loop and hands each delivery to the ingress handler.
 
-3. The handler deserializes the payload using the registered message contract and calls `IInbox.AddAsync`.
+3. `AmqpInboxIngressHandler` deserializes the payload using the registered message contract and calls `IInbox.AcceptAsync`.
 
-4. The consumer acknowledges the delivery after the store accepts the message.
+4. `AmqpInboxConsumer` acknowledges the delivery after the store accepts the message.
 
 5. The inbox processor leases the stored envelope and dispatches it through your registered `IInboxDispatcher` (for example `AddInboxInProcessDispatcher()`).
 
@@ -36,11 +36,11 @@ Register command handlers, the inbox module, storage, dispatch, ingress, and inb
 
 ```csharp
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 
 {
 
-    liteBus.AddCommandModule(commands =>
+    modules.AddCommandModule(commands =>
 
     {
 
@@ -50,7 +50,7 @@ builder.Services.AddLiteBus(liteBus =>
 
 
 
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
 
     {
 
@@ -62,13 +62,13 @@ builder.Services.AddLiteBus(liteBus =>
 
 
 
-    liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
 
-    liteBus.AddInboxInProcessDispatcher();
+    modules.AddInboxInProcessDispatcher();
 
 
 
-    liteBus.AddInboxAmqpIngress(ingress =>
+    modules.AddInboxAmqpIngress(ingress =>
 
     {
 
@@ -108,9 +108,9 @@ RabbitMQ and LavinMQ use the same registration APIs. Aliases are available for d
 
 ```csharp
 
-liteBus.AddInboxRabbitMqIngress(...);
+modules.AddInboxRabbitMqIngress(...);
 
-liteBus.AddInboxLavinMqIngress(...);
+modules.AddInboxLavinMqIngress(...);
 
 ```
 
@@ -120,7 +120,7 @@ liteBus.AddInboxLavinMqIngress(...);
 
 
 
-Ingress expects the same LiteBus AMQP headers used by `LiteBus.Inbox.Dispatch.Amqp` and `LiteBus.Outbox.Dispatch.Amqp`:
+Ingress expects the same LiteBus AMQP headers used by `modules.Inbox.Dispatch.Amqp` and `modules.Outbox.Dispatch.Amqp`:
 
 
 
@@ -172,7 +172,7 @@ The message body must be JSON serialized with the same serializer configured for
 
 ```csharp
 
-liteBus.AddInboxAmqpIngress(ingress =>
+modules.AddInboxAmqpIngress(ingress =>
 
 {
 
@@ -192,9 +192,9 @@ Or call `ingress.DisableIngressConsumer()` when registering the handler only.
 
 
 
-- [`LiteBus.Transport.Amqp`](Amqp-Transport.md): shared connection, publish, and consume helpers.
+- [`modules.Transport.Amqp`](Amqp-Transport.md): shared connection, publish, and consume helpers.
 
-- [`LiteBus.Inbox.Dispatch.Amqp`](Inbox-Amqp.md): publish leased inbox envelopes to AMQP for remote execution.
+- [`modules.Inbox.Dispatch.Amqp`](Inbox-Amqp.md): publish leased inbox envelopes to AMQP for remote execution.
 
 - [Inbox](Inbox.md): inbox contracts, storage roles, and processor behavior.
 

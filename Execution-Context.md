@@ -11,7 +11,7 @@ LiteBus stores it in an `AsyncLocal<IExecutionContext>`, so it stays ambient and
 You can access the current execution context statically from anywhere in your code via `AmbientExecutionContext.Current`.
 
 ```csharp
-using LiteBus.Messaging.Abstractions;
+using modules.Messaging.Abstractions;
 
 public class MyHandler : ICommandHandler<MyCommand>
 {

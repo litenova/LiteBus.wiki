@@ -58,7 +58,7 @@ As with any performance-related work, measurement is key.
 - **BenchmarkDotNet**: Use BenchmarkDotNet to measure the performance of your handlers in isolation. This can help you identify and tune hot paths.
 - **Profiling**: Use a profiler (like Visual Studio's built-in profiler or JetBrains dotTrace) to analyze the performance of your application under load and identify any bottlenecks within the LiteBus pipeline or your own code.
 
-The repository includes a `LiteBus.Benchmarks.Comparison` project. Run it with `dotnet run -c Release` from that project to measure mediation overhead on your hardware rather than relying on quoted numbers.
+The repository includes a `modules.Benchmarks.Comparison` project. Run it with `dotnet run -c Release` from that project to measure mediation overhead on your hardware rather than relying on quoted numbers.
 
 ## Next
 

@@ -12,23 +12,23 @@ The package structure has been completely refactored. You must update your `.csp
 **Before (v3.x):**
 ```xml
 <PackageReference Include="LiteBus" Version="3.x.x" />
-<PackageReference Include="LiteBus.Commands" Version="3.x.x" />
-<PackageReference Include="LiteBus.Queries" Version="3.x.x" />
-<PackageReference Include="LiteBus.Events" Version="3.x.x" />
+<PackageReference Include="modules.Commands" Version="3.x.x" />
+<PackageReference Include="modules.Queries" Version="3.x.x" />
+<PackageReference Include="modules.Events" Version="3.x.x" />
 ```
 
 **After (v4.0) - For Microsoft DI:**
 ```xml
-<PackageReference Include="LiteBus.Commands.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
-<PackageReference Include="LiteBus.Queries.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
-<PackageReference Include="LiteBus.Events.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
+<PackageReference Include="modules.Commands.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
+<PackageReference Include="modules.Queries.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
+<PackageReference Include="modules.Events.Extensions.Microsoft.DependencyInjection" Version="4.0.0" />
 ```
 
 **After (v4.0) - For Autofac:**
 ```xml
-<PackageReference Include="LiteBus.Commands.Extensions.Autofac" Version="4.0.0" />
-<PackageReference Include="LiteBus.Queries.Extensions.Autofac" Version="4.0.0" />
-<PackageReference Include="LiteBus.Events.Extensions.Autofac" Version="4.0.0" />
+<PackageReference Include="modules.Commands.Extensions.Autofac" Version="4.0.0" />
+<PackageReference Include="modules.Queries.Extensions.Autofac" Version="4.0.0" />
+<PackageReference Include="modules.Events.Extensions.Autofac" Version="4.0.0" />
 ```
 
 ## Step 2: Update DI Registration
@@ -37,20 +37,20 @@ The `AddLiteBus` registration process is now simpler, as module extensions autom
 
 **Before (v3.x):**
 ```csharp
-services.AddLiteBus(liteBus =>
+services.AddLiteBus(modules =>
 {
     // MessageModule had to be registered explicitly first
-    liteBus.AddMessageModule(module => ...);
-    liteBus.AddCommandModule(module => ...);
+    modules.AddMessageModule(module => ...);
+    modules.AddCommandModule(module => ...);
 });
 ```
 
 **After (v4.0):**
 ```csharp
-services.AddLiteBus(liteBus =>
+services.AddLiteBus(modules =>
 {
     // The MessageModule is now added automatically by other modules.
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
@@ -69,7 +69,7 @@ public class MyPreHandler : ICommandPreHandler<MyCommand> { ... }
 
 **After (v4.0):**
 ```csharp
-using LiteBus.Messaging.Abstractions;
+using modules.Messaging.Abstractions;
 
 [HandlerPriority(1)]
 public class MyPreHandler : ICommandPreHandler<MyCommand> { ... }

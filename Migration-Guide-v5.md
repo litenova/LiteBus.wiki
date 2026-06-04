@@ -5,8 +5,8 @@ This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 att
 | Area | v4.4 behavior | v5 behavior |
 | --- | --- | --- |
 | Deferred commands | Commands marked with `[StoreInInbox]` were diverted by `ICommandMediator.SendAsync`. | `SendAsync` always executes in process. Use `ICommandScheduler.ScheduleAsync` for deferred execution. |
-| Command inbox API | `StoreInInboxAttribute`, `ICommandInbox`, `ICommandInboxBatch`, `ICommandInboxProcessor`, and `CommandBatchHandler` lived under command abstractions. | Those APIs are removed. Use `LiteBus.Inbox.Abstractions` and `LiteBus.Inbox`. |
-| Command inbox hosting | `LiteBus.Commands.Extensions.Microsoft.Hosting` hosted the old inbox processor. | The package is removed. Run `ICommandInboxProcessor.ProcessPendingAsync` from your worker or host adapter. |
+| Command inbox API | `StoreInInboxAttribute`, `ICommandInbox`, `ICommandInboxBatch`, `ICommandInboxProcessor`, and `CommandBatchHandler` lived under command abstractions. | Those APIs are removed. Use `modules.Inbox.Abstractions` and `modules.Inbox`. |
+| Command inbox hosting | `modules.Commands.Extensions.Microsoft.Hosting` hosted the old inbox processor. | The package is removed. Run `ICommandInboxProcessor.ProcessPendingAsync` from your worker or host adapter. |
 | Result commands | A result command could be marked for inbox storage, then return `default(TResult)`. | Deferred commands must be `ICommand`. Use queries or tracking endpoints for results. |
 | Store roles | v4 used application-owned inbox contracts. | Stores are split by role: writer, lease store, and state store. |
 | Contracts | v4 inbox storage did not use the shared contract registry. | Every scheduled command and outbox event must have a stable contract name and version. |
@@ -14,7 +14,7 @@ This guide covers the upgrade from v4.4.0 to v5.0. Version 5 replaces the v4 att
 | Message descriptor failures | Some descriptor lookup failures used `InvalidOperationException`. | Descriptor lookup failures throw `MessageDescriptorNotFoundException`. |
 | Open generic handlers | Unsupported multi-parameter open generic handlers could be ignored. | Unsupported open generic handler shapes throw `UnsupportedOpenGenericHandlerException`. |
 | Event predicates | Handler predicates did not apply consistently to all event publishing overloads. | Predicates apply to both `PublishAsync(IEvent, ...)` and `PublishAsync<TEvent>(...)`. |
-| Solution file | The repository used `LiteBus.sln`. | The repository uses `LiteBus.slnx`. |
+| Solution file | The repository used `modules.sln`. | The repository uses `modules.slnx`. |
 
 ## Step 1: Replace `[StoreInInbox]`
 
@@ -75,16 +75,16 @@ If the caller needs the value in the same request, keep `ICommand<TResult>` and 
 Every scheduled command and stored event needs a stable name and version. The stored row uses this contract, not an assembly-qualified CLR name.
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(
             "payments.commands.process-payment",
             version: 1);
     });
 
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
             "orders.events.order-submitted",
@@ -117,9 +117,9 @@ With PostgreSQL:
 ```csharp
 var dataSource = NpgsqlDataSource.Create(connectionString);
 
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddPostgreSqlInboxStorage(postgres =>
+    modules.AddPostgreSqlInboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
     });
@@ -132,14 +132,14 @@ For production, prefer copying `PostgreSqlInboxSchema.GetCreateScript` into your
 
 ## Step 5: Run The Inbox Processor From A Worker
 
-The old `LiteBus.Commands.Extensions.Microsoft.Hosting` package was removed. Run the new processor from your application host boundary.
+The old `modules.Commands.Extensions.Microsoft.Hosting` package was removed. Run the new processor from your application host boundary.
 
-Option A: LiteBus inbox hosting module (recommended when you use the generic host). Reference `LiteBus.Inbox.Extensions.Microsoft.Hosting`:
+Option A: LiteBus inbox hosting module (recommended when you use the generic host). Reference `modules.Inbox.Extensions.Microsoft.Hosting`:
 
 ```csharp
-liteBus.AddInboxModule(inbox => { /* contracts and processor options */ });
+modules.AddInboxModule(inbox => { /* contracts and processor options */ });
 
-liteBus.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
+modules.AddInboxProcessorHosting(host => host.PollInterval = TimeSpan.FromSeconds(1));
 ```
 
 Option B: your own worker calling one pass at a time:
@@ -212,15 +212,15 @@ The outbox processor depends on narrow store roles and an `IOutboxDispatcher`.
 With PostgreSQL and the LiteBus in-process dispatcher:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.order-submitted", 1);
         outbox.UseLiteBusEventDispatcher();
     });
 
-    liteBus.AddPostgreSqlOutboxStorage(postgres =>
+    modules.AddPostgreSqlOutboxStorage(postgres =>
     {
         postgres.UseDataSource(dataSource);
     });
@@ -307,15 +307,15 @@ If you had messages in a namespace that merely starts with `System`, they may no
 
 ## Step 12: Move Scripts To `.slnx`
 
-The repository now uses `LiteBus.slnx`. Update local scripts and CI commands.
+The repository now uses `modules.slnx`. Update local scripts and CI commands.
 
 ```bash
-dotnet restore LiteBus.slnx
-dotnet build LiteBus.slnx --configuration Release --no-restore
-dotnet test LiteBus.slnx --no-restore
+dotnet restore modules.slnx
+dotnet build modules.slnx --configuration Release --no-restore
+dotnet test modules.slnx --no-restore
 ```
 
-Sample projects are included in the root `LiteBus.slnx` under `/samples/`.
+Sample projects are included in the root `modules.slnx` under `/samples/`.
 
 ## Contributor Notes
 
@@ -334,7 +334,7 @@ PostgreSQL integration tests use Testcontainers and require Docker. CI now repor
 - Review event handler predicates on `PublishAsync(IEvent, ...)` calls.
 - Update unsupported open generic handlers.
 - Catch `MessageDescriptorNotFoundException` for descriptor lookup failures.
-- Update scripts from `LiteBus.sln` to `LiteBus.slnx`.
+- Update scripts from `modules.sln` to `modules.slnx`.
 - Run PostgreSQL integration tests with Docker available.
 
 ## Next

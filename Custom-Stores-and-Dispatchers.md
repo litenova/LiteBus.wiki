@@ -6,7 +6,7 @@ Acceptance code, the leasing processor, and result recording are separated into 
 
 ## Inbox store roles
 
-The inbox has three roles, all in `LiteBus.Inbox.Abstractions`.
+The inbox has three roles, all in `modules.Inbox.Abstractions`.
 
 | Role | Used by | Responsibility |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ The processor calls `MarkCompletedAsync` after dispatch succeeds, `MarkFailedAsy
 
 ## Outbox store roles
 
-The outbox mirrors the inbox in `LiteBus.Outbox.Abstractions`: `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore`. They carry the same guarantees as their inbox counterparts, operating on `OutboxEnvelope` and `OutboxLeaseRequest`. Implement them the same way: idempotent append by message id, atomic lease, and settle-and-clear on each state transition.
+The outbox mirrors the inbox in `modules.Outbox.Abstractions`: `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore`. They carry the same guarantees as their inbox counterparts, operating on `OutboxEnvelope` and `OutboxLeaseRequest`. Implement them the same way: idempotent append by message id, atomic lease, and settle-and-clear on each state transition.
 
 ## Dispatchers
 
@@ -78,7 +78,7 @@ Register a built-in dispatcher or provide your own:
 | Inbox | `AddInboxInProcessDispatcher()` | `AddInboxAmqpDispatcher()` |
 | Outbox | `AddOutboxInProcessDispatcher()` | `AddOutboxAmqpDispatcher()` |
 
-To publish through LiteBus event handlers in the current process, register `LiteBus.Outbox.Dispatch.InProcess`. For broker publication, register `LiteBus.Outbox.Dispatch.Amqp` or a custom `IOutboxDispatcher`.
+To publish through LiteBus event handlers in the current process, register `modules.Outbox.Dispatch.InProcess`. For broker publication, register `modules.Outbox.Dispatch.Amqp` or a custom `IOutboxDispatcher`.
 
 A broker dispatcher sketch:
 

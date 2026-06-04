@@ -74,9 +74,9 @@ public sealed class CommandMetricsPostHandler<TCommand> : ICommandPostHandler<TC
 `RegisterFromAssembly` discovers open generic handlers in the scanned assembly automatically, alongside concrete handlers:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
     });
@@ -86,9 +86,9 @@ builder.Services.AddLiteBus(liteBus =>
 If the open generic handler lives in a different assembly, such as a shared library, register it explicitly alongside assembly scanning:
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddCommandModule(module =>
+    modules.AddCommandModule(module =>
     {
         module.Register(typeof(CommandLoggingPreHandler<>));
         module.Register(typeof(CommandMetricsPostHandler<>));

@@ -13,24 +13,24 @@ v6:  AddInboxModule (with EnableInboxProcessor) + AddPostgreSqlInboxStorage + Ad
 
 | v5 package | v6 package |
 | --- | --- |
-| `LiteBus.Storage.PostgreSql` | `LiteBus.Storage.PostgreSql` |
-| `LiteBus.Inbox.Storage.PostgreSql` | `LiteBus.Inbox.Storage.PostgreSql` |
-| `LiteBus.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlInboxSchemaInitializer` from `AddPostgreSqlInboxStorage` |
-| `LiteBus.Outbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
-| `LiteBus.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlOutboxSchemaInitializer` from `AddPostgreSqlOutboxStorage` |
-| *(in core `LiteBus.Outbox`)* `LiteBusEventOutboxDispatcher` | `LiteBus.Outbox.Dispatch.InProcess` |
-| *(in core `LiteBus.Inbox`)* `CommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.InProcess` |
-| *(none)* | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
-| *(none)* | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
-| *(none)* | `LiteBus.Inbox.Storage.InMemory` |
-| *(none)* | `LiteBus.Outbox.Storage.InMemory` |
-| *(none)* | `LiteBus.Outbox.Dispatch.Amqp` |
-| *(none)* | `LiteBus.Inbox.Dispatch.Amqp` |
-| *(none)* | `LiteBus.Inbox.Ingress.Amqp` |
-| *(none)* | `LiteBus.Transport.Amqp` |
-| *(none)* | `LiteBus.Analyzers` |
+| `modules.Storage.PostgreSql` | `modules.Storage.PostgreSql` |
+| `modules.Inbox.Storage.PostgreSql` | `modules.Inbox.Storage.PostgreSql` |
+| `modules.Inbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlInboxSchemaInitializer` from `AddPostgreSqlInboxStorage` |
+| `modules.Outbox.Storage.PostgreSql` | `modules.Outbox.Storage.PostgreSql` |
+| `modules.Outbox.Storage.PostgreSql.Extensions.Microsoft.Hosting` | Removed; schema bootstrap via `PostgreSqlOutboxSchemaInitializer` from `AddPostgreSqlOutboxStorage` |
+| *(in core `modules.Outbox`)* `LiteBusEventOutboxDispatcher` | `modules.Outbox.Dispatch.InProcess` |
+| *(in core `modules.Inbox`)* `CommandInboxDispatcher` | `modules.Inbox.Dispatch.InProcess` |
+| *(none)* | `modules.Inbox.Storage.EntityFrameworkCore` |
+| *(none)* | `modules.Outbox.Storage.EntityFrameworkCore` |
+| *(none)* | `modules.Inbox.Storage.InMemory` |
+| *(none)* | `modules.Outbox.Storage.InMemory` |
+| *(none)* | `modules.Outbox.Dispatch.Amqp` |
+| *(none)* | `modules.Inbox.Dispatch.Amqp` |
+| *(none)* | `modules.Inbox.Ingress.Amqp` |
+| *(none)* | `modules.Transport.Amqp` |
+| *(none)* | `modules.Analyzers` |
 
-Core packages `LiteBus.Inbox`, `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox`, and `LiteBus.Outbox.Abstractions` remain but with renamed types and registration entry points.
+Core packages `modules.Inbox`, `modules.Inbox.Abstractions`, `modules.Outbox`, and `modules.Outbox.Abstractions` remain but with renamed types and registration entry points.
 
 ## Type and API Rename Table
 
@@ -140,32 +140,32 @@ v6 requires explicit registrations for each durable path: core module, storage a
 Before (v5):
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
     });
 
-    liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddInboxModule(inbox => inbox.EnableInboxProcessor());
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddInboxModule(inbox => inbox.EnableInboxProcessor());
 });
 ```
 
 After (v6):
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddInboxModule(inbox =>
+    modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.commands.process-payment", 1);
         inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
         inbox.EnableInboxProcessor();
     });
 
-    liteBus.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddInboxInProcessDispatcher();
+    modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddInboxInProcessDispatcher();
 });
 ```
 
@@ -174,32 +174,32 @@ builder.Services.AddLiteBus(liteBus =>
 Before (v5):
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.order-submitted", 1);
         outbox.UseLiteBusEventDispatcher();
     });
 
-    liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddOutboxModule(outbox => outbox.EnableOutboxProcessor());
+    modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddOutboxModule(outbox => outbox.EnableOutboxProcessor());
 });
 ```
 
 After (v6):
 
 ```csharp
-builder.Services.AddLiteBus(liteBus =>
+builder.Services.AddLiteBus(modules =>
 {
-    liteBus.AddOutboxModule(outbox =>
+    modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.order-submitted", 1);
         outbox.EnableOutboxProcessor();
     });
 
-    liteBus.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-    liteBus.AddOutboxInProcessDispatcher();
+    modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
+    modules.AddOutboxInProcessDispatcher();
 });
 ```
 
@@ -240,7 +240,7 @@ Replace `CommandInboxExecutionContextKeys.IsInboxExecution` with `InboxExecution
 When commands arrive from RabbitMQ or LavinMQ instead of HTTP, register ingress separately from dispatch:
 
 ```csharp
-liteBus.AddInboxAmqpIngress(ingress =>
+modules.AddInboxAmqpIngress(ingress =>
 {
     ingress.Queue = "commands.inbox";
     ingress.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
@@ -256,8 +256,8 @@ Ingress writes through `IInbox.AddAsync`. The processor and command dispatcher e
 Replace hand-rolled test doubles with the published InMemory storage packages when possible:
 
 ```csharp
-liteBus.AddInMemoryInboxStorage();
-liteBus.AddInMemoryOutboxStorage();
+modules.AddInMemoryInboxStorage();
+modules.AddInMemoryOutboxStorage();
 ```
 
 See [Testing](Testing.md) for contract test harnesses and Testcontainers requirements.
@@ -267,7 +267,7 @@ See [Testing](Testing.md) for contract test harnesses and Testcontainers require
 Reference the analyzer package to catch duplicate handlers, query impurity, and missing contract registration at compile time:
 
 ```xml
-<PackageReference Include="LiteBus.Analyzers" PrivateAssets="all" />
+<PackageReference Include="modules.Analyzers" PrivateAssets="all" />
 ```
 
 See [Analyzers](Analyzers.md) for rule IDs and severities.
@@ -306,4 +306,4 @@ Packages and features planned after v6 (SQL Server storage, OpenTelemetry, media
 
 ## Next
 
-Return to the [Migration Guides](Migration-Guides) index, read the [Dependency Graph](Dependency-Graph) for the full v6 package map, or open [samples/LiteBus.Samples.V6](../samples/LiteBus.Samples.V6/) for a composed registration example.
+Return to the [Migration Guides](Migration-Guides) index, read the [Dependency Graph](Dependency-Graph) for the full v6 package map, or open [samples/modules.Samples.V6](../samples/modules.Samples.V6/) for a composed registration example.

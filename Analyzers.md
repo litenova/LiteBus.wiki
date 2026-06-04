@@ -1,12 +1,12 @@
 # LiteBus Analyzers
 
-`LiteBus.Analyzers` is an optional Roslyn analyzer package that catches common LiteBus registration and handler design mistakes at compile time.
+`modules.Analyzers` is an optional Roslyn analyzer package that catches common LiteBus registration and handler design mistakes at compile time.
 
 Install it in application projects that use LiteBus handlers, inbox storage, or outbox storage:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="LiteBus.Analyzers" PrivateAssets="all" />
+  <PackageReference Include="modules.Analyzers" PrivateAssets="all" />
 </ItemGroup>
 ```
 

@@ -27,10 +27,10 @@ v6 splits inbox into core orchestration, storage adapters, and dispatch adapters
 
 | Layer | Package examples | Role |
 | --- | --- | --- |
-| Core | `LiteBus.Inbox` | `IInbox`, `IInboxProcessor`, contract registry |
-| Storage | `LiteBus.Inbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | `IInboxStore`, lease, and state roles |
-| Dispatch | `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Inbox.Dispatch.Amqp` | Execute or forward leased envelopes |
-| Ingress | `LiteBus.Inbox.Ingress.Amqp` | Consume broker messages into `IInbox.AddAsync` |
+| Core | `modules.Inbox` | `IInbox`, `IInboxProcessor`, contract registry |
+| Storage | `modules.Inbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | `IInboxStore`, lease, and state roles |
+| Dispatch | `modules.Inbox.Dispatch.InProcess`, `modules.Inbox.Dispatch.Amqp` | Execute or forward leased envelopes |
+| Ingress | `modules.Inbox.Ingress.Amqp` | Consume broker messages into `IInbox.AddAsync` |
 
 ## The outbox: reliable publication
 
@@ -38,9 +38,9 @@ The outbox stores a message after a state change commits, then a processor publi
 
 | Layer | Package examples | Role |
 | --- | --- | --- |
-| Core | `LiteBus.Outbox` | `IOutbox`, `IOutboxProcessor`, contract registry |
-| Storage | `LiteBus.Outbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | `IOutboxStore`, lease, and state roles |
-| Dispatch | `LiteBus.Outbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.Amqp` | Publish to in-process handlers or a broker |
+| Core | `modules.Outbox` | `IOutbox`, `IOutboxProcessor`, contract registry |
+| Storage | `modules.Outbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | `IOutboxStore`, lease, and state roles |
+| Dispatch | `modules.Outbox.Dispatch.InProcess`, `modules.Outbox.Dispatch.Amqp` | Publish to in-process handlers or a broker |
 
 ## Domain events and the unit of work
 

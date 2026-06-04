@@ -9,7 +9,7 @@ Tags are static labels applied to handlers at compile time. You can then specify
 Use the `[HandlerTag]` or `[HandlerTags]` attributes.
 
 ```csharp
-using LiteBus.Messaging.Abstractions;
+using modules.Messaging.Abstractions;
 
 // This handler will only run if the "PublicAPI" tag is active.
 [HandlerTag("PublicAPI")]
