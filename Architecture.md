@@ -91,6 +91,23 @@ flowchart LR
 
 PostgreSQL and EF Core stores implement all roles on one implementation class. InMemory stores do the same for tests.
 
+### OpenTelemetry metric catalog
+
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, and `LiteBusAmqpTelemetry`. Register meters with `AddLiteBusMetrics()`.
+
+| Meter | Instrument | Description |
+| --- | --- | --- |
+| `LiteBus.Inbox` | `litebus.inbox.queue.depth` | Observable gauge; tag `litebus.inbox.status` |
+| `LiteBus.Inbox` | `litebus.inbox.processor.state` | `0` Running, `1` Paused, `2` Draining |
+| `LiteBus.Inbox` | `litebus.inbox.processor.*` | Counters for passes, succeeded, failed, dead_lettered, loop_errors |
+| `LiteBus.Outbox` | `litebus.outbox.queue.depth` | Observable gauge; tag `litebus.outbox.status` |
+| `LiteBus.Outbox` | `litebus.outbox.processor.state` | Same encoding as inbox processor state |
+| `LiteBus.Outbox` | `litebus.outbox.processor.*` | Counters for passes, published, failed, dead_lettered, loop_errors |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | `1` when open, `0` when closed |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | Current consecutive failure count |
+
+Framework-neutral diagnostic probes use `IDiagnosticCheck` and `LiteBusHostManifest`. Applications map probe results to health endpoints or custom sinks.
+
 ## Dispatch Axis
 
 Dispatch adapters turn a leased envelope into a side effect. Core processors call `IInboxDispatcher.DispatchAsync` or `IOutboxDispatcher.DispatchAsync` and record success or failure based on thrown exceptions.

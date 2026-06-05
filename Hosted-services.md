@@ -8,6 +8,9 @@ LiteBus separates dependency registration from host execution.
 | `IModuleConfiguration.RegisterStartupTask` | Manifest of startup task types modules want the host to run before background services | `modules.Runtime` |
 | `IBackgroundService` | Contract: `ExecuteAsync(CancellationToken)` until canceled | `modules.Runtime.Abstractions` |
 | `IModuleConfiguration.RegisterBackgroundService` | Manifest of background service types modules want the host to run | `modules.Runtime` |
+| `IDiagnosticCheck` | Framework-neutral probe contract for readiness and operator checks | `modules.Runtime.Abstractions` |
+| `IModuleConfiguration.RegisterDiagnosticCheck` | Manifest of diagnostic probe types modules or applications register | `modules.Runtime` |
+| `LiteBusHostManifest` | Resolved manifest of startup tasks, background services, and diagnostic probes | `modules.Runtime.Abstractions` |
 | `IDependencyRegistry.Register` | Service descriptors only (`DependencyDescriptor`) | `modules.Runtime.Abstractions` |
 | Generic host bridge | Runs startup tasks, then maps each background service to `IHostedService` | `modules.Runtime.Extensions.Microsoft.Hosting` or `modules.Runtime.Extensions.Autofac.Hosting` |
 
@@ -79,6 +82,38 @@ Startup tasks (`IStartupTask`, including PostgreSQL schema initializers) run seq
 
 Resolve `InboxProcessorBackgroundService` (or any `IBackgroundService`) and call `ExecuteAsync` when you do not use the generic host. Resolve schema initializers (or any `IStartupTask`) and call `RunAsync` for manual startup work.
 
-## Observability
+## Diagnostics and observability
 
-Processor health checks were removed. Add logging or metrics in your own code or wrap `IBackgroundService` implementations at the application boundary.
+LiteBus emits OpenTelemetry metrics from inbox, outbox, and AMQP transport modules. Register meters with `AddLiteBusMetrics()` from `modules.Extensions.OpenTelemetry`, then export through your OTLP sink (Azure Monitor, Prometheus, Datadog, and so on). Alert on metric thresholds in your observability backend rather than in LiteBus configuration.
+
+`AddLiteBus` registers `LiteBusHostManifest`, which lists startup tasks, background services, and consumer-owned diagnostic probes.
+
+### Consumer-owned diagnostic probes
+
+Register probes on the inbox or outbox module builder:
+
+```csharp
+modules.AddInboxModule(inbox =>
+{
+    inbox.AddDiagnosticCheck<PostgreSqlInboxSchemaDiagnosticCheck>("litebus.inbox.schema");
+});
+```
+
+Implement `IDiagnosticCheck` in application code. Use it for storage schema validation, broker connectivity, or any deployment-specific readiness rule. LiteBus does not ship storage-specific probes.
+
+Resolve `LiteBusHostManifest` and run each registered probe when mapping to ASP.NET Core `IHealthCheck`, Kubernetes readiness endpoints, or a custom database snapshot job.
+
+### Operator query APIs
+
+`IInboxManager` and `IOutboxManager` expose `GetStatusCountsAsync`, filtered queries, purge, and dead-letter replay for support tooling and scheduled snapshots.
+
+### Common export paths
+
+| Destination | Approach |
+| --- | --- |
+| Azure Application Insights | `AddLiteBusMetrics()` plus Azure Monitor OTLP exporter; alert on `litebus.inbox.queue.depth` |
+| Prometheus / Grafana | Same meters with a Prometheus exporter |
+| Local database history | `BackgroundService` polling `IInboxManager.GetStatusCountsAsync()` |
+| Kubernetes readiness | App-owned `IHealthCheck` executing manifest `IDiagnosticCheck` instances |
+
+See [Architecture](Architecture.md) for the stable metric catalog.

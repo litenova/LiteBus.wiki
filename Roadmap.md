@@ -98,7 +98,7 @@ Shared packages follow `modules.{Area}.{Technology}` (for example `modules.Stora
 ### Observability
 
 - `modules.OpenTelemetry` with activities, metrics, and trace propagation on AMQP publish and consume paths.
-- `modules.Diagnostics.HealthChecks` (or ASP.NET Core `IHealthCheck` adapters on inbox/outbox PostgreSQL stores) for connectivity, schema version, and queue depth. Not shipped in v6.0; use `ValidateAsync` and application probes until then.
+- ASP.NET Core `IHealthCheck` adapter package (applications can map `IDiagnosticCheck` and `LiteBusHostManifest` today). Storage and broker probes remain application-owned via `AddDiagnosticCheck<T>()`.
 
 ### Developer experience
 
