@@ -1,4 +1,4 @@
-This guide takes you from an empty project to a working command, query, and event in about ten minutes. It assumes you know C# and have the .NET 8, 9, or 10 SDK installed. By the end you will have registered LiteBus, written one handler of each message type, and sent messages through the mediators.
+This guide takes you from an empty project to a working command, query, and event in about ten minutes. It assumes you know C# and have the .NET 10 SDK installed. By the end you will have registered LiteBus, written one handler of each message type, and sent messages through the mediators.
 
 If you are coming from MediatR, read [LiteBus vs. MediatR](https://github.com/litenova/LiteBus/wiki/LiteBus-and-MediatR-Differences) first; the concepts map closely but the registration and handler interfaces differ.
 

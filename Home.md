@@ -1,4 +1,4 @@
-LiteBus is an in-process mediator for .NET that separates what your application does (commands), what it reads (queries), and what it announces (events) into three distinct message types, each with its own handler pipeline. It is free under the MIT license and runs on .NET 8, 9, and 10.
+LiteBus is an in-process mediator for .NET that separates what your application does (commands), what it reads (queries), and what it announces (events) into three distinct message types, each with its own handler pipeline. It is free under the MIT license and runs on .NET 10.
 
 This wiki is the reference for LiteBus v6. It is written for three readers: a developer evaluating LiteBus for the first time, an engineer running it in production, and a contributor reading the internals. Each page states who it is for and links to the next page in reading order.
 
