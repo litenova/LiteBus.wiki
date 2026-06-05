@@ -84,7 +84,7 @@ Resolve `InboxProcessorBackgroundService` (or any `IBackgroundService`) and call
 
 ## Diagnostics and observability
 
-LiteBus emits OpenTelemetry metrics from inbox, outbox, and AMQP transport modules. Register meters with `AddLiteBusMetrics()` from `modules.Extensions.OpenTelemetry`, then export through your OTLP sink (Azure Monitor, Prometheus, Datadog, and so on). Alert on metric thresholds in your observability backend rather than in LiteBus configuration.
+LiteBus emits OpenTelemetry metrics from inbox, outbox, and transport modules. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages, then export through your OTLP sink (Azure Monitor, Prometheus, Datadog, and so on). Alert on metric thresholds in your observability backend rather than in LiteBus configuration.
 
 `AddLiteBus` registers `LiteBusHostManifest`, which lists startup tasks, background services, and consumer-owned diagnostic probes.
 
@@ -107,11 +107,67 @@ Resolve `LiteBusHostManifest` and run each registered probe when mapping to ASP.
 
 `IInboxManager` and `IOutboxManager` expose `GetStatusCountsAsync`, filtered queries, purge, and dead-letter replay for support tooling and scheduled snapshots.
 
+### ASP.NET Core management endpoints
+
+`LiteBus.Extensions.AspNetCore` maps operator APIs to minimal endpoints:
+
+```csharp
+app.MapGroup("/api").AddLiteBusManagementEndpoints(new LiteBusManagementOptions
+{
+    RoutePrefix = "litebus",
+    AuthorizationPolicy = "LiteBusOperator"
+});
+```
+
+| Endpoint | Backing API |
+| --- | --- |
+| `GET /litebus/inbox/messages` | `IInboxManager.QueryAsync` |
+| `POST /litebus/inbox/messages/requeue-dead-letters` | `IInboxManager.RequeueDeadLettersAsync` |
+| `DELETE /litebus/inbox/messages` | `IInboxManager.PurgeAsync` |
+| `GET /litebus/inbox/status-counts` | `IInboxManager.GetStatusCountsAsync` |
+| Mirror under `/litebus/outbox/*` | `IOutboxManager` |
+| `GET /litebus/health` | Manifest `IDiagnosticCheck` probes |
+
+Apply an authorization policy in application code. LiteBus does not ship authentication.
+
+### Scheduled messages
+
+`IInboxScheduler` and `IOutboxScheduler` accept messages with a future `VisibleAfter` timestamp:
+
+```csharp
+await inboxScheduler.ScheduleAfterAsync(new ShipOrder(orderId), TimeSpan.FromMinutes(15));
+```
+
+Both schedulers are implemented by the core `Inbox` and `Outbox` types and register alongside `IInbox` / `IOutbox`.
+
+### Shared contracts on `ILiteBusBuilder`
+
+The `ILiteBusBuilder` overload of `AddLiteBus` defers shared contract registration across modules. Register storage, dispatch, and processors through nested `AddInboxModule` / `AddOutboxModule` builder calls:
+
+```csharp
+services.AddLiteBus(builder =>
+{
+    builder.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
+    builder.Modules.AddInboxModule(inbox =>
+    {
+        inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
+        inbox.EnableInboxProcessor();
+    });
+    builder.Modules.AddOutboxModule(outbox =>
+    {
+        outbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
+        outbox.EnableOutboxProcessor();
+    });
+});
+```
+
+Autofac hosts use the same `ILiteBusBuilder` overload on `ContainerBuilder.AddLiteBus`.
+
 ### Common export paths
 
 | Destination | Approach |
 | --- | --- |
-| Azure Application Insights | `AddLiteBusMetrics()` plus Azure Monitor OTLP exporter; alert on `litebus.inbox.queue.depth` |
+| Azure Application Insights | `AddLiteBusInboxMetrics()` / `AddLiteBusOutboxMetrics()` plus Azure Monitor OTLP exporter; alert on `litebus.inbox.queue.depth` |
 | Prometheus / Grafana | Same meters with a Prometheus exporter |
 | Local database history | `BackgroundService` polling `IInboxManager.GetStatusCountsAsync()` |
 | Kubernetes readiness | App-owned `IHealthCheck` executing manifest `IDiagnosticCheck` instances |

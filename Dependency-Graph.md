@@ -1,5 +1,18 @@
 LiteBus v6 splits packages by concern: runtime, messaging, semantic modules, durable orchestration, storage adapters, dispatch adapters, ingress adapters, and shared transport helpers. Applications reference only the packages they compose.
 
+## Layer assignment
+
+| Layer | Number | Packages |
+|---|---|---|
+| Platform contracts | 0 | `Runtime.Abstractions`, `Transport.Abstractions` |
+| Domain abstractions | 1 | `Messaging.Abstractions`, `Commands.Abstractions`, `Events.Abstractions`, `Queries.Abstractions`, `Inbox.Abstractions`, `Outbox.Abstractions`, `Saga.Abstractions` |
+| Core implementations | 2 | `Runtime`, `Messaging`, `Commands`, `Events`, `Queries`, `Inbox`, `Outbox`, `Saga`, `Transport`, `Transport.Amqp`, `Transport.AzureServiceBus`, `Transport.Aws`, `Transport.InMemory`, `Transport.Kafka` |
+| Shared storage infrastructure | 3 | `Storage.PostgreSql`, `Storage.EntityFrameworkCore` |
+| Integration adapters | 4 | `Inbox.Storage.*`, `Inbox.Dispatch.*`, `Inbox.Ingress.*`, `Outbox.Storage.*`, `Outbox.Dispatch.*`, `Saga.Storage.*` |
+| Hosting / composition | 5 | `Runtime.Extensions.Microsoft.DI`, `Runtime.Extensions.Autofac`, `Runtime.Extensions.*.Hosting`, `*.Extensions.Microsoft.DependencyInjection`, `*.Extensions.Autofac`, `Inbox.Extensions.OpenTelemetry`, `Outbox.Extensions.OpenTelemetry`, `Transport.Extensions.OpenTelemetry`, `Extensions.AspNetCore` |
+
+Only the `LiteBus` aggregate meta-package bundles core modules. Storage, dispatch, ingress, transport brokers, and OpenTelemetry packages remain opt-in.
+
 ## Layer Map
 
 ```text
@@ -23,9 +36,12 @@ Storage.PostgreSql (shared PG helpers)
   -> Inbox.Storage.PostgreSql
   -> Outbox.Storage.PostgreSql
 
-Inbox.Dispatch.InProcess / Inbox.Dispatch.Amqp
-Outbox.Dispatch.InProcess / Outbox.Dispatch.Amqp
-Inbox.Ingress.Amqp -> modules.Transport.Amqp
+Transport.Abstractions -> Transport (circuit breaker, header parsing)
+  -> Transport.Amqp / Transport.AzureServiceBus / Transport.Aws / Transport.InMemory / Transport.Kafka
+
+Inbox.Dispatch.InProcess / Inbox.Dispatch.Transport
+Outbox.Dispatch.InProcess / Outbox.Dispatch.Transport
+Inbox.Ingress.Transport / Inbox.Ingress.Amqp -> modules.Transport.Amqp
 
 Inbox.Storage.EntityFrameworkCore / Outbox.Storage.EntityFrameworkCore
 Inbox.Storage.InMemory / Outbox.Storage.InMemory
@@ -59,7 +75,7 @@ Semantic modules and durable core packages depend on Messaging and Runtime.Abstr
 | `modules.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store | `Inbox.Abstractions` | EF Core |
 | `modules.Inbox.Storage.InMemory` | Thread-safe in-memory inbox store | `Inbox.Abstractions` | none |
 | `modules.Inbox.Dispatch.InProcess` | Default `IInboxDispatcher` via `ICommandMediator` | `Inbox.Abstractions`, `Commands.Abstractions`, `Messaging` | none |
-| `modules.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP | `Inbox.Abstractions`, `Messaging`, `modules.Transport.Amqp` | via `modules.Transport.Amqp` |
+| `modules.Inbox.Dispatch.Transport` | Publish leased inbox envelopes through `IMessageTransport` | `Inbox.Abstractions`, `Messaging`, `Transport.Abstractions` | none |
 | `modules.Inbox.Ingress.Amqp` | Consume AMQP messages into `IInbox` | `Inbox.Abstractions`, `Inbox`, `Messaging`, `modules.Transport.Amqp` | via `modules.Transport.Amqp` |
 | `modules.Outbox.Abstractions` | Outbox contracts, envelopes, store roles, dispatcher contract | `Messaging.Abstractions` | none |
 | `modules.Outbox` | `OutboxWriter`, `OutboxProcessor`, module | `Outbox.Abstractions`, `Messaging`, `Runtime.Abstractions` | none |
@@ -67,9 +83,14 @@ Semantic modules and durable core packages depend on Messaging and Runtime.Abstr
 | `modules.Outbox.Storage.EntityFrameworkCore` | EF Core outbox store | `Outbox.Abstractions` | EF Core |
 | `modules.Outbox.Storage.InMemory` | Thread-safe in-memory outbox store | `Outbox.Abstractions` | none |
 | `modules.Outbox.Dispatch.InProcess` | Default `IOutboxDispatcher` via `IEventPublisher` | `Outbox.Abstractions`, `Events.Abstractions`, `Messaging` | none |
-| `modules.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP | `Outbox.Abstractions`, `Messaging`, `modules.Transport.Amqp` | via `modules.Transport.Amqp` |
+| `modules.Outbox.Dispatch.Transport` | Publish outbox envelopes through `IMessageTransport` | `Outbox.Abstractions`, `Messaging`, `Transport.Abstractions` | none |
+| `modules.Transport.Abstractions` | `IMessageTransport`, `IMessageConsumer`, transport headers | none | none |
+| `modules.Transport` | Circuit breaker metrics and header value parsing | `Transport.Abstractions` | none |
+| `modules.Transport.Amqp` | RabbitMQ adapter | `Transport.Abstractions`, `Transport` | `RabbitMQ.Client` |
+| `modules.Inbox.Extensions.OpenTelemetry` | Register inbox traces and metrics | `Inbox` | `OpenTelemetry` |
+| `modules.Outbox.Extensions.OpenTelemetry` | Register outbox traces and metrics | `Outbox` | `OpenTelemetry` |
+| `modules.Transport.Extensions.OpenTelemetry` | Register transport circuit breaker metrics | `Transport` | `OpenTelemetry` |
 | `modules.Storage.PostgreSql` | Shared PG quoting, schema version, advisory locks | none | `Npgsql` |
-| `modules.Transport.Amqp` | Shared AMQP connection, publish, consume | none | `RabbitMQ.Client` |
 | `modules.Analyzers` | Roslyn analyzers for handler and contract rules | Roslyn only | `Microsoft.CodeAnalysis.CSharp` |
 | `modules.*.Extensions.Microsoft.DependencyInjection` | Module registration for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI |
 | `modules.Runtime.Extensions.Microsoft.Hosting` | Maps `IBackgroundService` to generic host `IHostedService` | `Runtime.Abstractions`, Microsoft hosting | none |
@@ -84,9 +105,11 @@ Semantic modules and durable core packages depend on Messaging and Runtime.Abstr
 | `*.Abstractions` | `Messaging.Abstractions` | Commands, Events, Npgsql, EF, RabbitMQ, hosting |
 | `Inbox` / `Outbox` core | Abstractions, Messaging, Runtime.Abstractions | Commands, Events, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
 | `*.Storage.*` | Abstractions, store SDK, `Storage.PostgreSql` when PG | Dispatch, Ingress, Commands, Events |
-| `*.Dispatch.*` | Abstractions, Messaging, target SDK | Storage, Ingress |
-| `*.Ingress.*` | Abstractions, Inbox core, `modules.Transport.Amqp` | Storage, Dispatch |
-| `modules.Transport.Amqp` | `RabbitMQ.Client` | Inbox, Outbox abstractions |
+| `*.Dispatch.*` | Abstractions, Messaging, `Transport.Abstractions` | Storage, Ingress, broker SDKs |
+| `*.Ingress.*` | Abstractions, Inbox core, `Transport.Abstractions` (and `Transport` for ingress mapping) | Storage, Dispatch |
+| `modules.Transport` | `Transport.Abstractions` | Inbox, Outbox, broker SDKs |
+| `modules.Transport.Amqp` | `Transport.Abstractions`, `Transport` | Inbox, Outbox abstractions |
+| `*.Extensions.OpenTelemetry` | Matching core package (`Inbox`, `Outbox`, or `Transport`) | Storage, dispatch, ingress |
 | `modules.Analyzers` | Roslyn | runtime libraries |
 
 Additional rules:
@@ -118,9 +141,9 @@ modules.AddInboxModule(inbox =>
     inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
     inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
     inbox.EnableInboxProcessor();
+    inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+    inbox.UseInProcessDispatcher();
 });
-modules.AddPostgreSqlInboxStorage(pg => pg.UseDataSource(dataSource));
-modules.AddInboxInProcessDispatcher();
 ```
 
 ### Outbox composition
@@ -130,9 +153,9 @@ modules.AddOutboxModule(outbox =>
 {
     outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
     outbox.EnableOutboxProcessor();
+    outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+    outbox.UseInProcessDispatcher(); // or outbox.UseTransport(..., new AmqpTransportModule(...))
 });
-modules.AddPostgreSqlOutboxStorage(pg => pg.UseDataSource(dataSource));
-modules.AddOutboxInProcessDispatcher(); // or AddOutboxAmqpDispatcher
 ```
 
 ### Storage alternatives
@@ -145,20 +168,27 @@ modules.AddInMemoryOutboxStorage();
 modules.AddEfCoreOutboxStorage(options => options.UseDbContext<AppDbContext>());
 ```
 
-### AMQP dispatch and ingress
+### Transport dispatch and ingress
 
 ```csharp
-modules.AddOutboxAmqpDispatcher(amqp =>
+modules.AddOutboxModule(outbox =>
 {
-    amqp.ConnectionUri = new Uri(configuration.GetConnectionString("Amqp")!);
-    amqp.DefaultExchange = "orders.events";
+    outbox.UseTransport(
+        options => options.DefaultDestination = "orders.events",
+        new AmqpTransportModule(new AmqpConnectionOptions
+        {
+            Uri = new Uri(configuration.GetConnectionString("Amqp")!)
+        }));
 });
 
-modules.AddInboxAmqpIngress(ingress => ingress.Queue = "commands.inbox");
-// AmqpInboxConsumer is registered by default; use ingress.DisableIngressConsumer() for handler-only registration
+modules.AddInboxModule(inbox =>
+{
+    inbox.UseAmqpIngress(ingress => ingress.Queue = "commands.inbox");
+    // AmqpInboxConsumer is registered by default; use ingress.DisableIngressConsumer() for handler-only registration
+});
 ```
 
-RabbitMQ and LavinMQ alias extensions (`AddOutboxRabbitMqDispatcher`, `AddInboxLavinMqIngress`, and others) call the same AMQP implementations because both brokers speak AMQP 0.9.1.
+RabbitMQ and LavinMQ alias ingress extensions (`AddInboxRabbitMqIngress`, `AddInboxLavinMqIngress`, and others) call the same AMQP implementations because both brokers speak AMQP 0.9.1.
 
 ## Test Dependencies
 

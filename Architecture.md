@@ -11,7 +11,7 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 | Storage adapters | Persist envelopes (PostgreSQL, EF Core, InMemory) | `modules.Inbox.Storage.*`, `modules.Outbox.Storage.*`, `modules.Storage.PostgreSql` |
 | Dispatch adapters | Execute or publish leased envelopes | `modules.Inbox.Dispatch.*`, `modules.Outbox.Dispatch.*` |
 | Ingress adapters | External transport into inbox storage | `modules.Inbox.Ingress.*` |
-| Shared transport | AMQP connection and messaging primitives | `modules.Transport.Amqp` |
+| Shared transport | Transport abstractions, circuit breaker, broker adapters | `modules.Transport.Abstractions`, `modules.Transport`, `modules.Transport.Amqp`, `modules.Transport.AzureServiceBus`, `modules.Transport.Aws`, `modules.Transport.InMemory`, `modules.Transport.Kafka` |
 
 ## Startup Model
 
@@ -36,6 +36,11 @@ Pre-handlers, post-handlers, and error handlers wrap the main handler path. Even
 ## Storage Axis
 
 Storage adapters implement narrow store roles against one logical table or DbSet. PostgreSQL, EF Core, and InMemory implementations register one singleton instance for all roles on that store.
+
+### Implementation invariants
+
+- `IsAvailable` must guard `LeaseExpiresAt is not null` when status is processing or publishing.
+- `trace_context` must be wired end-to-end when present in schema (envelopes, adapter mappings, SQL, lease rows).
 
 ```text
 Accept path
@@ -88,12 +93,33 @@ flowchart LR
 | Requeue dead-lettered rows | `IInboxDeadLetterStore` | `IOutboxDeadLetterStore` |
 | Delete aged terminal rows | `IInboxRetentionStore` | `IOutboxRetentionStore` |
 | Queue diagnostics | `IInboxDiagnosticsStore` | `IOutboxDiagnosticsStore` |
+| Query and purge rows | `IInboxMessageQuery`, `IInboxPurgeStore` | `IOutboxMessageQuery`, `IOutboxPurgeStore` |
+
+Fine-grained interfaces remain for callers that depend on one concern. Composite roles group the slices processors and operator tooling need:
+
+| Composite role | Extends | Used by |
+| --- | --- | --- |
+| `IInboxProcessingStore` | `IInboxStore`, `IInboxLeaseStore`, `IInboxStateWriter` | `PipelinedInboxProcessor`, `LegacySequentialInboxProcessor`, `IInbox.AcceptAsync` |
+| `IInboxOperationsStore` | dead-letter, retention, diagnostics, query, purge roles | `IInboxManager`, retention and cleanup services |
+| `IOutboxProcessingStore` | `IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateWriter` | `PipelinedOutboxProcessor`, `LegacySequentialOutboxProcessor`, `IOutbox.EnqueueAsync` |
+| `IOutboxOperationsStore` | dead-letter, retention, diagnostics, query, purge roles | `IOutboxManager`, retention and cleanup services |
 
 PostgreSQL and EF Core stores implement all roles on one implementation class. InMemory stores do the same for tests.
 
+### Retention cutoff semantics
+
+Cleanup services call `IInboxRetentionStore.DeleteCompletedOlderThanAsync` and `IOutboxRetentionStore.DeletePublishedOlderThanAsync` with a cutoff timestamp. Implementations compare the cutoff against the effective terminal timestamp:
+
+| Store | Effective timestamp | SQL expression |
+| --- | --- | --- |
+| Inbox | Completion time when recorded, otherwise acceptance time | `COALESCE(completed_at, created_at)` |
+| Outbox | Publication time when recorded, otherwise enqueue time | `COALESCE(published_at, created_at)` |
+
+Schema version 5 adds `completed_at` and `published_at`. Retention deletes rows based on when work finished, not when it was first accepted. A message accepted long ago but completed recently stays until the cutoff passes its completion time.
+
 ### OpenTelemetry metric catalog
 
-Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, and `LiteBusAmqpTelemetry`. Register meters with `AddLiteBusMetrics()`.
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusAmqpTelemetry`, and adapter meter identity types such as `LiteBusAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
 
 | Meter | Instrument | Description |
 | --- | --- | --- |
@@ -103,10 +129,55 @@ Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBu
 | `LiteBus.Outbox` | `litebus.outbox.queue.depth` | Observable gauge; tag `litebus.outbox.status` |
 | `LiteBus.Outbox` | `litebus.outbox.processor.state` | Same encoding as inbox processor state |
 | `LiteBus.Outbox` | `litebus.outbox.processor.*` | Counters for passes, published, failed, dead_lettered, loop_errors |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | `1` when open, `0` when closed |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | Current consecutive failure count |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `1` when open, `0` when closed |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | Current consecutive failure count |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | AMQP alias; same semantics as transport meter |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | AMQP alias for failure count |
+| `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
+| `LiteBus.Transport.Aws` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
+| `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
+| `LiteBus.Transport.InMemory` | (reserved) | Adapter meter identity for test and CI transports |
 
 Framework-neutral diagnostic probes use `IDiagnosticCheck` and `LiteBusHostManifest`. Applications map probe results to health endpoints or custom sinks.
+
+## Transport Platform
+
+Broker clients implement `IMessageTransport` and `IMessageConsumer` from `modules.Transport.Abstractions`. Dispatch and ingress adapters depend on those interfaces through `modules.Inbox.Dispatch.Transport`, `modules.Outbox.Dispatch.Transport`, and `modules.Inbox.Ingress.Transport`. Shared circuit breaker metrics and header value parsing live in `modules.Transport`; envelope header mapping lives in the dispatch and ingress transport adapter packages.
+
+| Package | Layer | Broker | Destination mapping |
+| --- | --- | --- | --- |
+| `modules.Transport.Amqp` | 2 | RabbitMQ | `Destination` = exchange; `Route` = routing key |
+| `modules.Transport.AzureServiceBus` | 2 | Azure Service Bus | `Destination` = queue or topic; `Route` = subject |
+| `modules.Transport.Aws` | 2 | Amazon SQS | `Destination` = queue URL |
+| `modules.Transport.InMemory` | 2 | `System.Threading.Channels` | `Destination` = logical queue name |
+| `modules.Transport.Kafka` | 2 | Apache Kafka (Confluent) | `Destination` = topic; `Route` = record key |
+
+Register one transport module per process. Each module registers `IMessageTransport`, `IMessageConsumer`, and the shared `LiteBus.Transport` circuit breaker metrics.
+
+```csharp
+inbox.UseTransport(
+    o => o.Topic = "orders.commands",
+    new AzureServiceBusTransportModule(new AzureServiceBusTransportOptions
+    {
+        ConnectionString = configuration["ServiceBus:ConnectionString"]!
+    }));
+
+outbox.UseTransport(
+    o => o.Topic = "orders.events",
+    new AwsSqsTransportModule(new AwsSqsTransportOptions
+    {
+        Region = "us-east-1"
+    }));
+
+// In-memory transport for pipeline tests without an external broker
+inbox.UseTransport(
+    o => o.Topic = "commands",
+    new InMemoryTransportModule());
+```
+
+### Kafka at-least-once semantics
+
+`modules.Transport.Kafka` uses manual offset commit. `TransportMessage.AcceptAsync` commits the consumed offset. `ReturnToQueueAsync` and `DiscardAsync` do not rewind partition offsets; uncommitted records are redelivered after consumer restart or rebalance. Kafka has no queue-style lease equivalent. Pair Kafka ingress with inbox idempotency keys and treat handlers as idempotent.
 
 ## Dispatch Axis
 
@@ -116,12 +187,12 @@ Dispatch adapters turn a leased envelope into a side effect. Core processors cal
 Inbox processor
   -> IInboxDispatcher.DispatchAsync(InboxEnvelope)
      -> Inbox.Dispatch.InProcess: deserialize, require ICommand, ICommandMediator.SendAsync
-     -> Inbox.Dispatch.Amqp: publish payload to exchange/routing key
+     -> Inbox.Dispatch.Transport: publish via IMessageTransport (AMQP, Azure Service Bus, AWS SQS, Kafka, InMemory)
 
 Outbox processor
   -> IOutboxDispatcher.DispatchAsync(OutboxEnvelope)
      -> Outbox.Dispatch.InProcess: deserialize, IEventMediator.PublishAsync
-     -> Outbox.Dispatch.Amqp: publish payload with contract headers
+     -> Outbox.Dispatch.Transport: publish via IMessageTransport with contract headers
 ```
 
 ```mermaid
@@ -129,7 +200,7 @@ flowchart TB
   IP[IInboxProcessor]
   ID[IInboxDispatcher]
   INPROC[InProcessInboxDispatcher]
-  AMQPI[AmqpInboxDispatcher]
+  AMQPI[TransportInboxDispatcher + AmqpTransport]
   IP --> ID
   ID --> INPROC
   ID --> AMQPI
@@ -137,13 +208,26 @@ flowchart TB
   OP[IOutboxProcessor]
   OD[IOutboxDispatcher]
   OUTINPROC[InProcessOutboxDispatcher]
-  AMQPO[AmqpOutboxDispatcher]
+  AMQPO[TransportOutboxDispatcher + AmqpTransport]
   OP --> OD
   OD --> OUTINPROC
   OD --> AMQPO
 ```
 
 Register exactly one dispatcher per durable path. Processor background services validate this at startup.
+
+## Processor Architecture
+
+Inbox and outbox processors select an execution model through `InboxProcessorOptions.Architecture` and `OutboxProcessorOptions.Architecture`. The default is `ProcessorArchitecture.Pipelined`.
+
+| Architecture | Implementation | Behavior |
+| --- | --- | --- |
+| `Pipelined` | `PipelinedInboxProcessor`, `PipelinedOutboxProcessor` | Leases a batch, writes envelopes to a bounded channel, and dispatches with `DispatcherConcurrency` parallel workers. Lease heartbeat renewal runs while dispatch is in progress. |
+| `Legacy` | `LegacySequentialInboxProcessor`, `LegacySequentialOutboxProcessor` | Original sequential foreach loop that dispatches one leased envelope at a time. |
+
+`IInboxProcessorEnvelopeHook` implementations run around each leased envelope. `SagaProcessorHook` is the built-in hook that loads and persists correlated saga state (see Saga Orchestration). Hooks compose with pipelined and legacy processors without changing store contracts.
+
+Set `DispatcherConcurrency` above `1` only when handlers are safe to run in parallel and the store supports guarded terminal writes. Keep the default of `1` when handlers must run strictly one at a time per processor instance.
 
 ## Ingress Axis
 
@@ -152,7 +236,7 @@ Ingress adapters accept messages from external transports and write them through
 ```text
 AMQP queue
   -> AmqpInboxConsumer (BackgroundService)
-    -> map headers + body to InboxOptions
+  -> TransportInboxIngressHandler maps TransportMessage headers + body to InboxOptions
     -> IInbox.AcceptAsync
     -> ack/nack on store acceptance
 
@@ -175,7 +259,7 @@ flowchart LR
   ST --> PR --> DS
 ```
 
-Ingress depends on inbox core and `modules.Transport.Amqp`. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
+Ingress depends on inbox core and a registered `IMessageConsumer` implementation. It does not reference storage implementation types directly beyond what DI provides through `IInbox`.
 
 ## End-to-End Pipeline Example
 
@@ -214,9 +298,85 @@ Stored rows contain contract name, contract version, and serialized payload. The
 
 Closed generic messages are supported when each closed type has a registered contract. Open generic contracts are rejected.
 
+## Saga Orchestration
+
+Saga support is an inbox sub-module. `EnableSagaSupport()` registers `SagaProcessorHook` as an `IInboxProcessorEnvelopeHook` that loads correlated state before dispatch and persists or completes it afterward.
+
+| Package | Layer | Responsibility |
+| --- | --- | --- |
+| `modules.Saga.Abstractions` | 1 | `ISagaStore`, `ISagaContext`, `SagaCorrelation`, state type registry |
+| `modules.Saga` | 2 | Hook implementation, in-memory store, `EnableSagaSupport()` |
+| `modules.Saga.Storage.PostgreSql` | 4 | PostgreSQL saga instance persistence |
+
+```csharp
+inbox.EnableSagaSupport(registry =>
+{
+    registry.Register<OrderSagaState>("process-order");
+});
+```
+
+Handlers access ambient state through `ISagaContext` when the leased envelope carries a `CorrelationId` and the contract name maps to a registered saga state type. LiteBus ships no domain saga types; applications own state POCOs and completion rules.
+
+## Payload Encryption and Tenant Isolation
+
+`IPayloadEncryptor` protects serialized payload bodies at rest. Register it through `UsePayloadEncryption()` on inbox and outbox module builders. Contract name and version remain plaintext so leasing, routing, and diagnostics continue to work.
+
+`ITenantRoutingStrategy` resolves transport destinations and optional processor lease filters for multi-tenant deployments. Set `TenantId` on accept/enqueue options or processor options to scope lease queries in PostgreSQL, EF Core, and InMemory stores.
+
+```csharp
+inbox.UsePayloadEncryption(myEncryptor);
+outbox.UsePayloadEncryption(myEncryptor);
+
+inbox.UseTransport(
+    o => { o.Topic = "commands"; o.TenantId = "tenant-a"; },
+    transportModule,
+    tenantRoutingStrategy: myTenantStrategy);
+```
+
+## Processor pipeline
+
+Inbox and outbox processors default to a pipelined architecture (`ProcessorArchitecture.Pipelined`). Each pass leases a batch, fans envelopes out to `DispatcherConcurrency` workers, renews leases on a heartbeat interval, and persists terminal outcomes immediately.
+
+| Option | Default | Role |
+| --- | --- | --- |
+| `Architecture` | `Pipelined` | Select pipelined or legacy sequential loop |
+| `DispatcherConcurrency` | `1` | Parallel dispatch workers per processor instance |
+| `LeaseHeartbeatInterval` | 15 seconds | Renews active leases during slow handlers |
+| `TenantId` | `null` | Limits leasing to one tenant partition |
+
+Set `Architecture = Legacy` to restore the original foreach loop. Register dedicated processor instances with different `TenantId` values for per-tenant workers.
+
+## Composite store roles
+
+Fine-grained store interfaces remain public. Processors and managers depend on composite roles that storage adapters register on the same singleton instance:
+
+| Composite | Combines | Used by |
+| --- | --- | --- |
+| `IInboxProcessingStore` | accept, lease, state writer | `IInboxProcessor` |
+| `IInboxOperationsStore` | dead-letter, retention, diagnostics, query, purge | `IInboxManager` |
+| `IOutboxProcessingStore` | enqueue, lease, state writer | `IOutboxProcessor` |
+| `IOutboxOperationsStore` | dead-letter, retention, diagnostics, query, purge | `IOutboxManager` |
+
+## Module composition
+
+Parent modules with storage, dispatch, or ingress children implement `ICompositeModule`. Sub-modules validate a parent context marker (for example `InboxCoreRegisteredMarker`) as their first `Build()` step.
+
+Register adapters inside the parent builder:
+
+```csharp
+modules.AddInboxModule(inbox =>
+{
+    inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+    inbox.UseTransport(o => o.DefaultDestination = "commands", transportModule);
+    inbox.EnableInboxProcessor();
+});
+```
+
+Do not add top-level `IModuleRegistry` shortcuts that skip the parent builder or context markers. Obsolete shortcuts remain for migration only.
+
 ## Boundaries
 
-- LiteBus mediates in process. Broker clients live in `modules.Transport.Amqp` and dispatch/ingress packages.
+- LiteBus mediates in process. Broker clients live in `modules.Transport.*` adapter packages and are consumed by dispatch/ingress transport adapters.
 - Core inbox and outbox do not reference Commands, Events, Npgsql, EF, or RabbitMQ.
 - DI adapters translate descriptors; mediator code does not depend on Microsoft DI or Autofac.
 - `modules.Analyzers` validates registration patterns at compile time without runtime coupling.

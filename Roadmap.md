@@ -34,16 +34,34 @@ PostgreSQL schema helpers support migration-owned DDL (`GetCreateScript`, `GetUp
 | --- | --- |
 | `modules.Inbox.Dispatch.InProcess` | Default inbox dispatcher through `ICommandMediator` |
 | `modules.Outbox.Dispatch.InProcess` | In-process outbox dispatcher through `IEventMediator` |
-| `modules.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP |
-| `modules.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP |
+| `modules.Inbox.Dispatch.Transport` | Publish leased inbox envelopes through `IMessageTransport` |
+| `modules.Outbox.Dispatch.Transport` | Publish outbox envelopes through `IMessageTransport` with contract headers |
 
 RabbitMQ and LavinMQ use the same AMQP 0.9.1 implementations through alias registration extensions.
+
+### Transport platform (implemented)
+
+| Package | Role |
+| --- | --- |
+| `modules.Transport.Abstractions` | `IMessageTransport`, `IMessageConsumer`, `ITenantRoutingStrategy`, transport headers |
+| `modules.Transport` | Shared circuit breaker metrics and header value parsing |
+| `modules.Transport.Amqp` | RabbitMQ adapter |
+| `modules.Transport.AzureServiceBus` | Azure Service Bus adapter |
+| `modules.Transport.Aws` | Amazon SQS adapter |
+| `modules.Transport.Kafka` | Apache Kafka (Confluent) adapter |
+| `modules.Transport.InMemory` | Channel-based transport for tests and CI |
+| `modules.Inbox.Dispatch.Transport` | Inbox dispatch through any registered transport |
+| `modules.Outbox.Dispatch.Transport` | Outbox dispatch through any registered transport |
+| `modules.Inbox.Ingress.Transport` | Generic transport ingress into `IInbox` |
+
+Register one transport module per process. Dispatch and ingress adapters depend on `IMessageTransport` and `IMessageConsumer`, not broker SDK types directly.
 
 ### Ingress adapters (implemented)
 
 | Package | Role |
 | --- | --- |
 | `modules.Inbox.Ingress.Amqp` | Consume AMQP messages into `IInbox` |
+| `modules.Inbox.Ingress.Transport` | Consume through any registered `IMessageConsumer` |
 | `modules.Transport.Amqp` | Shared connection, publish, and consume primitives |
 
 ### Developer tooling (implemented)
@@ -52,7 +70,23 @@ RabbitMQ and LavinMQ use the same AMQP 0.9.1 implementations through alias regis
 | --- | --- |
 | `modules.Analyzers` | Roslyn rules for duplicate handlers, query impurity, missing contracts, inbox misuse |
 
-Analyzer rules include LB1001, LB1003, LB1004, LB1005, LB1007, LB1008, LB1009, and LB1010 (duplicate command and query handlers, missing command and query handlers, query impurity, result commands in inbox, unsupported open generics, missing contract registration).
+Analyzer rules include LB1001, LB1003, LB1004, LB1005, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, and LB1013 (duplicate command and query handlers, missing command and query handlers, query impurity, result commands in inbox, unsupported open generics, missing contract registration, orphan handler tags, duplicate handler names across assemblies, transactional outbox without a database context).
+
+### Saga orchestration (implemented)
+
+| Package | Role |
+| --- | --- |
+| `modules.Saga.Abstractions` | `ISaga`, `ISagaStore`, `ISagaContext`, correlation identifiers |
+| `modules.Saga` | `EnableSagaSupport()`, `SagaProcessorHook`, in-memory store default |
+| `modules.Saga.Storage.PostgreSql` | PostgreSQL saga instance persistence |
+
+Call `EnableSagaSupport()` on `InboxModuleBuilder` to register the inbox processor hook that loads and persists saga state around dispatch. Map saga state types to contract names in the optional configure callback. Use `UsePostgreSqlSagaStorage()` when PostgreSQL persistence is required.
+
+### Payload encryption and tenant isolation (implemented)
+
+- `IPayloadEncryptor` and `UsePayloadEncryption()` on inbox and outbox module builders encrypt payloads at rest while contract name and version stay plaintext.
+- `ITenantRoutingStrategy` on transport dispatch adapters resolves destinations and processor lease filters from tenant metadata.
+- `InboxOptions.TenantId`, `OutboxOptions.TenantId`, and processor `TenantId` scope lease queries in storage implementations.
 
 ## Domain Events and Unit of Work
 
@@ -84,9 +118,7 @@ Shared packages follow `modules.{Area}.{Technology}` (for example `modules.Stora
 
 - `modules.Inbox.Dispatch.InProcess` for event replay through `IEventMediator` when inbox envelopes target in-process event handlers.
 - Webhook and gRPC outbox dispatch adapters for HTTP callbacks and RPC publication targets.
-- Kafka and Azure Service Bus transport adapters (explicitly outside core; community or separate packages).
 - HTTP webhook ingress adapter that writes accepted payloads to `IInbox`.
-- Dead-letter requeue and admin APIs for inspecting, replaying, and purging failed inbox and outbox records.
 
 ### Mediator pipeline (application layer hooks)
 
@@ -97,20 +129,17 @@ Shared packages follow `modules.{Area}.{Technology}` (for example `modules.Stora
 
 ### Observability
 
-- `modules.OpenTelemetry` with activities, metrics, and trace propagation on AMQP publish and consume paths.
+- Additional OpenTelemetry activities on dispatch and ingress paths beyond the stable meters documented in [Architecture](Architecture).
 - ASP.NET Core `IHealthCheck` adapter package (applications can map `IDiagnosticCheck` and `LiteBusHostManifest` today). Storage and broker probes remain application-owned via `AddDiagnosticCheck<T>()`.
 
 ### Developer experience
 
-- Nested or guarded module registration on `IModuleRegistry` (for example `EnableOutboxProcessor` only when `AddOutboxModule` ran first, or inbox dispatch extensions that require inbox storage). Builder-style chaining is deferred; apps install only the packages they need and call the matching `Add*` extensions in order.
+- Nested or guarded module registration on `IModuleRegistry` (for example `EnableOutboxProcessor` only when `AddOutboxModule` ran first, or inbox dispatch extensions that require inbox storage).
+- Flat `ILiteBusBuilder` helpers (`RegisterFromAssembly`, `UsePostgreSqlInbox`, `UsePostgreSqlOutbox`) that bypass nested module builders. Deferred; apps install only the packages they need and call the matching `AddInboxModule` / `AddOutboxModule` extensions in order.
 - Published `modules.Testing` package with fake mediators, inbox/outbox test doubles, and assertion helpers.
 - Source generators and AOT-friendly registration as an opt-in alternative to reflection-based discovery.
 - Contract catalog CLI and JSON Schema export for envelope contract documentation and CI validation.
-- Stricter analyzers (for example non-command inbox writes, processor enabled without a registered dispatcher).
-
-### Orchestration
-
-- Saga or process manager module with persisted instance state and correlation identifiers; no domain types in LiteBus assemblies.
+- Additional analyzers for processor enabled without a registered dispatcher and other registration guardrails.
 
 ## Compatibility
 
