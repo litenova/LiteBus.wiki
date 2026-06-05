@@ -6,10 +6,10 @@ v6 restructures durable messaging into orthogonal packages and completes neutral
 
 ### Core orchestration
 
-- `IInbox.AddAsync` stores messages for later execution and returns `InboxReceipt<T>`.
-- `IOutbox.AddAsync` stores events for later publication and returns `OutboxReceipt<T>`.
+- `IInbox.AcceptAsync` stores messages for later execution and returns `InboxReceipt<T>`.
+- `IOutbox.EnqueueAsync` stores events for later publication and returns `OutboxReceipt<T>`.
 - `ICommandMediator.SendAsync` always executes immediately in process.
-- `IEventPublisher.PublishAsync` always publishes to in-process handlers immediately.
+- `IEventMediator.PublishAsync` always publishes to in-process handlers immediately.
 - Core inbox and outbox modules register writers and processors only. Dispatchers are explicit.
 - Processor background services validate that exactly one `IInboxDispatcher` or `IOutboxDispatcher` is registered.
 
@@ -33,7 +33,7 @@ PostgreSQL schema helpers support migration-owned DDL (`GetCreateScript`, `GetUp
 | Package | Role |
 | --- | --- |
 | `modules.Inbox.Dispatch.InProcess` | Default inbox dispatcher through `ICommandMediator` |
-| `modules.Outbox.Dispatch.InProcess` | In-process outbox dispatcher through `IEventPublisher` |
+| `modules.Outbox.Dispatch.InProcess` | In-process outbox dispatcher through `IEventMediator` |
 | `modules.Inbox.Dispatch.Amqp` | Publish leased inbox envelopes to AMQP |
 | `modules.Outbox.Dispatch.Amqp` | Publish outbox envelopes to AMQP |
 
@@ -56,7 +56,7 @@ Analyzer rules include LB1001, LB1003, LB1004, LB1005, LB1007, LB1008, LB1009, a
 
 ## Domain Events and Unit of Work
 
-LiteBus can publish POCO events, so domain models do not need a LiteBus dependency. The recommended pattern is documented in [Domain Events and Unit of Work](Domain-Events-and-Unit-of-Work): aggregates collect domain events, the application layer drains them near the transaction boundary, and `IOutbox.AddAsync` stores cross-process notifications in the same database transaction as the state change.
+LiteBus can publish POCO events, so domain models do not need a LiteBus dependency. The recommended pattern is documented in [Domain Events and Unit of Work](Domain-Events-and-Unit-of-Work): aggregates collect domain events, the application layer drains them near the transaction boundary, and `IOutbox.EnqueueAsync` stores cross-process notifications in the same database transaction as the state change.
 
 Command handlers own state changes. Query handlers should not send commands, publish events, or write through repositories. Event handlers should be idempotent when retries or durability are part of the application.
 
@@ -82,7 +82,7 @@ Shared packages follow `modules.{Area}.{Technology}` (for example `modules.Stora
 
 ### Dispatch and ingress
 
-- `modules.Inbox.Dispatch.InProcess` for event replay through `IEventPublisher` when inbox envelopes target in-process event handlers.
+- `modules.Inbox.Dispatch.InProcess` for event replay through `IEventMediator` when inbox envelopes target in-process event handlers.
 - Webhook and gRPC outbox dispatch adapters for HTTP callbacks and RPC publication targets.
 - Kafka and Azure Service Bus transport adapters (explicitly outside core; community or separate packages).
 - HTTP webhook ingress adapter that writes accepted payloads to `IInbox`.

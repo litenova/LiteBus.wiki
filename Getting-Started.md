@@ -28,7 +28,7 @@ You do not need all three modules. Install only the message types your applicati
 
 ## Register the modules
 
-Call `AddLiteBus` once and add the modules you installed. Each `AddCommandModule`, `AddQueryModule`, and `AddEventModule` call registers the shared messaging core the first time it runs, so order does not matter and you never register the core yourself.
+Call `AddLiteBus` once and add the modules you installed. Each `AddCommandModule`, `AddQueryModule`, and `AddEventModule` call auto-registers the shared messaging core the first time it runs, so you never register the core yourself. When you need custom configuration on the message module (for example contract registration or assembly scanning at the messaging layer), call `AddMessageModule` before any command, query, or event module.
 
 `RegisterFromAssembly` scans an assembly once at startup and records every handler, pre-handler, post-handler, and error-handler it finds. This is the only reflection-heavy step; after it, mediation reads cached metadata. Point it at each assembly that contains handlers.
 
@@ -65,7 +65,7 @@ var container = builder.Build();
 ```
 
 :::info
-`RegisterFromAssembly` registers handler types into your container with a scoped lifetime by default. Inject scoped dependencies such as a `DbContext` into handlers exactly as you would anywhere else in the request scope.
+`RegisterFromAssembly` registers handler types with `InstanceLifetime.Scoped`. Inject scoped dependencies such as a `DbContext` into handlers exactly as you would anywhere else in the request scope.
 :::
 
 ## Your first command
@@ -130,17 +130,17 @@ A post-handler runs after the main handler returns. It receives both the command
 ```csharp
 public sealed class ProductCreationNotifier : ICommandPostHandler<CreateProductCommand, ProductDto>
 {
-    private readonly IEventPublisher _eventPublisher;
+    private readonly IEventMediator _eventMediator;
 
-    public ProductCreationNotifier(IEventPublisher eventPublisher)
+    public ProductCreationNotifier(IEventMediator eventMediator)
     {
-        _eventPublisher = eventPublisher;
+        _eventMediator = eventMediator;
     }
 
     public Task PostHandleAsync(CreateProductCommand command, ProductDto? result, CancellationToken cancellationToken = default)
     {
         if (result is not null)
-            return _eventPublisher.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
+            return _eventMediator.PublishAsync(new ProductCreatedEvent(result.Id), cancellationToken);
 
         return Task.CompletedTask;
     }
@@ -199,7 +199,7 @@ var product = await _queryMediator.QueryAsync(new GetProductByIdQuery(id));
 
 ## Your first event
 
-An event announces that something happened. It can have zero, one, or many handlers, and returns nothing. Events do not need an interface; any class or record works, which lets domain models raise events without referencing modules. Publish with `IEventPublisher.PublishAsync`.
+An event announces that something happened. It can have zero, one, or many handlers, and returns nothing. Events do not need an interface; any class or record works, which lets domain models raise events without referencing modules. Publish with `IEventMediator.PublishAsync`.
 
 ```csharp
 public sealed record ProductCreatedEvent(Guid ProductId);
@@ -215,10 +215,14 @@ public sealed class SendWelcomeEmailOnProductCreated : IEventHandler<ProductCrea
 ```
 
 ```csharp
-await _eventPublisher.PublishAsync(new ProductCreatedEvent(product.Id));
+await _eventMediator.PublishAsync(new ProductCreatedEvent(product.Id));
 ```
 
 If no handler is registered for an event, `PublishAsync` completes without error. That is intentional: publishers should not depend on who, if anyone, is listening.
+
+## Durable outbox with Entity Framework Core
+
+When integration events must commit with domain state, use the EF Core outbox path rather than calling `PublishAsync` inside the same request without durability. Register storage with `EnableSaveChangesInterceptor()`, implement `IOutboxDbContext` on your application context, call `AddLiteBusOutboxInterceptor()` on the EF options builder, and inject `ITransactionalOutbox` where you enqueue messages before `SaveChangesAsync`. See [Outbox](Outbox.md) for a full registration example and processor setup.
 
 ## What you have
 

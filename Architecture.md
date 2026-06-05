@@ -29,25 +29,30 @@ Commands, queries, and events use the messaging layer with type-specific rules.
 | Command with result | `ICommandMediator.SendAsync(ICommand<TResult>)` | exactly one main handler |
 | Query | `IQueryMediator.QueryAsync` | exactly one main handler |
 | Stream query | `IQueryMediator.StreamAsync` | exactly one stream handler |
-| Event | `IEventPublisher.PublishAsync` | zero or more handlers |
+| Event | `IEventMediator.PublishAsync` | zero or more handlers |
 
 Pre-handlers, post-handlers, and error handlers wrap the main handler path. Event handlers can be ordered by priority and executed sequentially or concurrently.
 
 ## Storage Axis
 
-Storage adapters implement three narrow roles against one logical table or DbSet.
+Storage adapters implement narrow store roles against one logical table or DbSet. PostgreSQL, EF Core, and InMemory implementations register one singleton instance for all roles on that store.
 
 ```text
 Accept path
-  IInbox.AddAsync / IOutbox.AddAsync
-    -> IInboxStore.AddAsync / IOutboxStore.AddAsync
+  IInbox.AcceptAsync / IOutbox.EnqueueAsync
+    -> IInboxStore / IOutboxStore
     -> persisted InboxEnvelope / OutboxEnvelope
 
 Process path
   IInboxProcessor / IOutboxProcessor
     -> IInboxLeaseStore / IOutboxLeaseStore.LeasePendingAsync
     -> dispatch leased envelope
-    -> IInboxStateStore / IOutboxStateStore (complete, retry, dead-letter)
+    -> IInboxStateWriter / IOutboxStateWriter.PersistAsync (completed, retry, dead-letter)
+
+Operations path
+  IInboxDeadLetterStore / IOutboxDeadLetterStore (manual replay)
+  IInboxRetentionStore / IOutboxRetentionStore (delete aged terminal rows)
+  IInboxDiagnosticsStore / IOutboxDiagnosticsStore (status counts)
 ```
 
 ```mermaid
@@ -61,9 +66,15 @@ flowchart LR
   subgraph process [Process]
     P[IInboxProcessor / IOutboxProcessor]
     L[IInboxLeaseStore / IOutboxLeaseStore]
-    ST[IInboxStateStore / IOutboxStateStore]
+    ST[IInboxStateWriter / IOutboxStateWriter]
     P --> L
     P --> ST
+  end
+
+  subgraph ops [Operations]
+    DL[IInboxDeadLetterStore / IOutboxDeadLetterStore]
+    RT[IInboxRetentionStore / IOutboxRetentionStore]
+    DG[IInboxDiagnosticsStore / IOutboxDiagnosticsStore]
   end
 
   S --> L
@@ -73,9 +84,12 @@ flowchart LR
 | --- | --- | --- |
 | Append accepted work | `IInboxStore` | `IOutboxStore` |
 | Lease due work | `IInboxLeaseStore` | `IOutboxLeaseStore` |
-| Record result state | `IInboxStateStore` | `IOutboxStateStore` |
+| Persist processor outcomes | `IInboxStateWriter` | `IOutboxStateWriter` |
+| Requeue dead-lettered rows | `IInboxDeadLetterStore` | `IOutboxDeadLetterStore` |
+| Delete aged terminal rows | `IInboxRetentionStore` | `IOutboxRetentionStore` |
+| Queue diagnostics | `IInboxDiagnosticsStore` | `IOutboxDiagnosticsStore` |
 
-PostgreSQL and EF Core stores implement all three roles on one implementation class. InMemory stores do the same for tests.
+PostgreSQL and EF Core stores implement all roles on one implementation class. InMemory stores do the same for tests.
 
 ## Dispatch Axis
 
@@ -89,7 +103,7 @@ Inbox processor
 
 Outbox processor
   -> IOutboxDispatcher.DispatchAsync(OutboxEnvelope)
-     -> Outbox.Dispatch.InProcess: deserialize, IEventPublisher.PublishAsync
+     -> Outbox.Dispatch.InProcess: deserialize, IEventMediator.PublishAsync
      -> Outbox.Dispatch.Amqp: publish payload with contract headers
 ```
 
@@ -116,13 +130,13 @@ Register exactly one dispatcher per durable path. Processor background services 
 
 ## Ingress Axis
 
-Ingress adapters accept messages from external transports and write them through `IInbox.AddAsync`. They do not execute handlers directly.
+Ingress adapters accept messages from external transports and write them through `IInbox.AcceptAsync`. They do not execute handlers directly.
 
 ```text
 AMQP queue
   -> AmqpInboxConsumer (BackgroundService)
     -> map headers + body to InboxOptions
-    -> IInbox.AddAsync
+    -> IInbox.AcceptAsync
     -> ack/nack on store acceptance
 
 Later (same process or fleet)
@@ -135,7 +149,7 @@ Later (same process or fleet)
 flowchart LR
   Q[AMQP queue]
   IG[Inbox.Ingress.Amqp]
-  IB[IInbox.AddAsync]
+  IB[IInbox.AcceptAsync]
   ST[(Inbox store)]
   PR[IInboxProcessor]
   DS[IInboxDispatcher]
@@ -154,11 +168,28 @@ A common integration flow combines ingress, command dispatch, domain logic, outb
 External producer
   -> AMQP -> Ingress -> IInbox -> store
   -> InboxProcessor -> Command dispatcher -> command handler
-  -> handler writes domain state + IOutbox.AddAsync in same DB transaction
+  -> handler writes domain state + IOutbox.EnqueueAsync in same DB transaction
   -> OutboxProcessor -> Amqp dispatcher -> integration exchange
 ```
 
 Handlers and dispatch targets must be idempotent. Inbox and outbox provide at-least-once behavior, not exactly-once side effects.
+
+## Durable Messaging Glossary
+
+| Term | Meaning |
+| --- | --- |
+| `InboxStatus.Pending` | Accepted and waiting for a processor lease. |
+| `InboxStatus.Processing` | Leased by one worker; dispatch is in progress or the lease has not yet expired. |
+| `InboxStatus.Completed` | Handler finished successfully; row is terminal until retention deletes it. |
+| `InboxStatus.Failed` | Dispatch threw; eligible for retry after the visible-after timestamp. |
+| `InboxStatus.DeadLettered` | Retry policy exhausted or manually moved aside; use `IInboxDeadLetterStore.RequeueAsync` to replay. |
+| `OutboxStatus.Pending` | Enqueued and waiting for a publisher lease. |
+| `OutboxStatus.Publishing` | Leased by one publisher; dispatch is in progress or the lease has not yet expired. |
+| `OutboxStatus.Published` | Published successfully; row is terminal until retention deletes it. |
+| `OutboxStatus.Failed` | Publication threw; eligible for retry after the visible-after timestamp. |
+| `OutboxStatus.DeadLettered` | Retry policy exhausted or manually moved aside; use `IOutboxDeadLetterStore.RequeueAsync` to replay. |
+| Lease | Temporary row ownership recorded by `IInboxLeaseStore` or `IOutboxLeaseStore`. A lease sets owner identity, expiration time, and attempt count. Other workers must not receive the same envelope while the lease is active. Expired leases become eligible again, which gives crash recovery without exactly-once guarantees. |
+| At-least-once | Inbox and outbox may deliver the same logical message more than once after worker failure, lease expiry, or broker redelivery. Handlers, dispatchers, and downstream consumers must be idempotent or deduplicate with application keys such as `InboxOptions.IdempotencyKey`. |
 
 ## Contracts and Serialization
 

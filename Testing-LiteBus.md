@@ -1,4 +1,4 @@
-Handlers are plain classes with injected dependencies, so you unit test them by calling the handler method directly with mocked dependencies, and integration test the wired pipeline through a real service provider. This page covers both levels and the one process-level gotcha to know: the handler registry is a singleton, which test hosts must clear between runs. It assumes you have read [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started).
+Handlers are plain classes with injected dependencies, so you unit test them by calling the handler method directly with mocked dependencies, and integration test the wired pipeline through a real service provider. This page covers both levels. It assumes you have read [Getting Started](https://github.com/litenova/LiteBus/wiki/Getting-Started).
 
 ## Unit Testing Handlers
 
@@ -85,7 +85,7 @@ public class CommandIntegrationTests
 
         // Register mock dependencies
         services.AddSingleton<IProductRepository, InMemoryProductRepository>();
-        services.AddSingleton(new Mock<IEventPublisher>().Object); // Mock for the post-handler
+        services.AddSingleton(new Mock<IEventMediator>().Object); // Mock for the post-handler
 
         // Configure LiteBus with all relevant handlers
         services.AddLiteBus(modules =>
@@ -106,7 +106,7 @@ public class CommandIntegrationTests
     {
         // Arrange
         var commandMediator = _serviceProvider.GetRequiredService<ICommandMediator>();
-        var mockEventPublisher = _serviceProvider.GetRequiredService<Mock<IEventPublisher>>();
+        var mockEventMediator = _serviceProvider.GetRequiredService<Mock<IEventMediator>>();
         var command = new CreateProductCommand { Name = "Test Product" };
 
         // Act
@@ -122,7 +122,7 @@ public class CommandIntegrationTests
         Assert.NotNull(product);
 
         // 3. Verify the notifier was called (by the post-handler)
-        mockEventPublisher.Verify(p => p.PublishAsync(It.IsAny<ProductCreatedEvent>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        mockEventMediator.Verify(p => p.PublishAsync(It.IsAny<ProductCreatedEvent>(), null, It.IsAny<CancellationToken>()), Times.Once);
     }
 }
 ```
@@ -247,12 +247,75 @@ public class AppWebApplicationFactory : WebApplicationFactory<Program>, IDisposa
 
 If you build a `MessageRegistry` manually in a test (not through `AddLiteBus`), create a new instance for each test case so handler and open-generic state do not leak across tests.
 
+## Testing Durable Messaging
+
+Inbox and outbox tests follow the same pattern: register the core module, InMemory or PostgreSQL storage, a dispatcher, then drive acceptance or enqueue followed by `ProcessPendingAsync` on the processor.
+
+### Inbox processor test
+
+```csharp
+services.AddLiteBus(modules =>
+{
+    modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
+    modules.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+    });
+    modules.AddInMemoryInboxStorage();
+    modules.AddInboxInProcessDispatcher();
+});
+
+var inbox = provider.GetRequiredService<IInbox>();
+await inbox.AcceptAsync(new ProcessPaymentCommand(orderId));
+
+var processor = provider.GetRequiredService<IInboxProcessor>();
+await processor.ProcessPendingAsync(CancellationToken.None);
+```
+
+### Outbox processor test
+
+```csharp
+services.AddLiteBus(modules =>
+{
+    modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
+    modules.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+    });
+    modules.AddInMemoryOutboxStorage();
+    modules.AddOutboxInProcessDispatcher();
+});
+```
+
+When using `AddOutboxInProcessDispatcher`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
+
+### Registering all store roles manually
+
+`LiteBus.Testing` exposes helpers that bind every inbox or outbox store role to one shared instance:
+
+```csharp
+var store = new InMemoryInboxStore();
+services.AddInboxStoreRoles(store);
+```
+
+Use the same pattern with `AddOutboxStoreRoles` for outbox tests. Shared contract suites in `LiteBus.Storage.Testing` inherit `InboxStoreContractTests` and `OutboxStoreContractTests` to validate leasing, retry visibility, dead-letter, and lease reclaim across store implementations.
+
+### Lease and retry simulation
+
+InMemory stores honor processor lease duration through `TimeProvider`. Register a manual time provider to advance clocks without `Task.Delay`:
+
+```csharp
+services.AddSingleton<TimeProvider>(new ManualTimeProvider(DateTimeOffset.UtcNow));
+```
+
+See [Testing](Testing.md) for PostgreSQL Testcontainers setup and coverage commands.
+
 ## PostgreSQL Integration Tests (Docker Required)
 
 `modules.Storage.PostgreSql.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
 
 ```bash
-dotnet test modules.slnx
+dotnet test LiteBus.slnx
 ```
 
 If Docker is not available, those four tests are reported as **skipped** with this message:
@@ -264,7 +327,7 @@ Start Docker Desktop on Windows or macOS, or confirm the Docker daemon is runnin
 To run unit tests only:
 
 ```bash
-dotnet test modules.slnx --filter "FullyQualifiedName!~PostgreSql"
+dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
 ```
 
 ## Best Practices
@@ -273,7 +336,8 @@ dotnet test modules.slnx --filter "FullyQualifiedName!~PostgreSql"
 2.  **Use Mocks for Dependencies**: When unit testing a handler, mock its dependencies (repositories, services, etc.) so you test only the handler's logic.
 3.  **Integration Test Key Pipelines**: Write a few integration tests for your most critical command/query pipelines to confirm that pre-handlers, main handlers, and post-handlers work together correctly.
 4.  **Use an In-Memory Database**: For integration tests involving repositories, use an in-memory database provider (like EF Core's InMemory provider or a real database in a test container) so tests stay fast and isolated.
-5.  **`WebApplicationFactory` Tests**: Register LiteBus modules inside each factory's `ConfigureTestServices` so handler discovery uses that factory's own `IMessageRegistry` instance.
+5.  **Durable messaging tests**: Use InMemory storage and `ProcessPendingAsync` for fast inbox/outbox processor tests; inherit shared store contract tests when validating custom stores.
+6.  **`WebApplicationFactory` Tests**: Register LiteBus modules inside each factory's `ConfigureTestServices` so handler discovery uses that factory's own `IMessageRegistry` instance.
 
 ## Next
 

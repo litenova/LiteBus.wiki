@@ -10,11 +10,11 @@ The outbox stores messages for publication after a state change commits, so a me
 | `IOutboxProcessor` | `OutboxProcessor` | Lease due messages, dispatch, record retry or dead-letter state |
 | `OutboxProcessorOptions` | options instance | Batch size, lease duration, retry policy |
 
-Storage (`IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateStore`) and dispatch (`IOutboxDispatcher`) are registered separately by storage and dispatch packages, or by application DI.
+Storage (`IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateWriter`, `IOutboxDeadLetterStore`, `IOutboxRetentionStore`, `IOutboxDiagnosticsStore`) and dispatch (`IOutboxDispatcher`) are registered separately by storage and dispatch packages, or by application DI.
 
 ## Contract
 
-Use `IOutbox.EnqueueAsync` when a message must survive process failure and be published after the surrounding state change commits. `AddAsync` remains as an obsolete alias.
+Use `IOutbox.EnqueueAsync` when a message must survive process failure and be published after the surrounding state change commits.
 
 ```csharp
 public sealed record OrderSubmittedIntegrationEvent
@@ -66,11 +66,11 @@ The processor dispatches through `IOutboxDispatcher`. Register a dispatcher from
 builder.Services.AddSingleton<IOutboxDispatcher, MyBrokerOutboxDispatcher>();
 ```
 
-Storage modules such as `modules.Outbox.Storage.PostgreSql` or `modules.Outbox.Storage.InMemory` register the three store roles. Dispatch modules register `IOutboxDispatcher`. The core module does not reference Events, RabbitMQ, Npgsql, or EF.
+Storage modules such as `modules.Outbox.Storage.PostgreSql` or `modules.Outbox.Storage.InMemory` register all store roles. Dispatch modules register `IOutboxDispatcher`. The core module does not reference Events, RabbitMQ, Npgsql, or EF.
 
 ## In-Memory Store
 
-`modules.Outbox.Storage.InMemory` provides a process-local store for unit tests and local development. It implements the writer, lease, and state roles on one instance and does not require PostgreSQL or Entity Framework Core.
+`modules.Outbox.Storage.InMemory` provides a process-local store for unit tests and local development. It implements the writer, lease, state, dead-letter, retention, and diagnostics roles on one instance and does not require PostgreSQL or Entity Framework Core.
 
 ```csharp
 builder.Services.AddLiteBus(modules =>
@@ -148,7 +148,7 @@ The store uses `jsonb` payloads and `FOR UPDATE SKIP LOCKED` leases. It does not
 
 ### Transactional writes (PostgreSQL)
 
-`IOutbox.AddAsync` against the default `PostgreSqlOutboxStore` opens its own connection and commits immediately. That is not atomic with manual SQL or ADO.NET work in another transaction.
+`IOutbox.EnqueueAsync` against the default `PostgreSqlOutboxStore` opens its own connection and commits immediately. That is not atomic with manual SQL or ADO.NET work in another transaction.
 
 When domain state and outbox rows must share one PostgreSQL transaction, bind the store to the caller connection:
 
@@ -166,13 +166,59 @@ await transaction.CommitAsync(cancellationToken);
 
 If the transaction rolls back, neither the domain change nor the outbox row is visible.
 
-## Entity Framework Core transactional writes
+## Entity Framework Core (recommended for application DbContext)
 
-See [Entity Framework Core outbox storage](Outbox-EntityFrameworkCore-Storage.md). The default `EfCoreOutboxStore` resolves a scoped `DbContext` per call and commits inside `AddAsync`. Use `UseExistingDbContext<TContext>(context)` or `LiteBusOutboxSaveChangesInterceptor` so outbox rows commit with the same `SaveChanges` as domain entities.
+When outbox rows must commit with the same Entity Framework Core transaction as domain entities, register EF Core outbox storage with the save-changes interceptor enabled. This is the recommended path for ASP.NET Core and other apps that already use a shared `DbContext`.
+
+```csharp
+builder.Services.AddDbContext<OrdersDbContext>(options =>
+    options.UseNpgsql(connectionString)
+        .AddLiteBusOutboxInterceptor());
+
+builder.Services.AddLiteBus(modules =>
+{
+    modules.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
+            "orders.events.order-submitted",
+            version: 1);
+    });
+
+    modules.AddEfCoreOutboxStorage(ef =>
+    {
+        ef.UseDbContext<OrdersDbContext>();
+        ef.EnableSaveChangesInterceptor();
+    });
+
+    modules.AddOutboxInProcessDispatcher();
+});
+```
+
+Your `OrdersDbContext` implements `IOutboxDbContext` and maps outbox rows with `OutboxEntityFrameworkCoreModelExtensions.GetModelBuilderConfiguration`. At runtime inject `ITransactionalOutbox` inside the same unit of work:
+
+```csharp
+await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
+
+await domainRepository.SaveOrderAsync(order, cancellationToken);
+await transactionalOutbox.EnqueueAsync(new OrderSubmittedIntegrationEvent { OrderId = order.Id }, cancellationToken: cancellationToken);
+
+await dbContext.SaveChangesAsync(cancellationToken);
+await transaction.CommitAsync(cancellationToken);
+```
+
+`EnableSaveChangesInterceptor()` registers `LiteBusOutboxSaveChangesInterceptor`, which stages envelopes when you call `ITransactionalOutbox.EnqueueAsync` and persists them on the next `SaveChangesAsync`. `AddLiteBusOutboxInterceptor()` attaches that interceptor to the EF Core options pipeline.
+
+For advanced cases where you already hold a context instance, `UseExistingDbContext<TContext>(context)` returns a context-bound `ITransactionalOutboxStore` writer. The default `IOutbox` registration still resolves a scoped store that commits immediately and is intended for tests or non-EF enqueue paths.
+
+See [Entity Framework Core outbox storage](Outbox-EntityFrameworkCore-Storage.md) for mapping details and provider notes.
+
+## Entity Framework Core transactional writes (legacy heading retained for links)
+
+See the section above for the recommended interceptor-based registration. The default `EfCoreOutboxStore` without the interceptor resolves a scoped `DbContext` per call and commits inside `EnqueueAsync`, which is not atomic with manual domain work in the same context.
 
 ## Processing Flow
 
-1. Application code stores a message through `IOutbox.AddAsync` in the same transaction as the state change.
+1. Application code stores a message through `IOutbox.EnqueueAsync` in the same transaction as the state change.
 2. The writer resolves a stable contract name and version.
 3. The writer serializes the message and stores an outbox envelope.
 4. `IOutboxProcessor.ProcessPendingAsync` leases due messages.
@@ -185,7 +231,10 @@ See [Entity Framework Core outbox storage](Outbox-EntityFrameworkCore-Storage.md
 | --- | --- | --- |
 | `IOutboxStore` | `IOutbox` | Append a pending outbox envelope and return the stored row |
 | `IOutboxLeaseStore` | `IOutboxProcessor` | Atomically claim due messages for one publisher |
-| `IOutboxStateStore` | `IOutboxProcessor` | Record published, failed, or dead-lettered publication results |
+| `IOutboxStateWriter` | `IOutboxProcessor` | Persist published, failed, or dead-lettered envelopes after in-memory transitions |
+| `IOutboxDeadLetterStore` | Application or admin tooling | Requeue dead-lettered messages for manual replay |
+| `IOutboxRetentionStore` | Cleanup background services | Delete published messages older than a retention cutoff |
+| `IOutboxDiagnosticsStore` | Operators and tooling | Return row counts grouped by `OutboxStatus` |
 
 The role split keeps writers from depending on publisher-only operations. A single database implementation can still implement all roles when one table owns the transaction boundary.
 
