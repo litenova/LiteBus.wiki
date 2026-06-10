@@ -1,0 +1,85 @@
+# AWS SQS transport
+
+**Production tier: Beta**
+
+`LiteBus.Transport.Aws` provides Amazon SQS publish and long-poll consume. LiteBus validates adapters with LocalStack in CI; live AWS account soak is not a GA gate.
+
+## Packages to install
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Transport.Aws` | `IMessageTransport`, `SqsConsumer`, `AwsSqsTransportOptions` |
+| `LiteBus.Inbox.Dispatch.Aws` | Inbox processor publish to SQS |
+| `LiteBus.Outbox.Dispatch.Aws` | Outbox processor publish to SQS |
+| `LiteBus.Inbox.Ingress.Aws` | SQS intake into `IInbox.AcceptAsync` |
+
+## Registration
+
+```csharp
+var sqsOptions = new AwsSqsTransportOptions
+{
+    Region = "us-east-1",
+    // LocalStack:
+    ServiceUrl = "http://localhost:4566",
+    AccessKey = "test",
+    SecretKey = "test"
+};
+
+builder.Modules.AddInboxModule(inbox =>
+{
+    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+    inbox.UseInMemoryStorage(); // or PostgreSQL in production
+    inbox.UseAwsSqsDispatch(_ => { }, sqsOptions);
+    inbox.UseAwsSqsIngress(ingress =>
+    {
+        ingress.UseOptions(new AwsSqsInboxIngressOptions
+        {
+            Destination = queueUrl,
+            PrefetchCount = 10,
+            Connection = sqsOptions,
+            RequeueOnFailure = true
+        });
+    });
+});
+```
+
+## Options reference
+
+| Type | Property | Default | Notes |
+| --- | --- | --- | --- |
+| `AwsSqsTransportOptions` | `LongPollWaitTimeSeconds` | 20 | Receive wait time |
+| | `VisibilityTimeoutSeconds` | 30 | Initial visibility on receive |
+| | `RequeueVisibilityTimeoutSeconds` | 30 | Base timeout on nack/requeue |
+| | `MaxRequeueVisibilityTimeoutSeconds` | 900 | Backoff cap |
+| | `RequeueBackoffMultiplier` | 2.0 | Uses `ApproximateReceiveCount` when present |
+| | `PollBackoffInitial` / `PollBackoffMax` | 500 ms / 30 s | Full-batch failure poll delay |
+| `AwsSqsInboxIngressOptions` | `RequeueOnFailure` | `true` | Change visibility vs delete on failure |
+
+## Guarantees and non-guarantees
+
+| Guaranteed | Not guaranteed |
+| --- | --- |
+| At-least-once when delete follows successful accept | FIFO ordering unless using FIFO queues explicitly |
+| Exponential visibility timeout on requeue | Exactly-once processing |
+| Poison drain when `RequeueOnFailure = false` | Cross-region failover |
+
+## Operations
+
+| Symptom | Action |
+| --- | --- |
+| Messages invisible too long after failure | Lower `RequeueVisibilityTimeoutSeconds` for faster retry; check DLQ policy |
+| Poll stalls after repeated failures | Inspect `PollBackoffMax`; fix store/accept errors |
+| LocalStack tests skip | Start Docker; see [Integration tests](Integration-Tests.md) |
+
+## Tests
+
+| Scenario | Location |
+| --- | --- |
+| Mapper and visibility backoff | `LiteBus.Transport.Aws.UnitTests` |
+| Requeue on transient accept failure | `AwsSqsIngressRequeueBehaviorIntegrationTests` |
+| Poison drain | Same suite, `RequeueDisabled_*` |
+
+## Related docs
+
+* [Production runbook](Production-Runbook.md)
+* [Reliable messaging](Reliable-Messaging.md)
