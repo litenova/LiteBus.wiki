@@ -39,7 +39,10 @@ Pre-handlers, post-handlers, and error handlers wrap the main handler path. Even
 
 LiteBus names public value objects and operation inputs with a fixed suffix taxonomy (`*Item`, `*Metadata`, `*Request`, `*Settings`, `*Options`, and related patterns). Durable writers accept `InboxAcceptItem` / `OutboxEnqueueItem` with per-message metadata; mediation keeps `*Settings` for per-invocation pipeline tuning.
 
-Full rules, banned shapes, placement by package, and the v6 alignment backlog live in [AGENTS.md](../AGENTS.md) under **API and value object design**. When adding or renaming public types, match that section before inventing a new suffix.
+- **Rules** (suffix taxonomy, banned shapes, parameter budget, mapping boundary): [AGENTS.md](../AGENTS.md) under **API and value object design**
+- **Concrete inventory** (named types, package map, writer signatures, v6 alignment backlog): [API design reference](API-Design.md)
+
+When adding or renaming public types, match AGENTS.md first; use API-Design.md for examples and placement.
 
 ## Storage Axis
 

@@ -63,6 +63,7 @@
 ### Internals and extending `GA`
 
 * [Architecture](Architecture.md)
+* [API design reference](API-Design.md)
 * [Handler resolution internals](Handler-Resolution-Internals.md)
 * [Dependency graph](Dependency-Graph.md)
 * [Extensibility](Extensibility.md)
