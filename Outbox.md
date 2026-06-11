@@ -10,7 +10,7 @@ If your command handler must enqueue events in the **same database transaction**
 
 | Service | Implementation | Role |
 | --- | --- | --- |
-| `IOutbox` / `IOutboxScheduler` | `Outbox` | Enqueue and serialize messages into storage |
+| `IOutbox` | `Outbox` | Enqueue and serialize messages into storage |
 | `IOutboxProcessor` | `PipelinedOutboxProcessor` | Lease due messages, dispatch, record retry or dead-letter state |
 | `OutboxProcessorOptions` | options instance | Batch size, lease duration, retry policy |
 
@@ -27,13 +27,14 @@ public sealed record OrderSubmittedIntegrationEvent
 }
 
 var receipt = await outbox.EnqueueAsync(
-    new OrderSubmittedIntegrationEvent { OrderId = orderId },
-    new OutboxOptions
-    {
-        Id = messageId,
-        Topic = "orders",
-        CorrelationId = correlationId
-    },
+    OutboxEnqueueItems.WithMetadata(
+        new OrderSubmittedIntegrationEvent { OrderId = orderId },
+        OutboxEnqueueMetadata.Immediate with
+        {
+            Identity = new MessageIdentity.Supplied(messageId),
+            Target = new PublicationTarget.Topic("orders"),
+            Trace = new MessageTrace.Correlated(correlationId),
+        }),
     cancellationToken);
 ```
 

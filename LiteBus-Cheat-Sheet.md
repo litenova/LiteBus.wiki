@@ -51,7 +51,7 @@ services.AddLiteBus(builder =>
 | --- | --- | --- |
 | Accept command for later execution | `IInbox.AcceptAsync` | `LiteBus.Inbox` |
 | Enqueue event for later publication | `IOutbox.EnqueueAsync` | `LiteBus.Outbox` |
-| Schedule with future visibility | `IInboxScheduler.ScheduleAfterAsync` / `IOutboxScheduler.ScheduleAfterAsync` | Same core instances as `IInbox` / `IOutbox` |
+| Schedule with future visibility | `InboxAcceptMetadata.Visibility` / `OutboxEnqueueMetadata.Visibility` | `MessageVisibility.At` or `MessageVisibility.After` on the writer item |
 | Execute command now | `ICommandMediator.SendAsync` | `LiteBus.Commands` |
 | Publish event now | `IEventMediator.PublishAsync` | `LiteBus.Events` |
 
@@ -97,13 +97,16 @@ Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `I
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
-    new ProcessPaymentCommand(paymentId, amount),
-    new InboxOptions { IdempotencyKey = $"payment:{paymentId}" },
+    InboxAcceptItems.From(
+        new ProcessPaymentCommand(paymentId, amount),
+        new InboxAcceptMetadata
+        {
+            Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
+        }),
     cancellationToken);
 
 var outboxReceipt = await outbox.EnqueueAsync(
-    new OrderPlaced(orderId),
-    new OutboxOptions { Topic = "orders.events" },
+    OutboxEnqueueItems.WithTopic(new OrderPlaced(orderId), "orders.events"),
     cancellationToken);
 ```
 

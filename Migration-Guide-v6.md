@@ -78,10 +78,26 @@ Top-level `IModuleRegistry` storage and dispatcher shortcuts are removed.
 
 ## Step 3: Writer and mediator APIs
 
+v6 writers take `InboxAcceptItem` / `OutboxEnqueueItem` with per-message metadata (`InboxAcceptMetadata`, `OutboxEnqueueMetadata`). Durable annotations (idempotency, visibility, trace, tenant, publication target) live on metadata, not parallel option bags. `IInboxScheduler`, `IOutboxScheduler`, `InboxOptions`, and `OutboxOptions` are removed.
+
+```csharp
+await inbox.AcceptAsync(
+    InboxAcceptItems.From(command, new InboxAcceptMetadata
+    {
+        Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
+    }),
+    cancellationToken);
+
+await outbox.EnqueueAsync(
+    OutboxEnqueueItems.WithTopic(integrationEvent, "orders.events"),
+    cancellationToken);
+```
+
 | Call site | v6 API |
 | --- | --- |
-| Store command for later execution | `IInbox.AcceptAsync` |
-| Store event for later publication | `IOutbox.EnqueueAsync` |
+| Store command for later execution | `IInbox.AcceptAsync(InboxAcceptItem)` |
+| Store event for later publication | `IOutbox.EnqueueAsync(OutboxEnqueueItem)` |
+| Deferred visibility | `InboxAcceptMetadata.Visibility` / `OutboxEnqueueMetadata.Visibility` |
 | EF atomic enqueue | `ITransactionalOutbox<TContext>.EnqueueAsync` with interceptor enabled |
 | In-process command | `ICommandMediator.SendAsync` |
 | In-process event | `IEventMediator.PublishAsync` |

@@ -12,37 +12,33 @@ Use `IInbox.AcceptAsync` when the caller should receive an acceptance receipt in
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
 
 var receipt = await inbox.AcceptAsync(
-    new ProcessPaymentCommand(paymentId, amount),
-    new InboxOptions
-    {
-        IdempotencyKey = $"payment:{paymentId}",
-        CorrelationId = correlationId
-    },
+    InboxAcceptItems.From(
+        new ProcessPaymentCommand(paymentId, amount),
+        new InboxAcceptMetadata
+        {
+            Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
+            Trace = new MessageTrace.Correlated(correlationId),
+        }),
     cancellationToken);
 ```
 
 The receipt confirms acceptance into the inbox. It does not contain the business result from the message handler.
 
 ```csharp
-public sealed record InboxReceipt<T>
-    where T : notnull
+public sealed record InboxReceipt
 {
     public required Guid Id { get; init; }
     public required Type MessageType { get; init; }
-    public required string ContractName { get; init; }
-    public required int ContractVersion { get; init; }
+    public required MessageContractReference Contract { get; init; }
     public required DateTimeOffset AcceptedAt { get; init; }
-    public string? CorrelationId { get; init; }
-    public string? CausationId { get; init; }
-    public string? TenantId { get; init; }
+    public required MessageTrace Trace { get; init; }
+    public required TenantScope Tenant { get; init; }
 }
 ```
 
 Use a query or read model when a caller needs the final state later.
 
-### `IInbox` vs `IInboxScheduler`
-
-Both resolve to the same `Inbox` instance. Inject `IInbox` when you accept messages for immediate or default visibility. Inject `IInboxScheduler` when the call site should emphasize delayed execution (`ScheduleAfterAsync`, `VisibleAfter` on options). The split is semantic clarity for readers, not a different implementation.
+Deferred execution is expressed through `InboxAcceptMetadata.Visibility` (`MessageVisibility.At` or `MessageVisibility.After`). There is no separate scheduler interface on the writer surface.
 
 ## Core module
 
@@ -50,7 +46,7 @@ Both resolve to the same `Inbox` instance. Inject `IInbox` when you accept messa
 
 | Service | Implementation | Role |
 | --- | --- | --- |
-| `IInbox` / `IInboxScheduler` | `Inbox` | Serialize and store accepted envelopes |
+| `IInbox` | `Inbox` | Serialize and store accepted envelopes |
 | `IInboxProcessor` | `PipelinedInboxProcessor` | Lease due envelopes, dispatch, record state |
 | `InboxProcessorOptions` | configured instance | Batch size, lease duration, retry policy |
 
@@ -136,7 +132,7 @@ Broker ingress extensions consume messages into `IInbox.AcceptAsync`: `UseAmqpIn
 
 ## Delivery semantics
 
-Inbox processing is **at-least-once**, not exactly-once. A handler may run more than once after worker crash, lease expiry, heartbeat loss, or broker redelivery. Use `InboxOptions.IdempotencyKey` for insert-time deduplication; implement idempotent handlers for side effects.
+Inbox processing is **at-least-once**, not exactly-once. A handler may run more than once after worker crash, lease expiry, heartbeat loss, or broker redelivery. Use `InboxAcceptMetadata.Idempotency` (`Idempotency.Keyed`) for insert-time deduplication; implement idempotent handlers for side effects.
 
 `HonorShutdownTokenOnPersist` on `InboxProcessorOptions` controls terminal persist cancellation:
 

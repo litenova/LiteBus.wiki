@@ -35,6 +35,12 @@ Commands, queries, and events use the messaging layer with type-specific rules.
 
 Pre-handlers, post-handlers, and error handlers wrap the main handler path. Event handlers can be ordered by priority and executed sequentially or concurrently.
 
+## API model conventions
+
+LiteBus names public value objects and operation inputs with a fixed suffix taxonomy (`*Item`, `*Metadata`, `*Request`, `*Settings`, `*Options`, and related patterns). Durable writers accept `InboxAcceptItem` / `OutboxEnqueueItem` with per-message metadata; mediation keeps `*Settings` for per-invocation pipeline tuning.
+
+Full rules, banned shapes, placement by package, and the v6 alignment backlog live in [AGENTS.md](../AGENTS.md) under **API and value object design**. When adding or renaming public types, match that section before inventing a new suffix.
+
 ## Storage Axis
 
 Storage adapters implement narrow store roles against one logical table or DbSet. PostgreSQL, EF Core, and InMemory implementations register one singleton instance for all roles on that store.
@@ -46,11 +52,11 @@ Storage adapters implement narrow store roles against one logical table or DbSet
 
 ```text
 Accept path (auto-commit)
-  IInbox.AcceptAsync / IOutbox.EnqueueAsync
+  IInbox.AcceptAsync(InboxAcceptItem) / IOutbox.EnqueueAsync(OutboxEnqueueItem)
     -> singleton IInboxStore / IOutboxStore (commits immediately)
 
 Accept path (participates in caller transaction)
-  ITransactionalInbox / ITransactionalOutbox
+  ITransactionalInbox.AcceptAsync(InboxAcceptItem) / ITransactionalOutbox.EnqueueAsync(OutboxEnqueueItem)
     or ITransactionalInbox<TContext> / ITransactionalOutbox<TContext> (EF)
     -> bound ITransactionalInboxStore / ITransactionalOutboxStore
     -> persisted InboxEnvelope / OutboxEnvelope when caller commits
@@ -71,7 +77,7 @@ Operations path
 ```mermaid
 flowchart LR
   subgraph accept [Accept]
-    W[IInbox / IOutbox]
+    W["IInbox / IOutbox (InboxAcceptItem / OutboxEnqueueItem)"]
     S[(IInboxStore / IOutboxStore)]
     W --> S
   end
@@ -273,8 +279,8 @@ Ingress adapters accept messages from external transports and write them through
 ```text
 AMQP queue
   -> AmqpInboxConsumer (BackgroundService)
-  -> TransportInboxIngressHandler maps TransportMessage headers + body to InboxOptions
-    -> IInbox.AcceptAsync
+  -> TransportInboxIngressHandler maps TransportMessage headers + body to InboxAcceptItem
+    -> IInbox.AcceptAsync(InboxAcceptItem)
     -> ack/nack on store acceptance
 
 Later (same process or fleet)
@@ -327,7 +333,7 @@ Handlers and dispatch targets must be idempotent. Inbox and outbox provide at-le
 | `OutboxStatus.Failed` | Publication threw; eligible for retry after the visible-after timestamp. |
 | `OutboxStatus.DeadLettered` | Retry policy exhausted or manually moved aside; use `IOutboxDeadLetterStore.RequeueAsync` to replay. |
 | Lease | Temporary row ownership recorded by `IInboxLeaseStore` or `IOutboxLeaseStore`. A lease sets owner identity, expiration time, and attempt count. Other workers must not receive the same envelope while the lease is active. Expired leases become eligible again, which gives crash recovery without exactly-once guarantees. |
-| At-least-once | Inbox and outbox may deliver the same logical message more than once after worker failure, lease expiry, or broker redelivery. Handlers, dispatchers, and downstream consumers must be idempotent or deduplicate with application keys such as `InboxOptions.IdempotencyKey`. |
+| At-least-once | Inbox and outbox may deliver the same logical message more than once after worker failure, lease expiry, or broker redelivery. Handlers, dispatchers, and downstream consumers must be idempotent or deduplicate with `Idempotency` on `InboxAcceptMetadata` / `OutboxEnqueueMetadata`. |
 
 ## Contracts and Serialization
 
@@ -361,7 +367,7 @@ Saga state is command-centric today (`LiteBus.Saga.Abstractions` references comm
 
 `IPayloadEncryptor` protects serialized payload bodies at rest. Register it through `UsePayloadEncryption()` on inbox and outbox module builders. Contract name and version remain plaintext so leasing, routing, and diagnostics continue to work.
 
-`ITenantRoutingStrategy` resolves transport destinations and optional processor lease filters for multi-tenant deployments. Set `TenantId` on accept/enqueue options or processor options to scope lease queries in PostgreSQL, EF Core, and InMemory stores.
+`ITenantRoutingStrategy` resolves transport destinations and optional processor lease filters for multi-tenant deployments. Set `TenantScope` on accept or enqueue metadata, or `TenantId` on processor options, to scope lease queries in PostgreSQL, EF Core, and InMemory stores.
 
 ```csharp
 inbox.UsePayloadEncryption(myEncryptor);

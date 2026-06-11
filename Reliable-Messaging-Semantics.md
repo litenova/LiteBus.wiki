@@ -10,7 +10,7 @@ LiteBus durable paths persist before execution (inbox) or before broker publish 
 
 Applications must make handlers **idempotent** or deduplicate using:
 
-* `IdempotencyKey` on `InboxOptions` / outbox enqueue options
+* `InboxAcceptMetadata.Idempotency` / `OutboxEnqueueMetadata.Idempotency` (`Idempotency.Keyed`)
 * Natural keys in domain stores
 * Broker message IDs where consumers support dedup
 

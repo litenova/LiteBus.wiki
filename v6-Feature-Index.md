@@ -1,84 +1,89 @@
 # v6 feature index
 
-Master index of shipped LiteBus v6 capabilities. Each row links to its doc page and states the production tier.
+Quick map from capability to documentation and primary packages. For install commands, see [Home](Home.md).
 
-## Core mediator (GA)
+## Mediator (GA)
 
-| Capability | Doc | Tier |
+| Capability | Doc | Packages |
 | --- | --- | --- |
-| Commands | [Command module](Command-Module.md) | GA |
-| Queries + streaming | [Query module](Query-Module.md) | GA |
-| Events + concurrency | [Event module](Event-Module.md) | GA |
-| Handler pipeline | [The handler pipeline](The-Handler-Pipeline.md) | GA |
-| Execution context | [Execution context](Execution-Context.md) | GA |
-| Handler priority | [Handler priority](Handler-Priority.md) | GA |
-| Handler filtering (tags) | [Handler filtering](Handler-Filtering.md) | GA |
-| Polymorphic dispatch | [Polymorphic dispatch](Polymorphic-Dispatch.md) | GA |
-| Open generic handlers | [Open generic handlers](Open-Generic-Handlers.md) | GA |
-| Generic messages | [Generic messages and handlers](Generic-Messages-and-Handlers.md) | GA |
-| Analyzers LB1001–LB1013 | [Analyzers](Analyzers.md) | GA |
-| Module composition / manifest | [Architecture](Architecture.md), [Hosted services](Hosted-services.md) | GA |
-| Autofac hosting | [Getting started](Getting-Started.md) § Autofac | GA |
+| Commands | [Command module](Command-Module.md) | `LiteBus.Commands`, `*.Extensions.Microsoft.DependencyInjection` |
+| Queries | [Query module](Query-Module.md) | `LiteBus.Queries`, `*.Extensions.Microsoft.DependencyInjection` |
+| Events | [Event module](Event-Module.md) | `LiteBus.Events`, `*.Extensions.Microsoft.DependencyInjection` |
+| Handler pipeline | [The handler pipeline](The-Handler-Pipeline.md) | Core mediator packages |
+| Execution context | [Execution context](Execution-Context.md) | `LiteBus.Runtime` |
 
-## Durable messaging (GA)
+## Durable messaging core (GA)
 
-| Capability | Doc | Tier |
+| Capability | Doc | Writer API |
 | --- | --- | --- |
-| Reliable messaging overview | [Reliable messaging](Reliable-Messaging.md), [semantics](Reliable-Messaging-Semantics.md) | GA |
-| Inbox core (`AcceptAsync`) | [Inbox](Inbox.md) | GA |
-| Outbox core (`EnqueueAsync`) | [Outbox](Outbox.md) | GA |
-| Transactional writers (EF and PostgreSQL) | [Transactional messaging writes](Transactional-Messaging-Writes.md) | GA |
-| Domain events + UoW | [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md) | GA |
-| PostgreSQL schema v1 | [PostgreSQL schema management](PostgreSQL-Schema-Management.md) | GA |
-| EF Core inbox storage | [Inbox Entity Framework Core storage](Inbox-EntityFrameworkCore-Storage.md) | GA |
-| EF Core outbox storage | [Outbox Entity Framework Core storage](Outbox-EntityFrameworkCore-Storage.md) | GA |
-| InMemory storage (tests) | [Testing](Testing.md) | GA |
-| In-process dispatch | [Inbox](Inbox.md), [Outbox](Outbox.md) § dispatch | GA |
-| `UseCommandInboxDispatcher` | [Inbox](Inbox.md), [Dependency graph](Dependency-Graph.md) | GA |
-| `UseEventOutboxDispatcher` | [Outbox](Outbox.md), [Dependency graph](Dependency-Graph.md) | GA |
-| Custom stores/dispatchers | [Custom stores and dispatchers](Custom-Stores-and-Dispatchers.md) | GA |
+| Inbox accept + processor | [Inbox](Inbox.md) | `IInbox.AcceptAsync(InboxAcceptItem)` |
+| Outbox enqueue + processor | [Outbox](Outbox.md) | `IOutbox.EnqueueAsync(OutboxEnqueueItem)` |
+| Delivery semantics | [Reliable messaging semantics](Reliable-Messaging-Semantics.md) | Metadata on `*Item` |
+| Atomic domain + durable writes | [Transactional messaging writes](Transactional-Messaging-Writes.md) | `ITransactionalInbox` / `ITransactionalOutbox` |
+| Domain events → outbox | [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md) | `OutboxEnqueueMetadata` |
 
-## Transport and ingress
+## Storage (GA)
 
-| Capability | Doc | Tier |
+| Store | Inbox package | Outbox package |
 | --- | --- | --- |
-| AMQP (RabbitMQ, LavinMQ) | [AMQP transport](Amqp-Transport.md), [Inbox AMQP](Inbox-Amqp.md), [Outbox AMQP dispatch](Outbox-Amqp-Dispatch.md), [Inbox AMQP ingress](Inbox-Amqp-Ingress.md) | GA |
-| Kafka | [Kafka transport](Kafka-Transport.md) | GA |
-| AWS SQS | [AWS SQS transport](Aws-Sqs-Transport.md) | Beta |
-| Azure Service Bus | [Azure Service Bus transport](Azure-Service-Bus-Transport.md) | Beta |
-| InMemory transport (CI) | [Testing](Testing.md), [Integration tests](Integration-Tests.md) | GA (testing) |
+| PostgreSQL | `LiteBus.Inbox.Storage.PostgreSql` | `LiteBus.Outbox.Storage.PostgreSql` |
+| Entity Framework Core | `LiteBus.Inbox.Storage.EntityFrameworkCore` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| InMemory | `LiteBus.Inbox.Storage.InMemory` | `LiteBus.Outbox.Storage.InMemory` |
 
-## Operations (GA)
+Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 
-| Capability | Doc | Tier |
+## Dispatch (GA in-process; broker adapters documented)
+
+| Path | Inbox | Outbox |
 | --- | --- | --- |
-| Hosted services / manifest | [Hosted services](Hosted-services.md) | GA |
-| Management API | [Operations and management](Operations-and-Management.md) | GA |
-| Health / diagnostics | [Diagnostics and health](Diagnostics-and-Health.md) | GA |
-| OpenTelemetry meters | [Architecture](Architecture.md) § telemetry | GA |
-| Payload encryption / tenant | [Security and tenancy](Security-and-Tenancy.md) | GA |
-| Production runbook | [Production runbook](Production-Runbook.md) | GA |
+| In-process | `UseCommandInboxDispatcher()` | `UseEventOutboxDispatcher()` |
+| AMQP | `LiteBus.Inbox.Dispatch.Amqp` | `LiteBus.Outbox.Dispatch.Amqp` |
+| Azure Service Bus | `*.Dispatch.AzureServiceBus` | `*.Dispatch.AzureServiceBus` |
+| AWS SQS | `*.Dispatch.Aws` | `*.Dispatch.Aws` |
+| Kafka | `*.Dispatch.Kafka` | `*.Dispatch.Kafka` |
+| InMemory | `*.Dispatch.InMemory` | `*.Dispatch.InMemory` |
 
-## Extension
+## Ingress (GA AMQP; other brokers Beta)
 
-| Capability | Doc | Tier |
-| --- | --- | --- |
-| Saga (inbox-correlated state) | [Saga](Saga.md) | Extension |
-| Orchestration hooks | [Architecture](Architecture.md) § hooks | Extension |
-
-## Adoption and quality
-
-| Topic | Doc |
+| Broker | Package |
 | --- | --- |
-| Getting started | [Getting started](Getting-Started.md) |
+| AMQP | `LiteBus.Inbox.Ingress.Amqp` |
+| Azure Service Bus | `LiteBus.Inbox.Ingress.AzureServiceBus` |
+| AWS SQS | `LiteBus.Inbox.Ingress.Aws` |
+| Kafka | `LiteBus.Inbox.Ingress.Kafka` |
+| InMemory | `LiteBus.Inbox.Ingress.InMemory` |
+
+Transport platform: `LiteBus.Transport.*`.
+
+## Hosting and operations (GA)
+
+| Capability | Doc | Registration |
+| --- | --- | --- |
+| Manifest (startup, background, diagnostics) | [Hosted services](Hosted-services.md) | `IModuleConfiguration` |
+| Management HTTP | [Hosted services](Hosted-services.md) | `LiteBus.Extensions.AspNetCore` |
+| Health checks | [Hosted services](Hosted-services.md) | `LiteBus.Extensions.Diagnostics.HealthChecks` |
+| OpenTelemetry | [Architecture](Architecture.md) | `*.Extensions.OpenTelemetry` per axis |
+
+## Saga (Extension)
+
+| Capability | Doc | Package |
+| --- | --- | --- |
+| Correlated inbox state | [Saga](Saga.md) | `LiteBus.Saga.InboxIntegration` |
+
+## Analyzers
+
+| Rule | Topic |
+| --- | --- |
+| LB1004 | Command with result stored through inbox (`IInbox.AcceptAsync`) |
+| LB1013–LB1016 | Transactional storage without DbContext or dispatcher |
+
+## Samples and migration
+
+| Resource | Location |
+| --- | --- |
+| v6 sample host | `samples/LiteBus.Samples.V6` |
+| Greenfield upgrade | [Migration Guide v6](Migration-Guide-v6.md) |
+| Historical v4/v5 | [Migration Guide v4](Migration-Guide-v4.md), [Migration Guide v5](Migration-Guide-v5.md) |
+| Architecture | [Architecture](Architecture.md), [Dependency graph](Dependency-Graph.md) |
+| Cookbook | [Cookbook and scenarios](Cookbook-and-Scenarios.md) |
 | Cheat sheet | [LiteBus cheat sheet](LiteBus-Cheat-Sheet.md) |
-| Migration v6 (greenfield) | [Migration Guide v6](Migration-Guide-v6.md) |
-| Cookbook / scenarios | [Cookbook and scenarios](Cookbook-and-Scenarios.md) |
-| Troubleshooting | [Troubleshooting](Troubleshooting.md) |
-| Testing library | [Testing LiteBus](Testing-LiteBus.md) |
-| Integration test matrix | [Integration tests](Integration-Tests.md) |
-| Test coverage matrix (internal) | [internal/Test-Coverage-Matrix.md](internal/Test-Coverage-Matrix.md) |
-| v6 GA sign-off (internal) | [internal/v6-GA-Signoff.md](internal/v6-GA-Signoff.md) |
-| Package map | [Dependency graph](Dependency-Graph.md) |
-| Performance | [Performance considerations](Performance-Considerations.md) |
-| Roadmap / future | [Roadmap](Roadmap.md), [deep storage dedup](Roadmap-Deep-Storage-Dedup.md) |

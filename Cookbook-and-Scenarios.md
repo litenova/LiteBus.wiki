@@ -331,12 +331,13 @@ builder.Services.AddLiteBus(builder =>
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
-    new ProcessPaymentCommand(paymentId, amount),
-    new InboxOptions
-    {
-        IdempotencyKey = $"payment:{paymentId}",
-        CorrelationId = correlationId
-    },
+    InboxAcceptItems.From(
+        new ProcessPaymentCommand(paymentId, amount),
+        new InboxAcceptMetadata
+        {
+            Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
+            Trace = new MessageTrace.Correlated(correlationId),
+        }),
     cancellationToken);
 ```
 
@@ -363,8 +364,13 @@ builder.Services.AddLiteBus(builder =>
 
 ```csharp
 await outbox.EnqueueAsync(
-    new OrderSubmitted { OrderId = orderId },
-    new OutboxOptions { Topic = "orders.order-submitted", CorrelationId = correlationId },
+    OutboxEnqueueItems.WithMetadata(
+        new OrderSubmitted { OrderId = orderId },
+        OutboxEnqueueMetadata.Immediate with
+        {
+            Target = new PublicationTarget.Topic("orders.order-submitted"),
+            Trace = new MessageTrace.Correlated(correlationId),
+        }),
     cancellationToken);
 ```
 

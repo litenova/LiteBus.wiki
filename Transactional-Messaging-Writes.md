@@ -120,8 +120,8 @@ builder.Modules.AddOutboxModule(outbox =>
 ```csharp
 await domainRepository.SaveOrderAsync(order, cancellationToken);
 await transactionalOutbox.EnqueueAsync(
-    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
-    cancellationToken: cancellationToken);
+    OutboxEnqueueItems.From(new OrderSubmittedIntegrationEvent { OrderId = order.Id }),
+    cancellationToken);
 await dbContext.SaveChangesAsync(cancellationToken);
 ```
 
@@ -220,7 +220,7 @@ await using var session = documentStore.LightweightSession(
 
 session.Store(order);
 await transactionalOutbox.EnqueueAsync(
-    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
+    OutboxEnqueueItems.From(new OrderSubmittedIntegrationEvent { OrderId = order.Id }),
     cancellationToken);
 await session.SaveChangesAsync(cancellationToken);
 await unitOfWork.CommitAsync(cancellationToken);
@@ -254,7 +254,7 @@ var writer = new StoreBoundTransactionalOutbox(
     TimeProvider.System);
 
 // Domain SQL or enlisted ORM on the same connection/transaction
-await writer.EnqueueAsync(integrationEvent, cancellationToken);
+await writer.EnqueueAsync(OutboxEnqueueItems.From(integrationEvent), cancellationToken);
 await transaction.CommitAsync(cancellationToken);
 ```
 
