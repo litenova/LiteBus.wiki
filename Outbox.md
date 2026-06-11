@@ -1,6 +1,8 @@
 # Outbox
 
-The outbox stores messages for publication after a state change commits, so a message is never published for a change that rolled back and never lost for a change that committed. This page is the contract and registration reference for the neutral outbox core; read [Reliable Messaging](Reliable-Messaging.md) first.
+The outbox stores messages for publication after a state change commits, so a message is never published for a change that rolled back and never lost for a change that committed. This page is the contract and registration reference for the neutral outbox core. Read [Reliable Messaging](Reliable-Messaging.md) first.
+
+If your command handler must enqueue events in the **same database transaction** as domain persistence, read [Transactional messaging writes](Transactional-Messaging-Writes.md) before choosing between `IOutbox` and `ITransactionalOutbox`.
 
 ## Core module
 
@@ -115,61 +117,19 @@ builder.Modules.AddOutboxModule(outbox =>
 
 Schema is version **1** only. Drop legacy outbox tables and recreate with v1 DDL when adopting v6. See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
 
-### Transactional writes (PostgreSQL ADO.NET)
+Pass the same `NpgsqlDataSource` instance to inbox and outbox when both use one database. See [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
-Bind the store to the caller connection when domain SQL and outbox rows share one transaction:
+### Transactional writes (domain + outbox)
 
-```csharp
-await using var connection = await dataSource.OpenConnectionAsync(cancellationToken);
-await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+Default `IOutbox.EnqueueAsync` commits immediately through the singleton store. It does **not** join an open domain transaction.
 
-var transactionalStore = outboxStore.UseExistingConnection(connection, transaction);
+| Situation | API |
+| --- | --- |
+| Ingress, tools, fire-and-forget enqueue | `IOutbox` |
+| Command handler + EF `DbContext` | `ITransactionalOutbox<TContext>` — [Outbox EF Core storage](Outbox-EntityFrameworkCore-Storage.md) |
+| Command handler + PostgreSQL (Marten, Dapper, ADO.NET) | `ITransactionalOutbox` — [Transactional messaging writes](Transactional-Messaging-Writes.md) |
 
-await ExecuteDomainSqlAsync(connection, transaction, cancellationToken);
-await transactionalStore.EnqueueAsync(envelope, cancellationToken);
-
-await transaction.CommitAsync(cancellationToken);
-```
-
-### Entity Framework Core (recommended for application DbContext)
-
-```csharp
-builder.Services.AddDbContext<OrdersDbContext>(options =>
-    options.UseNpgsql(connectionString)
-        .AddLiteBusOutboxInterceptor());
-
-builder.Modules.AddOutboxModule(outbox =>
-{
-    outbox.Contracts.Register<OrderSubmittedIntegrationEvent>(
-        "orders.events.order-submitted",
-        version: 1);
-
-    outbox.UseEfCoreStorage(ef =>
-    {
-        ef.UseDbContext<OrdersDbContext>();
-        ef.EnableSaveChangesInterceptor();
-    });
-
-    outbox.UseEventOutboxDispatcher();
-    outbox.EnableOutboxProcessor();
-});
-```
-
-Inject `ITransactionalOutbox<OrdersDbContext>` inside the same unit of work:
-
-```csharp
-await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-await domainRepository.SaveOrderAsync(order, cancellationToken);
-await transactionalOutbox.EnqueueAsync(
-    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
-    cancellationToken: cancellationToken);
-
-await dbContext.SaveChangesAsync(cancellationToken);
-await transaction.CommitAsync(cancellationToken);
-```
-
-Duplicate idempotency conflicts on the transactional EF path abort the entire unit of work. See [Outbox Entity Framework Core Storage](Outbox-EntityFrameworkCore-Storage.md).
+EF registration, interceptor setup, and duplicate-idempotency behavior on the transactional path are documented in [Outbox Entity Framework Core Storage](Outbox-EntityFrameworkCore-Storage.md).
 
 ## Delivery semantics
 
@@ -179,7 +139,7 @@ Outbox publication is **at-least-once**. A crash between successful broker publi
 
 ## Processing flow
 
-1. Application code enqueues through `IOutbox.EnqueueAsync` in the same transaction as the state change.
+1. Application code enqueues through `IOutbox.EnqueueAsync` or `ITransactionalOutbox.EnqueueAsync` (when domain and outbox must share one transaction).
 2. The writer resolves contract name and version.
 3. The writer serializes and stores an outbox envelope.
 4. `PipelinedOutboxProcessor` leases due messages.
@@ -217,4 +177,6 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 
 ## Next
 
-Read [Domain Events and Unit of Work](Domain-Events-and-Unit-of-Work.md), then [Custom Stores and Dispatchers](Custom-Stores-and-Dispatchers.md) for broker adapters.
+- Atomic domain + outbox: [Transactional messaging writes](Transactional-Messaging-Writes.md)
+- Domain events: [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md)
+- Custom storage: [Custom stores and dispatchers](Custom-Stores-and-Dispatchers.md)

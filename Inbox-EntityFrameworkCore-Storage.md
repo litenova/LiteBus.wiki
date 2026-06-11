@@ -4,6 +4,8 @@
 
 `LiteBus.Inbox.Storage.EntityFrameworkCore` provides `EfCoreInboxStore`, which implements `IInboxStore`, `IInboxLeaseStore`, and `IInboxStateStore` on a single `DbContext`.
 
+For EF transactional accept (`ITransactionalInbox<TContext>`), see [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
 
 
 ## Schema ownership

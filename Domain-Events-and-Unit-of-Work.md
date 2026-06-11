@@ -1,6 +1,8 @@
 # Domain events and unit of work
 
-Domain events let an aggregate record facts ("order placed") that other parts of the system react to. The pattern is to collect events on the aggregate while handling a command, then dispatch them near the transaction boundary so publication and persistence agree. This page builds on [Reliable Messaging](Reliable-Messaging.md) and the [Event Module](Event-Module.md). LiteBus supports POCO events, so domain projects can publish facts without referencing LiteBus abstractions. Keep the collection of events in the domain model and dispatch them from the application layer near the transaction boundary.
+Domain events let an aggregate record facts ("order placed") that other parts of the system react to. Collect events on the aggregate during command handling, then act on them at the transaction boundary so persistence and publication stay aligned. This page builds on [Reliable Messaging](Reliable-Messaging.md) and the [Event Module](Event-Module.md).
+
+For integration events that must commit with aggregate persistence, map domain facts to integration-shaped messages and enqueue through the **transactional** outbox API. See [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
 ## Domain Event Contracts
 
@@ -79,21 +81,21 @@ public sealed class DomainEventCollector
 }
 ```
 
-For outbox use, map domain events to integration-shaped messages and store them through `IOutbox` before the transaction commits. For in-process dispatch, publish after `SaveChangesAsync` returns.
+For cross-process integration events, map domain events to integration contracts and enqueue before commit:
 
 ```csharp
-await outbox.EnqueueAsync(
-    new OrderSubmittedIntegrationEvent
-    {
-        OrderId = order.Id
-    },
-    new OutboxOptions
-    {
-        Id = Guid.NewGuid(),
-        Topic = "orders"
-    },
+// EF: inject ITransactionalOutbox<AppDbContext>
+// PostgreSQL: inject ITransactionalOutbox when EnableAmbientTransactionProvider() is configured
+await transactionalOutbox.EnqueueAsync(
+    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
+    new OutboxOptions { Topic = "orders" },
     cancellationToken);
+
+await dbContext.SaveChangesAsync(cancellationToken); // EF
+// or CommitAsync on your PostgreSQL unit of work
 ```
+
+Do not use `IOutbox` inside a handler that already holds an open domain transaction; it commits separately. For in-process reactions only, publish through `IEventMediator` after `SaveChangesAsync` instead of the outbox.
 
 ## Command Pipeline Boundary
 
@@ -127,4 +129,6 @@ Command handlers can change state and publish domain events. Query handlers shou
 
 ## Next
 
-Read [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) to create the store tables, then [Hosted services](Hosted-services.md) to run the background workers.
+- Writer API and registration: [Transactional messaging writes](Transactional-Messaging-Writes.md)
+- Outbox tables: [PostgreSQL schema management](PostgreSQL-Schema-Management.md)
+- Processors: [Hosted services](Hosted-services.md)

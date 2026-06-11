@@ -40,6 +40,10 @@ Living matrix for v6 and pre-v6 regression coverage. GA sign-off requires **100%
 | T-17 | Composition | Duplicate module service → exception | Composition.UnitTests | — | — | — | Complete |
 | T-19 | Enterprise | Payload encryption round-trip | Enterprise.UnitTests | — | — | — | Complete |
 | T-20 | Enterprise | Tenant lease filter scoping | Enterprise.UnitTests | — | — | — | Complete |
+| T-21 | Durable messaging | PG outbox `ITransactionalOutbox` commit/rollback with domain | Storage.PostgreSql.IntegrationTests | Storage.PostgreSql.UnitTests | Inbox/Outbox.UnitTests | — | Complete |
+| T-22 | Durable messaging | PG inbox `ITransactionalInbox` commit/rollback with domain | Storage.PostgreSql.IntegrationTests | Storage.PostgreSql.UnitTests | Inbox.UnitTests | — | Complete |
+| T-23 | Durable messaging | Ambient `IPostgreSqlTransactionProvider` participation | Storage.PostgreSql.IntegrationTests | Storage.PostgreSql.UnitTests | — | — | Complete |
+| T-24 | Durable messaging | `RequireActiveTransaction` when provider missing | Storage.PostgreSql.UnitTests | — | — | — | Complete |
 
 ## P2 flows
 

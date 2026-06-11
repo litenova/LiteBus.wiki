@@ -45,10 +45,16 @@ Storage adapters implement narrow store roles against one logical table or DbSet
 - `trace_context` must be wired end-to-end when present in schema (envelopes, adapter mappings, SQL, lease rows).
 
 ```text
-Accept path
+Accept path (auto-commit)
   IInbox.AcceptAsync / IOutbox.EnqueueAsync
-    -> IInboxStore / IOutboxStore
-    -> persisted InboxEnvelope / OutboxEnvelope
+    -> singleton IInboxStore / IOutboxStore (commits immediately)
+
+Accept path (participates in caller transaction)
+  ITransactionalInbox / ITransactionalOutbox
+    or ITransactionalInbox<TContext> / ITransactionalOutbox<TContext> (EF)
+    -> bound ITransactionalInboxStore / ITransactionalOutboxStore
+    -> persisted InboxEnvelope / OutboxEnvelope when caller commits
+    See [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
 Process path
   IInboxProcessor / IOutboxProcessor

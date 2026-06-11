@@ -2,6 +2,8 @@
 
 `LiteBus.Outbox.Storage.EntityFrameworkCore` provides `EfCoreOutboxStore`, which implements `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore` on a single `DbContext`.
 
+For EF transactional enqueue (`ITransactionalOutbox<TContext>`), see [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
 ## Schema ownership
 
 LiteBus does not create or upgrade outbox tables for EF Core. Your application owns migrations. Apply `OutboxEntityFrameworkCoreModelExtensions.GetModelBuilderConfiguration()` in `OnModelCreating` so columns and indexes match `EfCoreOutboxStore`.

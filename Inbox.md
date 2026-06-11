@@ -1,6 +1,8 @@
 # Inbox
 
-The inbox stores messages for deferred execution by a background processor, so work accepted at the edge survives a process crash and runs at-least-once with idempotency. This page is the contract and registration reference for the core inbox module; read [Reliable Messaging](Reliable-Messaging.md) first for how the inbox fits the durable path.
+The inbox stores messages for deferred execution by a background processor, so work accepted at the edge survives a process crash and runs at-least-once with idempotency. This page is the contract and registration reference for the core inbox module. Read [Reliable Messaging](Reliable-Messaging.md) first.
+
+If acceptance must happen in the **same database transaction** as domain persistence (uncommon outside command handlers), see [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
 ## Contract
 
@@ -94,11 +96,17 @@ The writer persists through `IInboxStore`. The processor leases through `IInboxL
 
 PostgreSQL and EF Core ship **schema version 1** with the full column set baked into the initial create. There is no upgrade path from LiteBus v5 tables. Drop legacy inbox tables and apply v1 DDL (migration-owned or `EnsureAsync` in development).
 
-### Transactional EF Core
+### Transactional writes (domain + inbox)
 
-Default `EfCoreInboxStore` commits immediately unless you enable the save-changes interceptor on the EF storage builder. For atomic domain + inbox acceptance, use `ITransactionalInbox<TContext>` with `EnableSaveChangesInterceptor()` and `AddLiteBusInboxInterceptor()` on the DbContext options. See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md).
+Default `IInbox.AcceptAsync` commits immediately through the singleton store. Broker ingress uses this path.
 
-When a duplicate `message_id` or `idempotency_key` conflicts inside the same EF transaction, `SaveChanges` fails and rolls back the entire unit of work. There is no silent idempotent accept on the transactional path. Design handlers and callers to treat duplicate acceptance as a failure or retry at the application layer.
+| Situation | API |
+| --- | --- |
+| Ingress, edge accept, standalone storage | `IInbox` |
+| Command handler + EF `DbContext` | `ITransactionalInbox<TContext>` — [Inbox EF Core storage](Inbox-EntityFrameworkCore-Storage.md) |
+| Command handler + PostgreSQL (Marten, Dapper, ADO.NET) | `ITransactionalInbox` — [Transactional messaging writes](Transactional-Messaging-Writes.md) |
+
+On the transactional EF path, duplicate `message_id` or `idempotency_key` fails `SaveChanges` and rolls back the entire unit of work. There is no silent idempotent accept when sharing a `DbContext` transaction.
 
 ## Dispatch (`Use*` extensions)
 
@@ -175,4 +183,7 @@ inbox.UseProcessorOptions(new InboxProcessorOptions
 
 ## Next
 
-Read [Custom Stores and Dispatchers](Custom-Stores-and-Dispatchers.md) for adapter contracts, [Hosted services](Hosted-services.md) for background services and probes, and [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md) for v1 DDL ownership.
+- Atomic domain + inbox: [Transactional messaging writes](Transactional-Messaging-Writes.md)
+- Custom storage: [Custom stores and dispatchers](Custom-Stores-and-Dispatchers.md)
+- Hosted workers: [Hosted services](Hosted-services.md)
+- Schema: [PostgreSQL schema management](PostgreSQL-Schema-Management.md)

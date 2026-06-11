@@ -251,7 +251,14 @@ Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.Enque
 
 ## Durable outbox with Entity Framework Core
 
-When integration events must commit with domain state, use the EF Core outbox path rather than calling `PublishAsync` inside the same request without durability. Register `UseEfCoreStorage` with `EnableSaveChangesInterceptor()`, implement `IOutboxDbContext` on your application context, call `AddLiteBusOutboxInterceptor()` on the EF options builder, and inject `ITransactionalOutbox<TContext>` where you enqueue messages before `SaveChangesAsync`. See [Outbox](Outbox.md) for a full registration example and processor setup.
+When integration events must commit with domain state, use the outbox — not `PublishAsync` alone. Pick the writer API for your persistence stack:
+
+| Stack | Writer | Guide |
+| --- | --- | --- |
+| EF Core | `ITransactionalOutbox<TContext>` | [Outbox EF Core storage](Outbox-EntityFrameworkCore-Storage.md) |
+| PostgreSQL (Marten, Dapper, ADO.NET) | `ITransactionalOutbox` | [Transactional messaging writes](Transactional-Messaging-Writes.md) |
+
+Processor and dispatch registration stay on [Outbox](Outbox.md).
 
 ## What you have
 

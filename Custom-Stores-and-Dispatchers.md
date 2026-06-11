@@ -2,6 +2,12 @@
 
 The inbox and outbox modules define storage as narrow interfaces and ship PostgreSQL, EF Core, and InMemory implementations. When you need a different database, or want the outbox to publish to a message broker instead of in-process handlers, you implement these roles yourself. Read [Reliable Messaging](Reliable-Messaging.md) first.
 
+## Custom stores and transactional writes
+
+You do not reimplement contract resolution or serialization. Implement the store roles and let callers use `IInboxEnvelopeFactory` / `IOutboxEnvelopeFactory` with `StoreBoundTransactionalInbox` / `StoreBoundTransactionalOutbox`, or expose `ITransactionalInboxStore` / `ITransactionalOutboxStore` that writes inside the caller's transaction without committing independently.
+
+Participation patterns and registration examples: [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
 ## Why the roles are split
 
 Acceptance code, the leasing processor, and result recording are separated so callers depend on minimal surfaces. A single class may implement all roles against one table, which is what built-in stores do.

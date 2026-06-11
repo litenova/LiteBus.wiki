@@ -27,6 +27,7 @@ Master index of shipped LiteBus v6 capabilities. Each row links to its doc page 
 | Reliable messaging overview | [Reliable messaging](Reliable-Messaging.md), [semantics](Reliable-Messaging-Semantics.md) | GA |
 | Inbox core (`AcceptAsync`) | [Inbox](Inbox.md) | GA |
 | Outbox core (`EnqueueAsync`) | [Outbox](Outbox.md) | GA |
+| Transactional writers (EF and PostgreSQL) | [Transactional messaging writes](Transactional-Messaging-Writes.md) | GA |
 | Domain events + UoW | [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md) | GA |
 | PostgreSQL schema v1 | [PostgreSQL schema management](PostgreSQL-Schema-Management.md) | GA |
 | EF Core inbox storage | [Inbox Entity Framework Core storage](Inbox-EntityFrameworkCore-Storage.md) | GA |

@@ -44,6 +44,12 @@ The outbox stores a message after a state change commits, then `PipelinedOutboxP
 | Storage | `LiteBus.Outbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | Store roles |
 | Dispatch | `LiteBus.Outbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.Amqp`, `LiteBus.Outbox.Dispatch.InMemory` | `UseEventOutboxDispatcher`, `UseAmqpDispatch`, `UseInMemoryDispatch` |
 
+## Transactional writes (domain + store)
+
+`IInbox.AcceptAsync` and `IOutbox.EnqueueAsync` commit immediately. That suits ingress and standalone storage.
+
+When a command handler must persist domain state and inbox/outbox rows in **one database transaction**, use `ITransactionalInbox` / `ITransactionalOutbox` (PostgreSQL) or `ITransactionalInbox<TContext>` / `ITransactionalOutbox<TContext>` (EF Core). Registration, Marten enlistment, and API choice: [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
 ## Delivery semantics
 
 LiteBus durable messaging provides **at-least-once** execution and publication, not exactly-once side effects.
@@ -86,4 +92,5 @@ See [Dependency Graph](Dependency-Graph.md) for package boundaries.
 
 ## Next
 
-Read [Inbox](Inbox.md) and [Outbox](Outbox.md).
+- Contracts and registration: [Inbox](Inbox.md), [Outbox](Outbox.md)
+- Atomic domain + messaging: [Transactional messaging writes](Transactional-Messaging-Writes.md)

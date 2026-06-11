@@ -2,6 +2,8 @@
 
 This page collects recipe-style solutions to scenarios you hit when building with LiteBus: contextual handling, caching, result overriding, validation, durable wiring, and more. Each recipe is self-contained and links to the concept page behind it. Use it as a lookup once you know the basics from [Getting Started](Getting-Started.md).
 
+For atomic domain + inbox/outbox writes (EF, PostgreSQL, Marten), start with [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
 ## Recipe: Contextual Scenario Handling
 
 **Problem**: You need to process the same command differently based on where the request came from. For example, a command from a public API needs stricter validation than one from an internal admin tool.
@@ -392,6 +394,47 @@ builder.Services.AddLiteBus(builder =>
     });
 });
 ```
+
+---
+
+## Recipe: Transactional outbox with PostgreSQL (ambient provider)
+
+**Problem:** A command handler persists domain state (Marten, Dapper, or raw SQL) and must enqueue integration events in the same PostgreSQL transaction.
+
+**Solution:** Share one `NpgsqlDataSource`, enable ambient transactional writers, and implement scoped `IPostgreSqlTransactionProvider`. Full walkthrough: [Transactional messaging writes](Transactional-Messaging-Writes.md).
+
+### 1. Shared data source and LiteBus
+
+```csharp
+var dataSource = NpgsqlDataSource.Create(configuration.GetConnectionString("Orders")!);
+services.AddSingleton(dataSource);
+services.AddScoped<IPostgreSqlTransactionProvider, OrderUnitOfWork>();
+
+builder.Modules.AddOutboxModule(outbox =>
+{
+    outbox.Contracts.Register<OrderSubmittedIntegrationEvent>("orders.events.submitted", 1);
+    outbox.UsePostgreSqlStorage(pg =>
+    {
+        pg.UseDataSource(dataSource);
+        pg.EnableAmbientTransactionProvider();
+    });
+    outbox.UseEventOutboxDispatcher();
+    outbox.EnableOutboxProcessor();
+});
+```
+
+### 2. Handler (inject `ITransactionalOutbox`, not `IOutbox`)
+
+```csharp
+await unitOfWork.BeginAsync(dataSource, cancellationToken);
+// enlist Marten/Dapper on unitOfWork connection + transaction
+await transactionalOutbox.EnqueueAsync(
+    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
+    cancellationToken);
+await unitOfWork.CommitAsync(cancellationToken);
+```
+
+**Do not** use `IOutbox` here — it auto-commits in a separate transaction.
 
 ---
 

@@ -28,6 +28,7 @@
 * [Reliable messaging semantics](Reliable-Messaging-Semantics.md)
 * [Inbox](Inbox.md)
 * [Outbox](Outbox.md)
+* [Transactional messaging writes](Transactional-Messaging-Writes.md)
 * [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md)
 * [PostgreSQL schema management](PostgreSQL-Schema-Management.md)
 * [Inbox EF Core storage](Inbox-EntityFrameworkCore-Storage.md)

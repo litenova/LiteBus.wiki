@@ -13,6 +13,7 @@ Locked design choices are recorded in [Architecture decisions](Architecture-Deci
 | Target frameworks | .NET 10 |
 | Inbox writer | `IInbox.AcceptAsync` |
 | Outbox writer | `IOutbox.EnqueueAsync` |
+| Non-EF transactional writers | `ITransactionalInbox` / `ITransactionalOutbox` + `IPostgreSqlTransactionProvider` (see [Transactional messaging writes](Transactional-Messaging-Writes.md)) |
 | Event publish | `IEventMediator.PublishAsync` |
 | Processors | `PipelinedInboxProcessor` / `PipelinedOutboxProcessor` only |
 | Storage registration | Nested `inbox.UsePostgreSqlStorage(...)` inside `AddInboxModule` |
@@ -157,7 +158,8 @@ Each `AddLiteBus` configuration owns one `IMessageRegistry`. Do not use process-
 | `IMediator.Send` | `ICommandMediator.SendAsync` or `IQueryMediator.QueryAsync` |
 | `IMediator.Publish` | `IEventMediator.PublishAsync` |
 | Deferred command | `IInbox.AcceptAsync` |
-| Transactional integration event | `IOutbox.EnqueueAsync` / `ITransactionalOutbox<TContext>` |
+| Transactional integration event (EF) | `ITransactionalOutbox<TContext>.EnqueueAsync` before `SaveChangesAsync` |
+| Transactional integration event (PostgreSQL) | `ITransactionalOutbox.EnqueueAsync` with ambient provider or manual bind — [Transactional messaging writes](Transactional-Messaging-Writes.md) |
 
 ## Capabilities not shipped in v6
 

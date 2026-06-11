@@ -2,7 +2,7 @@
 
 **Production tier: GA**
 
-Deep reference for delivery guarantees, idempotency, and broker behavior in LiteBus v6. For registration and package layout, start with [Reliable messaging](Reliable-Messaging.md).
+Deep reference for delivery guarantees, idempotency, and broker behavior in LiteBus v6. For registration and package layout, start with [Reliable messaging](Reliable-Messaging.md). For atomic domain + inbox/outbox writes, see [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
 ## At-least-once
 
@@ -30,7 +30,7 @@ Accept is durable once the store transaction commits. Execution is at-least-once
 | Enqueue | `IOutbox.EnqueueAsync` | Row in store (often same UoW as domain change) |
 | Publish | Processor + `IOutboxDispatcher` | Terminal Published/Failed/DeadLettered |
 
-Transactional outbox: enqueue in the same database transaction as domain entities via EF interceptor. See [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md).
+Transactional outbox: enqueue in the same database transaction as domain entities. EF uses the save-changes interceptor; PostgreSQL uses `ITransactionalOutbox` with ambient provider or manual bind. See [Transactional messaging writes](Transactional-Messaging-Writes.md) and [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md).
 
 ## Lease recovery
 

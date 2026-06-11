@@ -2,6 +2,19 @@
 
 This page maps the exceptions and surprising behaviors LiteBus produces to their cause and fix. Each entry names the exception type, where it is thrown, why, and what to change. Use it as a lookup when a message fails to mediate or a registration throws at startup. The behaviors here are grounded in [The Handler Pipeline](The-Handler-Pipeline.md).
 
+## InvalidOperationException (transactional writer requires active transaction)
+
+Message contains `requires an active PostgreSQL transaction`.
+
+**Cause:** `ITransactionalInbox` or `ITransactionalOutbox` was used with `EnableAmbientTransactionProvider()` (default `RequireActiveTransaction`), but no transaction was active in `IPostgreSqlTransactionProvider`.
+
+**Fix:**
+
+1. Open connection and `BeginTransactionAsync` at unit-of-work start; implement `TryGetCurrent` on your scoped provider.
+2. Confirm the handler injects `ITransactionalOutbox`, not `IOutbox`.
+
+See [Transactional messaging writes](Transactional-Messaging-Writes.md) and the troubleshooting section there.
+
 ## NoHandlerFoundException
 
 Message: `No handler found for message type '<Type>'`.
