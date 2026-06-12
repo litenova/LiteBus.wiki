@@ -2,7 +2,7 @@
 
 LiteBus v6 splits packages by concern: runtime, messaging, semantic modules, durable orchestration, storage adapters, dispatch adapters, ingress adapters, and shared transport helpers. Applications reference only the packages they compose.
 
-Pre-GA renames (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public surface, and others) are documented in [Migration Guide v6](Migration-Guide-v6.md). Until each batch merges, some examples below may still show legacy extension names.
+Pre-GA renames (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public surface, and others) are documented in [Migration Guide v6](Migration-Guide-v6.md).
 
 ## Layer assignment
 
@@ -22,7 +22,7 @@ Only the `LiteBus` aggregate meta-package (NuGet ID `LiteBus`, assembly `LiteBus
 ```text
 Runtime.Abstractions
   -> Runtime
-    -> Runtime.Extensions.Microsoft.DependencyInjection (minimal AddLiteBus host bridge)
+    -> Runtime.Extensions.Microsoft.DependencyInjection (defines AddLiteBus; namespace LiteBus.Extensions.Microsoft.DependencyInjection)
     -> Runtime.Extensions.Autofac
 
 Transport.Abstractions (no LiteBus project references)
@@ -44,7 +44,7 @@ Outbox.Abstractions -> Messaging.Abstractions, Runtime.Abstractions
 Inbox -> Inbox.Abstractions, Messaging, Orchestration.Abstractions, Runtime.Abstractions
 Outbox -> Outbox.Abstractions, Messaging, Orchestration.Abstractions, Runtime.Abstractions
 
-Orchestration.Abstractions -> Saga (SagaProcessorHook implements IProcessorEnvelopeHook)
+Saga -> Orchestration.Abstractions (SagaProcessorHook implements IProcessorEnvelopeHook)
 Saga.InboxIntegration -> Saga, Inbox.Abstractions (EnableSaga builder extension)
 Saga.Storage.PostgreSql -> Saga, Saga.Abstractions, Storage.PostgreSql, Inbox (IRequires ordering only)
 
@@ -73,7 +73,8 @@ Inbox.Ingress.Amqp -> Inbox.Ingress, Transport.Amqp (no Inbox core reference)
 Inbox.Ingress.AzureServiceBus / Inbox.Ingress.AwsSqs / Inbox.Ingress.Kafka / Inbox.Ingress.InMemory -> Inbox.Ingress, matching Transport.*
 
 Extensions.All -> semantic *.Extensions.Microsoft.DependencyInjection packages
-Extensions.Microsoft.DependencyInjection -> Extensions.All (meta-package entry point)
+Extensions.Microsoft.DependencyInjection -> Extensions.All (convenience meta-package; no API surface)
+Runtime.Extensions.Microsoft.DependencyInjection -> Runtime, Runtime.Extensions.Microsoft.Hosting, Messaging (defines AddLiteBus)
 Extensions.Diagnostics.HealthChecks -> Runtime.Abstractions
 Extensions.AspNetCore -> Inbox.Abstractions, Outbox.Abstractions, Runtime.Abstractions
 
@@ -110,12 +111,12 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 
 | Package | Role | Depends on | External |
 | --- | --- | --- | --- |
-| `LiteBus.Runtime.Abstractions` | DI-neutral module registration | none | none |
-| `LiteBus.Runtime` | Module registry and dependency descriptors | `Runtime.Abstractions` | none |
-| `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection` | Minimal Microsoft DI adapter for `AddLiteBus` | `Runtime`, `Runtime.Extensions.Microsoft.Hosting`, `Messaging`, `Messaging.Abstractions` | `Microsoft.Extensions.DependencyInjection.Abstractions` |
-| `LiteBus.Runtime.Extensions.Autofac` | Autofac adapter | `Runtime`, `Runtime.Extensions.Microsoft.DependencyInjection`, `Runtime.Extensions.Autofac.Hosting` | `Autofac` |
-| `LiteBus.Extensions.All` | Meta-package referencing semantic mediator Microsoft DI extensions | `Commands`, `Events`, `Queries`, `Messaging` mediator `*.Extensions.Microsoft.DependencyInjection` packages | none |
-| `LiteBus.Extensions.Microsoft.DependencyInjection` | Application entry point meta-package (`AddLiteBus` with all semantic modules) | `Extensions.All` | none |
+| `LiteBus.Runtime.Abstractions` | DI-neutral module registration (`IModuleRegistry`, `BuildOrder`) | none | none |
+| `LiteBus.Runtime` | Module registry, dependency descriptors, `ILiteBusBuilder` composition surface | `Runtime.Abstractions`, `Messaging`, `Messaging.Abstractions` | none |
+| `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection` | Minimal Microsoft DI adapter; defines `AddLiteBus` in namespace `LiteBus.Extensions.Microsoft.DependencyInjection` | `Runtime`, `Runtime.Extensions.Microsoft.Hosting`, `Messaging`, `Messaging.Abstractions` | `Microsoft.Extensions.DependencyInjection.Abstractions` |
+| `LiteBus.Runtime.Extensions.Autofac` | Autofac adapter | `Runtime`, `Runtime.Extensions.Autofac.Hosting` | `Autofac` |
+| `LiteBus.Extensions.All` | Meta-package referencing semantic mediator Microsoft DI extensions (no source files) | `Commands`, `Events`, `Queries`, `Messaging` mediator `*.Extensions.Microsoft.DependencyInjection` packages | none |
+| `LiteBus.Extensions.Microsoft.DependencyInjection` | Convenience meta-package bundling `Extensions.All` (no source files; does not define `AddLiteBus`) | `Extensions.All` | none |
 | `LiteBus.Extensions.Diagnostics.HealthChecks` | ASP.NET Core `IHealthCheck` adapter for manifest diagnostics | `Runtime.Abstractions` | `Microsoft.Extensions.Diagnostics.HealthChecks` |
 | `LiteBus.Extensions.AspNetCore` | Management HTTP endpoints (`/litebus/*`) | `Inbox.Abstractions`, `Outbox.Abstractions`, `Runtime.Abstractions` | ASP.NET Core |
 | `LiteBus.Messaging.Abstractions` | Handler contracts, mediation, execution context | `Runtime.Abstractions` | none |
@@ -171,7 +172,7 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Storage.PostgreSql` | Shared PG quoting, schema version, advisory locks | none | `Npgsql` |
 | `LiteBus.Analyzers` | Roslyn analyzers for handler and contract rules | Roslyn only | `Microsoft.CodeAnalysis.CSharp` |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI |
-| `LiteBus.Runtime.Extensions.Hosting` | Shared startup gate, phase hosted service, and background adapter | `Runtime.Abstractions`, Microsoft hosting abstractions | none |
+| `LiteBus.Runtime.Extensions.Hosting` | Shared host orchestrator and manual background-service wrapper | `Runtime.Abstractions`, Microsoft hosting abstractions | none |
 | `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Microsoft DI registration for manifest host adapters | `Runtime.Extensions.Hosting`, Microsoft DI abstractions | none |
 | `LiteBus.Runtime.Extensions.Autofac.Hosting` | Autofac registration for manifest host adapters | `Runtime.Extensions.Hosting`, Autofac | none |
 | `LiteBus.*.Extensions.Autofac` | Module registration for Autofac | Module package, Autofac runtime adapter | Autofac |

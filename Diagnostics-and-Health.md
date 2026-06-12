@@ -9,9 +9,9 @@ LiteBus registers framework-neutral diagnostic probes through the module manifes
 | Package | Role |
 | --- | --- |
 | `LiteBus.Runtime` | `IDiagnosticCheck`, manifest collection |
-| `LiteBus.Extensions.Diagnostics.HealthChecks` | `AddLiteBus()` health check |
+| `LiteBus.Extensions.Diagnostics.HealthChecks` | `AddLiteBus()` health check (uses `DiagnosticCheckRunner`) |
 | `LiteBus.Extensions.OpenTelemetry.*` | Per-axis meters (inbox, outbox, transport) |
-| `LiteBus.Extensions.AspNetCore` | Management + optional health wiring |
+| `LiteBus.Extensions.AspNetCore` | Management routes and `/litebus/health` (uses `DiagnosticCheckRunner`) |
 
 ## Registration
 
@@ -28,7 +28,9 @@ builder.Services.AddLiteBus(registry =>
 builder.Services.AddHealthChecks().AddLiteBus();
 ```
 
-Probes implement `IDiagnosticCheck` with `Task<DiagnosticCheckResult> CheckAsync(CancellationToken cancellationToken)`.
+Probes implement `IDiagnosticCheck` with `Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken)`.
+
+`DiagnosticCheckRunner` in `LiteBus.Runtime.Abstractions` executes manifest probes once and aggregates status for both `AddHealthChecks().AddLiteBus()` and `GET /litebus/health`.
 
 ## Options reference
 

@@ -11,15 +11,15 @@ LiteBus separates dependency registration from host execution through a **manife
 | `IDiagnosticCheck` | Framework-neutral readiness probe | `LiteBus.Runtime.Abstractions` |
 | `IModuleConfiguration.RegisterDiagnosticCheck` | Manifest entry for probes | `LiteBus.Runtime` |
 | `LiteBusHostManifest` | Resolved manifest after module build | `LiteBus.Runtime.Abstractions` |
-| Generic host bridge | Maps manifest entries to `IHostedService` | `LiteBus.Runtime.Extensions.Hosting` (shared), `LiteBus.Runtime.Extensions.Microsoft.Hosting`, `LiteBus.Runtime.Extensions.Autofac.Hosting` |
+| Generic host bridge | Maps manifest entries to a single `IHostedService` orchestrator | `LiteBus.Runtime.Extensions.Hosting` (shared), `LiteBus.Runtime.Extensions.Microsoft.Hosting`, `LiteBus.Runtime.Extensions.Autofac.Hosting` |
 
-Call `services.AddLiteBus(builder => ...)` using `ILiteBusBuilder`. Register storage, dispatch, ingress, and processors inside nested `AddInboxModule` / `AddOutboxModule` builders.
+Call `services.AddLiteBus(builder => ...)` using `ILiteBusBuilder` from `LiteBus.Runtime.Composition`. Register storage, dispatch, ingress, and processors inside nested `AddInboxModule` / `AddOutboxModule` builders.
 
 ## Service lifetime constraint
 
 Manifest-registered background services and startup tasks are composed as **singleton** host adapters. Processor loops, stores, and mediators registered by LiteBus modules therefore resolve handler and store dependencies from the root `IServiceProvider` unless you register scoped factories yourself.
 
-When handlers need a per-request `DbContext` or other scoped service, register handlers with scoped lifetime (the default from `RegisterFromAssembly`) and ensure the host creates a scope around each unit of work that calls mediators or processor operations. Do not inject scoped services directly into singleton processor services without a scope factory; open the scope inside the loop or accept path instead.
+When handlers need a per-request `DbContext` or other scoped service, register handlers with scoped lifetime (the default from `RegisterFromAssembly`). `MessageMediator` creates a per-mediation dispatch scope through `IMessageDispatchScopeFactory`, so in-process `SendAsync` / `PublishAsync` calls resolve distinct scoped handler instances without manual scoping. Background processors use the same factory pattern per leased envelope. Do not inject scoped services directly into singleton processor services without a scope factory; open the scope inside the loop or accept path instead.
 
 `IDiagnosticCheck.Name` must match the name passed to `RegisterDiagnosticCheck` or `AddDiagnosticCheck`. The health bridge validates the names at runtime.
 
@@ -101,7 +101,7 @@ Implement `IDiagnosticCheck` in application code for schema validation, broker c
 
 `LiteBus.Extensions.AspNetCore` maps `GET /litebus/health` to manifest probes. `LiteBusManagementOptions.FailHealthWhenNoProbes` defaults to **`true`**: when the manifest has zero probes, the endpoint returns degraded/unhealthy. `AddHealthChecks().AddLiteBus()` uses the same default through `LiteBusHealthCheckOptions.FailHealthWhenNoProbes`. Set both to `false` in local samples so demos work without registering probes. Production templates should keep the default `true` and register at least one probe.
 
-Startup tasks run sequentially before background services start. When a startup task throws, the host still signals the startup gate so continuous background services are not blocked indefinitely.
+Startup tasks run sequentially inside the LiteBus host orchestrator before any background service loop starts. When a startup task throws, host startup fails closed: the orchestrator does not start background services and the exception propagates from `IHostedService.StartAsync`.
 
 ```csharp
 builder.Services.AddLiteBusManagement(options => options.FailHealthWhenNoProbes = false);

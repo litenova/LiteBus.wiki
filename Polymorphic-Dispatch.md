@@ -88,6 +88,16 @@ public interface IAsyncMessagePostHandler<in TMessage> { ... }
 
 When LiteBus resolves handlers, its `ActualTypeOrFirstAssignableTypeMessageResolveStrategy` finds handlers for both the concrete message type and any of its base types or implemented interfaces.
 
+### Message descriptor resolution precedence
+
+Main-handler mediation resolves a **message descriptor** before handlers are loaded from that descriptor. The strategy applies the following order:
+
+1. **Exact registration** — when the runtime message type (or its generic type definition for constructed generics) is registered, that descriptor wins immediately.
+2. **Most-derived assignable match** — otherwise the strategy scans registered message types assignable from the runtime type and picks the candidate with the highest inheritance depth score (base-type chain length plus implemented interface count).
+3. **Ambiguity guard** — when two or more candidates share the same depth score, mediation throws `AmbiguousMessageResolveException` instead of picking arbitrarily.
+
+Indirect pipeline handlers (pre, post, and error) still link from every assignable registration on the resolved descriptor. Register base-interface handlers against the interface type; LiteBus routes them through the indirect collections described in [The Handler Pipeline](The-Handler-Pipeline.md).
+
 ## Use Cases
 
 1.  **Auditing**: Create a single post-handler for an `IAuditable` interface to log all state-changing operations.

@@ -122,6 +122,21 @@ await _eventMediator.PublishAsync(myEvent, settings);
 
 The two switches compose. Sequential groups with parallel handlers gives ordered phases where each phase fans out: phase one (priority 0) runs all its handlers in parallel and completes, then phase two (priority 10) begins. When priority groups run in parallel, priority becomes grouping metadata only; a later group can finish before an earlier one. Ordering is explained in full on [Handler Priority](Handler-Priority.md).
 
+#### Concurrency and fault-mode decision table
+
+Use the table below when choosing `EventExecutionSettings` for a publish call. Defaults are sequential groups, sequential handlers within a group, and `ParallelFaultMode.PropagateFirst`.
+
+| Priority groups | Handlers in same group | Parallel fault mode | Execution shape | Ordering guarantee | Failure behavior |
+| --- | --- | --- | --- | --- | --- |
+| Sequential | Sequential | n/a | Strict pipeline | Full handler order preserved | First fault stops the stage |
+| Sequential | Parallel | PropagateFirst | Phased fan-out | Groups run in priority order; within-group order not guaranteed | First handler fault cancels sibling tasks in the group |
+| Sequential | Parallel | AggregateAll | Phased fan-out | Groups run in priority order; within-group order not guaranteed | All handlers in the group run; failures aggregate into one exception |
+| Parallel | Sequential | n/a | Concurrent groups | Priority order not guaranteed across groups | First fault stops the stage |
+| Parallel | Parallel | PropagateFirst | Maximum concurrency | No order guarantees | First fault in a parallel await cancels siblings in that await |
+| Parallel | Parallel | AggregateAll | Maximum concurrency | No order guarantees | All parallel tasks run; failures aggregate |
+
+`ParallelFaultMode` applies only when handlers execute with `ConcurrencyMode.Parallel` at the priority-group level, within the same priority group, or both. Sequential stages always stop at the first unhandled fault regardless of fault mode.
+
 ### Routing: selecting handlers
 
 `Routing` decides which registered handlers participate in this publish.

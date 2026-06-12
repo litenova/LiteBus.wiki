@@ -25,6 +25,18 @@ Adopt v6 as a fresh integration:
 
 Writer items use `*Metadata` for idempotency, visibility, trace, and tenant concerns. `InboxOptions`, `OutboxOptions`, `IInboxScheduler`, and `IOutboxScheduler` are removed.
 
+### Existing PostgreSQL inbox/outbox databases
+
+Schema v1 greenfield scripts create a tenant-scoped idempotency unique index on `(tenant_id, idempotency_key)` where `idempotency_key IS NOT NULL`. Deployments created before this index shape must run the manual migration once per table:
+
+1. Normalize unscoped rows: `UPDATE <table> SET tenant_id = '' WHERE tenant_id IS NULL`.
+2. Drop the legacy single-column idempotency unique index.
+3. Create the composite unique index on `(tenant_id, idempotency_key)` with the same partial filter.
+
+Embedded SQL: `Sql/inbox/v1/migrate_tenant_idempotency_index.sql` and `Sql/outbox/v1/migrate_tenant_idempotency_index.sql`. Running `ensure_indexes` on a fresh v1 schema applies the composite index directly. Coordinate with saga schema changes when inbox, outbox, and saga share one database.
+
+Entity Framework Core model configuration maps the same composite index. Regenerate or alter EF migrations after upgrading store packages so application-owned migrations match the tenant-scoped shape.
+
 ---
 
 ## Pre-GA naming pass (Unreleased)

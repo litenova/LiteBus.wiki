@@ -18,8 +18,8 @@ Analyzers have no runtime dependency on LiteBus libraries.
 | LB1005 | Error | Handlers | Open generic handler exposes unsupported generic arity |
 | LB1007 | Warning | Contracts | Handled durable command/event lacks `[MessageContract]` and explicit `Contracts.Register` / `RegisterFromAssembly` |
 | LB1008 | Error | Handlers | Command type has no main command handler in the compilation |
-| LB1009 | Error | Handlers | Query type has no main query handler in the compilation |
-| LB1010 | Error | Handlers | Duplicate `IQueryHandler<TQuery, TResult>` for the same query type |
+| LB1009 | Error | Handlers | Query or stream query type has no main handler in the compilation |
+| LB1010 | Error | Handlers | Duplicate `IQueryHandler<TQuery, TResult>` or `IStreamQueryHandler<TQuery, TResult>` for the same query type |
 | LB1011 | Warning | Handlers | `[HandlerTag]` is not referenced by command, query, or event mediation tag filters |
 | LB1012 | Warning | Handlers | Same handler simple name appears in multiple assemblies (risk of double `RegisterFromAssembly`) |
 | LB1013 | Warning | Outbox | Constructor injects `ITransactionalOutboxStore` without a `DbContext` in the same constructor |
@@ -37,7 +37,11 @@ Both rules treat `RegisterFromAssembly` / `AddFromAssembly` as satisfying explic
 
 ### Inbox result commands (LB1004)
 
-The inbox replays stored commands later and discards handler results. Only result-less `ICommand` types may be accepted. LB1004 covers `AcceptAsync`, `AcceptBatchAsync`, and transactional inbox acceptance APIs.
+The inbox replays stored commands later and discards handler results. Only result-less `ICommand` types may be accepted. LB1004 covers `AcceptAsync`, `AcceptBatchAsync` (including `InboxAcceptItem.From` in array and collection-expression batches), and transactional inbox acceptance APIs.
+
+### Query and stream query handlers (LB1009 and LB1010)
+
+LB1009 reports query types without `IQueryHandler<TQuery, TResult>` and stream query types without `IStreamQueryHandler<TQuery, TResult>`. Stream queries implementing `IStreamQuery<TResult>` are not checked against query handlers. LB1010 applies the same duplicate detection to both handler kinds. Message type discovery for LB1008, LB1009, and LB1010, and handler registration scanning, include eligible referenced assemblies (same filter as handler registration scanning).
 
 ## Suppression
 

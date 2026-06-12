@@ -17,7 +17,11 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 
 ## Startup Model
 
-Applications call `AddLiteBus` and register LiteBus. Each module contributes dependency descriptors to the runtime registry. The selected DI adapter translates descriptors into container registrations.
+Applications call `AddLiteBus` and register LiteBus through `ILiteBusBuilder` (`LiteBus.Runtime.Composition`) or `IModuleRegistry`. Each module contributes dependency descriptors to the runtime registry. The selected DI adapter translates descriptors into container registrations using shared conflict policy from `LiteBus.Runtime`.
+
+`IModuleRegistry.BuildOrder()` resolves modules in topological order and freezes further registration. `AddLiteBus` calls `BuildOrder()` after the configuration callback returns.
+
+Manifest startup tasks and background services are executed by a single generic-host orchestrator (`LiteBusHostOrchestrator`). Startup tasks run sequentially during `StartAsync`; background service loops start only after every startup task succeeds. A startup task failure aborts host startup and leaves background services unstarted.
 
 Core inbox and outbox modules register writers and processors only. Storage, dispatch, and ingress are separate registrations. Processor background services fail fast when no dispatcher is registered.
 
@@ -136,7 +140,7 @@ Schema version 1 includes `completed_at`, `published_at`, and operational histor
 
 ### OpenTelemetry metric catalog
 
-Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusTransportAmqpTelemetry`, and adapter meter identity types such as `LiteBusTransportAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages. AMQP circuit breaker meters register through `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` via `AddLiteBusAmqpMetrics()` so Kafka and SQS-only hosts do not pull RabbitMQ.Client.
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, and `LiteBusTransportTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages. Transport circuit breaker gauges are recorded on the shared `LiteBus.Transport` meter with the `litebus.transport.broker` dimension identifying the active adapter (`amqp`, `kafka`, `sqs`, `azure_service_bus`, `inmemory`). `AddLiteBusAmqpMetrics()` registers the same shared meter for backward compatibility.
 
 | Meter | Instrument | Description |
 | --- | --- | --- |
@@ -146,24 +150,24 @@ Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBu
 | `LiteBus.Outbox` | `litebus.outbox.queue.depth` | Observable gauge; tag `litebus.outbox.status` |
 | `LiteBus.Outbox` | `litebus.outbox.processor.state` | Same encoding as inbox processor state |
 | `LiteBus.Outbox` | `litebus.outbox.processor.*` | Counters for passes, published, failed, dead_lettered, loop_errors |
-| `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `1` when open, `0` when closed |
-| `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | Current consecutive failure count |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | AMQP-only circuit breaker gauge |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | AMQP-only failure count gauge |
-| `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
-| `LiteBus.Transport.AwsSqs` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
-| `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `1` when open, `0` when closed; tag `litebus.transport.broker` |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | Current consecutive failure count; tag `litebus.transport.broker` |
+| `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity for custom instrumentation |
+| `LiteBus.Transport.AwsSqs` | (reserved) | Adapter meter identity for custom instrumentation |
+| `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity for custom instrumentation |
 | `LiteBus.Transport.InMemory` | (reserved) | Adapter meter identity for test and CI transports |
+
+Breaking change (v6): `litebus.amqp.circuit_breaker.*` instruments on the `LiteBus.Transport.Amqp` meter were removed. Use `litebus.transport.circuit_breaker.*` on `LiteBus.Transport` with `litebus.transport.broker="amqp"`.
 
 Framework-neutral diagnostic probes use `IDiagnosticCheck` and `LiteBusHostManifest`. Applications map probe results to health endpoints or custom sinks.
 
 ## Transport Platform
 
-Broker clients implement `IMessageTransport` and `IMessageConsumer` from `LiteBus.Transport.Abstractions`. Shared dispatch logic lives in `LiteBus.Inbox.Dispatch` and `LiteBus.Outbox.Dispatch`. Broker-specific packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the matching transport module with the shared dispatcher. Ingress uses `LiteBus.Inbox.Ingress` with broker packages such as `LiteBus.Inbox.Ingress.Amqp`. Shared circuit breaker metrics and header value parsing live in `LiteBus.Transport`; envelope header mapping lives in the dispatch and ingress adapter packages.
+Broker clients implement `IMessageTransport` and `IMessageConsumer` from `LiteBus.Transport.Abstractions`. Shared dispatch logic lives in `LiteBus.Inbox.Dispatch` and `LiteBus.Outbox.Dispatch`. Broker-specific packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the matching transport module with the shared dispatcher. Ingress uses `LiteBus.Inbox.Ingress` with broker packages such as `LiteBus.Inbox.Ingress.Amqp`. Shared circuit breaker metrics live in `LiteBus.Transport`; transport header value parsing lives in `LiteBus.Transport.Abstractions`; envelope header mapping lives in the dispatch and ingress adapter packages.
 
 | Package | Layer | Broker | Destination mapping |
 | --- | --- | --- | --- |
-| `LiteBus.Transport.Amqp` | 2 | RabbitMQ | `Destination` = exchange; `Route` = routing key |
+| `LiteBus.Transport.Amqp` | 2 | RabbitMQ | Publish: `Destination` = exchange, `Route` = routing key. Consume: `Destination` = queue name, `Route` = routing key |
 | `LiteBus.Transport.AzureServiceBus` | 2 | Azure Service Bus | `Destination` = queue or topic; `Route` = subject |
 | `LiteBus.Transport.AwsSqs` | 2 | Amazon SQS | `Destination` = queue URL |
 | `LiteBus.Transport.InMemory` | 2 | `System.Threading.Channels` | `Destination` = logical queue name |
@@ -191,15 +195,23 @@ outbox.UseInMemoryDispatch(o => o.Topic = "events");
 
 ### Transport resilience capability matrix
 
-Minimum acknowledgement and recovery behavior implemented by each adapter:
+Minimum acknowledgement and recovery behavior implemented by each adapter. Raw `IMessageConsumer` hosts use `TransportConsumerHandlerInvoker`, which returns failed deliveries to the broker and continues the consume loop. Inbox ingress applies its own poison, retry, and dead-letter policy on top of transport deliveries.
 
-| Provider | Ack (`AcceptAsync`) | Requeue (`ReturnToQueueAsync`) | Handler throw | Consumer reconnect |
+| Provider | Ack (`AcceptAsync`) | Requeue (`ReturnToQueueAsync`) | Handler throw (raw consumer) | Consumer reconnect |
 | --- | --- | --- | --- | --- |
-| AMQP (RabbitMQ) | `basic.ack` | `basic.nack` with requeue | Auto-nack with requeue in `AmqpConsumer` | Channel shutdown signals stop; caller restarts consumer |
-| InMemory | Remove from channel | Re-enqueue on channel | Re-enqueue by default | N/A (in-process) |
-| Azure Service Bus | `CompleteMessage` | `AbandonMessage` | Abandon for retry | Exponential backoff restart loop in `AzureServiceBusConsumer` |
-| AWS SQS | `DeleteMessage` | `ChangeMessageVisibility` with backoff | Handler exceptions propagate; ingress applies ack policy | Poll loop continues after receive errors |
-| Kafka | Offset commit | Seek to failed offset | Handler exceptions propagate; ingress applies ack policy | Consumer restart / rebalance redelivers uncommitted offsets |
+| AMQP (RabbitMQ) | `basic.ack` | `basic.nack` with requeue | Auto-nack with requeue via shared invoker | Channel shutdown signals stop; caller restarts consumer |
+| InMemory | Remove from channel | Re-enqueue on channel | Re-enqueue via shared invoker | N/A (in-process) |
+| Azure Service Bus | `CompleteMessage` | `AbandonMessage` | Abandon via shared invoker | Exponential backoff restart loop in `AzureServiceBusConsumer` |
+| AWS SQS | `DeleteMessage` | `ChangeMessageVisibility` with backoff | Requeue via shared invoker | Poll loop continues after receive errors |
+| Kafka | Offset commit | Seek to failed offset with backoff | Seek via shared invoker; offset not advanced | Consumer restart / rebalance redelivers uncommitted offsets |
+
+### Poison message handling
+
+| Host | Behavior |
+| --- | --- |
+| Raw `IMessageConsumer` | Handler exceptions requeue indefinitely unless the handler calls `DiscardAsync` or the broker dead-letters after its own redelivery limits. No LiteBus redelivery cap is applied at the transport layer. |
+| Inbox ingress | Maps transport deliveries to inbox accept. Transient failures can requeue at the broker when `RequeueOnFailure` is enabled. Poison and contract failures are discarded or dead-lettered according to `IngressAckPolicy` and inbox processor retry limits. |
+| Application guidance | Use inbox ingress when you need idempotency, store-backed retries, and dead-lettering. Use raw consumers only when the application owns retry caps, poison queues, and idempotent handlers. |
 
 Broker dispatch extensions register transport with the dispatcher. AMQP ingress bootstraps `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection` when `IMessageConsumer` is not already registered.
 
@@ -248,11 +260,18 @@ Register exactly one dispatcher per durable path. Processor background services 
 
 Inbox and outbox use `PipelinedInboxProcessor` and `PipelinedOutboxProcessor` exclusively. Each pass leases a batch, fans envelopes to `DispatcherConcurrency` workers, renews leases on a heartbeat interval, and persists terminal outcomes immediately.
 
+### Pass abort vs per-message persistence
+
+Dispatch failures and lease-loss outcomes are isolated per envelope: one worker records its outcome and continues with the next leased message. Terminal persistence follows the same per-message containment rule. When `PersistTerminalOutcomeAsync` throws for one envelope, `PipelinedMessageProcessor` logs the failure and continues the pass so sibling workers can finish dispatch and persistence for the remaining batch. The failed envelope keeps its active lease until expiration and becomes eligible for a later pass.
+
+Pass-level abort still applies to leasing, channel fan-out, and cooperative shutdown. `OperationCanceledException` from the pass cancellation token stops the worker without swallowing the cancellation. Uncaught exceptions from `DispatchEnvelopeAsync` still propagate from the worker and can fault the pass when they are not the lease-loss cancellation pattern handled explicitly in `RunWorkerAsync`.
+
 | Option | Default | Role |
 | --- | --- | --- |
 | `DispatcherConcurrency` | `1` | Parallel dispatch workers per processor instance |
 | `LeaseHeartbeatInterval` | 15 seconds | Renews active leases during slow handlers (must be `<= LeaseDuration / 2`) |
 | `HonorShutdownTokenOnPersist` | `false` | When `false`, terminal `PersistAsync` uses `CancellationToken.None`; when `true`, passes shutdown token (faster drain, duplicate-dispatch risk) |
+| `HookFailurePolicy` | Dispatcher-specific | Transport outbox dispatch defaults to `CompleteDespiteHookFailure`; in-process outbox and inbox processors default to `DeadLetter`. See [Outbox](Outbox.md) and [Inbox](Inbox.md). |
 | `TenantId` | `null` | Limits leasing to one tenant partition |
 
 `IProcessorEnvelopeHook` implementations from `LiteBus.Orchestration.Abstractions` run around each leased envelope. Inbox and outbox map envelopes through adapters. `EnableSaga()` registers saga hooks without coupling `LiteBus.Saga` to inbox abstractions.
@@ -261,11 +280,11 @@ Set `DispatcherConcurrency` above `1` only when handlers are safe to run in para
 
 ### Delivery semantics (at-least-once)
 
-Durable paths guarantee **at-least-once** execution and publication, not exactly-once side effects. Handlers, dispatchers, and downstream consumers must be idempotent or deduplicate with `IdempotencyKey` and application logic. A crash between external side effect and terminal persist can produce duplicates.
+Durable paths guarantee **at-least-once** execution and publication, not exactly-once side effects. Handlers, dispatchers, and downstream consumers must be idempotent or deduplicate with `IdempotencyKey` and application logic. A crash between external side effect and terminal persist can produce duplicates. Outbox processors publish through `IOutboxDispatcher` before terminal persist; a crash or skipped persist after broker ack can republish the same envelope on lease reclaim.
 
 ### Transactional EF behavior
 
-On the transactional EF path, duplicate `message_id` or `idempotency_key` conflicts cause `SaveChanges` to fail and roll back the entire unit of work. Provider-specific upsert for silent idempotent inserts is not shipped; see [Roadmap](Roadmap.md).
+Idempotency keys are scoped per tenant across in-memory, EF Core, and PostgreSQL stores. The same key under different `tenant_id` values persists independently; null or whitespace tenants normalize to an empty string. On the transactional EF path, duplicate `message_id` or `(tenant_id, idempotency_key)` conflicts cause `SaveChanges` to fail and roll back the entire unit of work. Provider-specific upsert for silent idempotent inserts is not shipped; see [Roadmap](Roadmap.md).
 
 ### Encryption rotation
 
@@ -365,6 +384,10 @@ inbox.EnableSaga(registry =>
 ```
 
 Saga state is command-centric today (`LiteBus.Saga.Abstractions` references command contracts). Applications own state POCOs and completion rules.
+
+### Concurrency and scope
+
+`SagaExecutionContext` registers as a singleton with per-dispatch scope on the instance for the processor before/dispatch/after flow. Optimistic concurrency uses versioned saves; when `SagaProcessorHook` catches `SagaConcurrencyException` after dispatch, it reloads the latest row and re-applies handler mutations before retrying (up to three attempts). Inbox terminal persistence and saga save are separate steps; handlers must tolerate at-least-once redelivery. Transactional inbox + saga commit in one connection is deferred (see [Saga](Saga.md) durability model).
 
 ## Payload Encryption and Tenant Isolation
 

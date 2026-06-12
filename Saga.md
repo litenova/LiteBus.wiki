@@ -12,7 +12,7 @@ Saga is **not** a full workflow engine. There is no built-in scheduler, timeout 
 - Handler access through injected `ISagaContext` (`GetState`, `SetState`, `Complete`).
 - State keyed by `SagaCorrelation` (`CorrelationId`, `SagaDefinitionId`, optional `TenantId`).
 - Default in-memory store for development; optional PostgreSQL persistence for production.
-- Per-dispatch `AsyncLocal` saga scope safe when `DispatcherConcurrency` is greater than one.
+- Per-dispatch scope on the singleton `SagaExecutionContext`, safe for the processor's before/dispatch/after flow; optimistic concurrency when `DispatcherConcurrency` is greater than one.
 
 ## What it is not
 
@@ -109,15 +109,30 @@ await inbox.AcceptAsync(
 
 Messages without correlation dispatch normally but skip saga scope (`ISagaContext.IsActive` is false). `TenantId` on the envelope participates in the saga primary key when present.
 
-## Failure semantics
+## Failure semantics and concurrency
 
 | Scenario | Behavior |
 | --- | --- |
 | Handler throws | Dispatch fails; saga state is **not** saved for that attempt |
 | Handler succeeds, `SetState` called | State persisted with optimistic concurrency (`SagaConcurrencyException` on conflict) |
-| `SagaConcurrencyException` after dispatch | Hook retries load/save up to three times before surfacing the error |
-| At-least-once redelivery | Handlers must be **idempotent**; reload state with `GetState` before mutating |
+| `SagaConcurrencyException` after dispatch | Hook captures handler mutations, reloads the latest row, re-applies the shadow state, and retries save up to three times |
+| Concurrent update on completed saga | Dirty reload after completion throws `SagaConcurrencyException`; completion-only reload is a no-op |
+| At-least-once redelivery | Handlers must be **idempotent**; always read current state with `GetState` before mutating |
 | Completed saga | Further correlated messages dispatch without active saga scope |
+
+`SagaExecutionContext` registers as a singleton. Per-dispatch scope lives in a correlation-keyed bag; an instance `AsyncLocal` re-attaches the active correlation on the processor's dispatch flow. `SagaProcessorHook.PrepareDispatchScopeAsync` runs after `BeforeDispatchAsync` and before axis dispatch; `SagaInboxCommandScopePreHandler` re-attaches scope again before in-process command handlers when mediation opens a nested dependency injection scope. Parallel dispatches with distinct correlations do not share mutable state; raising `DispatcherConcurrency` still requires idempotent handlers and relies on optimistic concurrency in `ISagaStore`.
+
+## Durability model
+
+Saga persistence is **separate** from inbox terminal state in v6.0:
+
+1. Handler runs during inbox dispatch.
+2. On success, `SagaProcessorHook.AfterDispatchAsync` saves saga state or marks completion.
+3. Inbox terminal persistence (completed/failed) runs after hooks succeed.
+
+Inbox and saga rows are **not** committed in one database transaction unless the application coordinates that explicitly. A process crash after saga save but before inbox completion can leave saga state advanced while the inbox message retries. Design handlers for at-least-once delivery: reload state, guard with business keys, and make side effects idempotent.
+
+**Transactional inbox + saga commit (deferred):** A single ambient transaction spanning inbox terminal update and saga save would require a store-level seam (`ITransactionalInbox` + saga store participation). That interface is not shipped in v6.0 because saga and inbox stores use separate connections by default and EF/PostgreSQL transactional writers target message rows only. Until a dedicated adapter ships, use application-level coordination or accept at-least-once semantics with idempotent handlers. See [Roadmap](Roadmap.md).
 
 ## Store API
 
@@ -127,7 +142,7 @@ Messages without correlation dispatch normally but skip saga scope (`ISagaContex
 | `SagaCompleteItem.From(...)` | Completion with version check (no phantom rows) |
 | `SagaQueryFilter` / `SagaPurgeFilter` | Operational query and retention on `ISagaStore` |
 
-PostgreSQL schema version **2** adds `tenant_id` to the saga primary key. `EnsureSchemaCreationOnStartup` defaults to `true`, aligned with inbox PostgreSQL storage.
+PostgreSQL schema version **1** includes the tenant-scoped primary key (`correlation_id`, `saga_type`, `tenant_id`), required indexes, and shared schema version metadata through `PostgreSqlSchemaManager` (same bootstrap rail as inbox and outbox). `EnsureSchemaCreationOnStartup` defaults to `true`.
 
 ## Options reference
 
@@ -150,7 +165,7 @@ Inbox processor options (`BatchSize`, `LeaseDuration`, and similar) apply unchan
 | Handler API | `ISagaContext` injection only |
 | Orchestration | Application-owned multi-step logic in handlers |
 | Outbox / events | Not integrated with saga hook |
-| Transactional inbox + saga persist | Separate connections in v6.0; coordinate at application layer |
+| Transactional inbox + saga persist | Separate connections in v6.0; at-least-once with idempotent handlers (see Durability model) |
 
 ## Operations
 

@@ -18,6 +18,14 @@ dotnet add package LiteBus.Queries.Extensions.Microsoft.DependencyInjection
 dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 ```
 
+Or install the convenience meta-package when you use every semantic module:
+
+```shell
+dotnet add package LiteBus.Extensions.Microsoft.DependencyInjection
+```
+
+Each semantic `*.Extensions.Microsoft.DependencyInjection` package pulls in `LiteBus.Runtime.Extensions.Microsoft.DependencyInjection`, which defines `AddLiteBus` in the `LiteBus.Extensions.Microsoft.DependencyInjection` namespace. The `LiteBus.Extensions.Microsoft.DependencyInjection` and `LiteBus.Extensions.All` packages contain no source files; they exist only to bundle transitive references.
+
 ### Autofac
 
 ```shell

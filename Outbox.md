@@ -134,9 +134,11 @@ EF registration, interceptor setup, and duplicate-idempotency behavior on the tr
 
 ## Delivery semantics
 
-Outbox publication is **at-least-once**. `PipelinedOutboxProcessor` dispatches through `IOutboxDispatcher` before it persists terminal published state. A crash or `PersistAsync` failure after a successful broker publish leaves the row leased or pending and the processor retries, which can duplicate publication downstream. Consumers must deduplicate or handle retries idempotently.
+Outbox publication is **at-least-once**. `PipelinedOutboxProcessor` dispatches through `IOutboxDispatcher` before it persists terminal published state. A crash or `PersistAsync` failure after a successful broker publish leaves the row leased or pending and the processor retries, which can duplicate publication downstream. Consumers must deduplicate or handle retries idempotently (for example with `MessageId`, `IdempotencyKey`, or broker deduplication headers).
 
 LiteBus does not implement a two-phase publish acknowledgment (broker ack token persisted before terminal state) in v6. Treat external side effects as idempotent, or wrap dispatch in a custom `IOutboxDispatcher` that records an outbox-side ack before returning success.
+
+The integration test `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` in `LiteBus.DurableTransport.IntegrationTests` demonstrates the crash window: a simulated persist skip after transport publish causes a second publish when the lease is reclaimed.
 
 `HonorShutdownTokenOnPersist` on `OutboxProcessorOptions` mirrors the inbox option (default `false` uses `CancellationToken.None` on terminal persist).
 
@@ -180,7 +182,14 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
 
 `Retry.MaxAttempts` counts dispatch attempts recorded on the leased envelope. Requeue operations through `IOutboxManager.RequeueAsync` return `RequeueResult { Requested, Requeued }`.
 
-After-dispatch hook failures default to dead-lettering even when publication succeeded. Set `HookFailurePolicy = ProcessorHookFailurePolicy.CompleteDespiteHookFailure` on `OutboxProcessorOptions` when hook side effects should not undo a successful publish.
+After-dispatch hook failures follow `HookFailurePolicy` on `OutboxProcessorOptions`:
+
+| Dispatcher | Default `HookFailurePolicy` | Behavior after successful publish |
+| --- | --- | --- |
+| Transport (`UseAmqpDispatch`, `UseInMemoryDispatch`, and siblings) | `CompleteDespiteHookFailure` | Logs the hook error and persists published state without re-publishing |
+| In-process (`UseInProcessDispatch`) | `DeadLetter` | Moves the row to dead letter without re-publishing |
+
+Set `HookFailurePolicy = ProcessorHookFailurePolicy.DeadLetter` on transport dispatchers when hook side effects must block terminal completion. Set `HookFailurePolicy = ProcessorHookFailurePolicy.CompleteDespiteHookFailure` on in-process dispatch when hook persistence should not undo a successful handler publication. Call `UseProcessorOptions` after dispatcher registration to override the dispatcher default.
 
 Transport dispatchers (`UseAmqpDispatch`, `UseAwsSqsDispatch`, and siblings) accept `ValidatePayloadBeforeDispatch` on their options. When `false` (default), invalid JSON is not deserialized before publish; when `true`, deserialization runs before the transport call so corrupt payloads fail fast without broker side effects.
 

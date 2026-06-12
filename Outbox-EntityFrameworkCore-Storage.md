@@ -90,8 +90,9 @@ await appDbContext.SaveChangesAsync(cancellationToken);
 | `lease_owner`, `lease_expires_at` | Processor leasing |
 | `last_error` | Last failure message |
 | `correlation_id`, `causation_id`, `tenant_id` | Optional metadata |
+| `idempotency_key` | Optional deduplication scoped per `tenant_id` (unique composite index with `IS NOT NULL` filter) |
 
-Indexes: composite index on `(status, visible_after, lease_expires_at, created_at)`; filtered index on `topic` where `topic IS NOT NULL`.
+Indexes: unique filtered index on `(tenant_id, idempotency_key)`; composite index on `(status, visible_after, lease_expires_at, created_at)`; filtered index on `topic` where `topic IS NOT NULL`. Null or whitespace `tenant_id` values normalize to an empty string for idempotency scope.
 
 Override names with `EntityFrameworkCoreOutboxStoreOptions` when needed.
 
@@ -137,7 +138,7 @@ Register dispatchers before `EnableOutboxProcessor()`.
 | `ReturnExisting` (default) | Returns the existing receipt without inserting a second row. |
 | `Strict` | Throws `IdempotencyConflictException` before `SaveChanges`. |
 
-The `LiteBusOutboxSaveChangesInterceptor` path does not dedupe at enqueue time. A duplicate `idempotency_key` in the same `SaveChanges` batch surfaces as a `DbUpdateException` from the unique index and aborts the caller transaction. Use `ReturnExisting` on `IOutbox` / `ITransactionalOutbox` when you need silent dedupe; reserve the interceptor for envelopes staged without idempotency keys or when duplicate keys should fail the unit of work.
+The `LiteBusOutboxSaveChangesInterceptor` path does not dedupe at enqueue time. A duplicate `(tenant_id, idempotency_key)` pair in the same `SaveChanges` batch surfaces as a `DbUpdateException` from the unique index and aborts the caller transaction. Use `ReturnExisting` on `IOutbox` / `ITransactionalOutbox` when you need silent dedupe; reserve the interceptor for envelopes staged without idempotency keys or when duplicate keys should fail the unit of work.
 
 ## Alignment with PostgreSQL `CurrentSchemaVersion`
 

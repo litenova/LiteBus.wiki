@@ -2,7 +2,9 @@
 
 **Production tier: GA**
 
-`LiteBus.Extensions.AspNetCore` exposes HTTP management endpoints for inbox/outbox processors, retention, and diagnostics. Endpoints are **off by default** until you call `MapLiteBusManagement`.
+`LiteBus.Extensions.AspNetCore` exposes HTTP management endpoints for inbox/outbox processors, retention, and diagnostics. Map routes with `AddLiteBusManagementEndpoints()` after registering `AddLiteBusManagement()`.
+
+When an axis is not registered on the host (for example inbox-only configuration), requests under that axis prefix return **404 Not Found** with an axis-not-configured message instead of **500 Internal Server Error**.
 
 ## Packages to install
 
@@ -16,24 +18,27 @@
 ```csharp
 builder.Services.AddLiteBusManagement(options =>
 {
-    options.RequireAuthentication = true;
+    options.AuthorizationPolicy = "LiteBusOperator";
     options.FailHealthWhenNoProbes = true;
 });
 
 var app = builder.Build();
-app.MapLiteBusManagement(); // optional path prefix via overload
+app.UseAuthentication();
+app.UseAuthorization();
+app.AddLiteBusManagementEndpoints();
 app.Run();
 ```
 
-Register authentication before mapping routes. Anonymous callers receive **401** when `RequireAuthentication` is true (default in production templates).
+Register authentication before mapping routes. When `AllowAnonymousManagement` is `false` (default), unauthenticated callers receive **401** unless you assign `AuthorizationPolicy`.
 
 ## Options reference
 
 | Property | Default | Notes |
 | --- | --- | --- |
-| `RequireAuthentication` | `false` in samples, `true` recommended in production | Gates all management routes |
+| `AllowAnonymousManagement` | `false` | Set `true` only for local demos |
+| `AuthorizationPolicy` | `null` | When set, applied to all management routes |
 | `FailHealthWhenNoProbes` | `true` | Health fails when no `IDiagnosticCheck` registered |
-| `PathPrefix` | `/litebus` | Route group prefix |
+| `RoutePrefix` | `litebus` | Route group prefix |
 
 ## Endpoints (summary)
 
@@ -75,8 +80,9 @@ Requests without `confirm: true` return **400**. Narrow filters (status, age, te
 
 | Scenario | Location |
 | --- | --- |
-| Purge without confirm → 400 | `LiteBus.Extensions.AspNetCore.IntegrationTests` |
-| Anonymous → 401 | Same |
+| Purge without confirm → 400 | `LiteBus.Extensions.AspNetCore.UnitTests` |
+| Outbox routes when outbox not registered → 404 | `LiteBus.Extensions.AspNetCore.UnitTests` |
+| Anonymous → 401 | `LiteBus.Extensions.AspNetCore.IntegrationTests` |
 | Manifest probe registration | `LiteBus.Extensions.Diagnostics.HealthChecks.IntegrationTests` |
 
 ## Related docs

@@ -73,7 +73,7 @@ builder.Services.AddLiteBus(builder =>
 
 | `created_at`, `visible_after`, `attempt_count`, `status` | Scheduling and lifecycle |
 
-| `idempotency_key` | Optional deduplication (unique index with `IS NOT NULL` filter) |
+| `idempotency_key` | Optional deduplication scoped per `tenant_id` (unique composite index with `IS NOT NULL` filter) |
 
 | `lease_owner`, `lease_expires_at` | Processor leasing |
 
@@ -83,7 +83,7 @@ builder.Services.AddLiteBus(builder =>
 
 
 
-Indexes: unique filtered index on `idempotency_key`; composite index on `(status, visible_after, lease_expires_at, created_at)` for leasing.
+Indexes: unique filtered index on `(tenant_id, idempotency_key)`; composite index on `(status, visible_after, lease_expires_at, created_at)` for leasing. Null or whitespace `tenant_id` values normalize to an empty string for idempotency scope.
 
 
 
@@ -219,7 +219,7 @@ options.UseOptions(new EntityFrameworkCoreInboxStoreOptions
 | `ReturnExisting` (default) | Returns the existing receipt with `InboxAcceptOutcome.AlreadyAccepted`. |
 | `Strict` | Throws `IdempotencyConflictException` before `SaveChanges`. |
 
-The `LiteBusInboxSaveChangesInterceptor` path does not dedupe at accept time. A duplicate `idempotency_key` in the same `SaveChanges` batch surfaces as a `DbUpdateException` from the unique index and aborts the caller transaction.
+The `LiteBusInboxSaveChangesInterceptor` path does not dedupe at accept time. A duplicate `(tenant_id, idempotency_key)` pair in the same `SaveChanges` batch surfaces as a `DbUpdateException` from the unique index and aborts the caller transaction.
 
 ## Alignment with PostgreSQL `CurrentSchemaVersion`
 

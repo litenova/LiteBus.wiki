@@ -37,7 +37,7 @@ public sealed record InboxReceipt
 }
 ```
 
-When `Outcome` is `AlreadyAccepted`, the store returned an existing row for the supplied message id or idempotency key. Completed rows remain deduplicated: a repeat accept with the same idempotency key returns the completed envelope without re-executing the handler.
+When `Outcome` is `AlreadyAccepted`, the store returned an existing row for the supplied message id or tenant-scoped idempotency key. Completed rows remain deduplicated: a repeat accept with the same `(tenant_id, idempotency_key)` pair returns the completed envelope without re-executing the handler.
 
 Use `InboxAcceptMetadata.Immediate with { ... }` (or helpers such as `InboxAcceptItem<T>.WithTrace`, `WithTenant`, `WithCorrelation`) rather than constructing metadata with uninitialized required fields. Heterogeneous batch APIs accept `InboxAcceptItem.From(message, messageType)` when contract lookup must not rely on `message.GetType()` alone.
 
@@ -107,7 +107,7 @@ Default `IInbox.AcceptAsync` commits immediately through the singleton store. Br
 | Command handler + EF `DbContext` | `ITransactionalInbox<TContext>` — [Inbox EF Core storage](Inbox-EntityFrameworkCore-Storage.md) |
 | Command handler + PostgreSQL (Marten, Dapper, ADO.NET) | `ITransactionalInbox` — [Transactional messaging writes](Transactional-Messaging-Writes.md) |
 
-On the transactional EF path, duplicate `message_id` or `idempotency_key` fails `SaveChanges` and rolls back the entire unit of work. There is no silent idempotent accept when sharing a `DbContext` transaction.
+On the transactional EF path, duplicate `message_id` or `(tenant_id, idempotency_key)` fails `SaveChanges` and rolls back the entire unit of work. There is no silent idempotent accept when sharing a `DbContext` transaction.
 
 ## Dispatch (`Use*` extensions)
 
