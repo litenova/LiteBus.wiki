@@ -22,7 +22,7 @@ builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
     inbox.UsePostgreSqlStorage(connectionString);
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
 
     inbox.UseKafkaDispatch(kafka => kafka.UseOptions(new KafkaTransportOptions
     {

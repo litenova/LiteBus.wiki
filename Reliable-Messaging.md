@@ -31,7 +31,7 @@ The inbox stores registered message types and replays them through `PipelinedInb
 | --- | --- | --- |
 | Core | `LiteBus.Inbox` | `IInbox`, `IInboxProcessor`, contracts |
 | Storage | `LiteBus.Inbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | Store roles |
-| Dispatch | `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Inbox.Dispatch.Amqp`, `LiteBus.Inbox.Dispatch.InMemory` | `UseCommandInboxDispatcher`, `UseAmqpDispatch`, `UseInMemoryDispatch` |
+| Dispatch | `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Inbox.Dispatch.Amqp`, `LiteBus.Inbox.Dispatch.InMemory` | `UseInProcessDispatch`, `UseAmqpDispatch`, `UseInMemoryDispatch` |
 | Ingress | `LiteBus.Inbox.Ingress.Amqp` | Broker to `IInbox.AcceptAsync` |
 
 ## The outbox: reliable publication
@@ -42,7 +42,7 @@ The outbox stores a message after a state change commits, then `PipelinedOutboxP
 | --- | --- | --- |
 | Core | `LiteBus.Outbox` | `IOutbox`, `IOutboxProcessor` |
 | Storage | `LiteBus.Outbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` | Store roles |
-| Dispatch | `LiteBus.Outbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.Amqp`, `LiteBus.Outbox.Dispatch.InMemory` | `UseEventOutboxDispatcher`, `UseAmqpDispatch`, `UseInMemoryDispatch` |
+| Dispatch | `LiteBus.Outbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.Amqp`, `LiteBus.Outbox.Dispatch.InMemory` | `UseInProcessDispatch`, `UseAmqpDispatch`, `UseInMemoryDispatch` |
 
 ## Transactional writes (domain + store)
 
@@ -75,7 +75,7 @@ A working durable path needs:
 
 1. `AddInboxModule` / `AddOutboxModule` with contracts
 2. `Use*Storage` inside the same builder
-3. `UseCommandInboxDispatcher` / `UseEventOutboxDispatcher`, `UseAmqpDispatch`, or `UseInMemoryDispatch`
+3. `UseInProcessDispatch` / `UseInProcessDispatch`, `UseAmqpDispatch`, or `UseInMemoryDispatch`
 4. `EnableInboxProcessor` / `EnableOutboxProcessor` when the generic host should run loops
 
 ```mermaid

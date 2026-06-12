@@ -24,7 +24,7 @@ LiteBus mediates work inside a process. Inbox and outbox packages store work and
 
 Status: Accepted
 
-The inbox stores messages for later execution. It does not return handler results and does not replace an outbox. Inbox submission uses `IInbox.AcceptAsync`; `ICommandMediator.SendAsync` always executes in process. `UseCommandInboxDispatcher` validates `ICommand` at execution time.
+The inbox stores messages for later execution. It does not return handler results and does not replace an outbox. Inbox submission uses `IInbox.AcceptAsync`; `ICommandMediator.SendAsync` always executes in process. `UseInProcessDispatch` validates `ICommand` at execution time.
 
 ## ADR-0005: The Outbox Is Separate from Event Mediation
 

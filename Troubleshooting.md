@@ -95,7 +95,7 @@ Fix: set explicit priorities, or switch event execution to `Sequential`. See [Ha
 
 Thrown when the generic host builds `InboxProcessorBackgroundService` or `OutboxProcessorBackgroundService` and DI cannot resolve required dependencies. Common causes:
 
-- `EnableInboxProcessor()` or `EnableOutboxProcessor()` is set but no `IInboxDispatcher` or `IOutboxDispatcher` is registered (`UseCommandInboxDispatcher`, `UseEventOutboxDispatcher`, or `UseAmqpDispatch`).
+- `EnableInboxProcessor()` or `EnableOutboxProcessor()` is set but no `IInboxDispatcher` or `IOutboxDispatcher` is registered (`UseInProcessDispatch`, `UseInProcessDispatch`, or `UseAmqpDispatch`).
 - Storage is missing (`UsePostgreSqlStorage`, `UseInMemoryStorage`, etc. inside the module builder).
 - The core module was not registered.
 

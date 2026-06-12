@@ -50,8 +50,8 @@ LiteBus keeps domain-specific names instead of one generic "store" verb:
 | `ILiteBusBuilder` | Fluent entry for shared `Contracts` and `Modules` during `AddLiteBus`. |
 | `Use*` extension | Nested registration on `InboxModuleBuilder` / `OutboxModuleBuilder` (storage, dispatch, ingress). Each maps to one NuGet package. See [Dependency Graph](Dependency-Graph.md). |
 | Manifest | `LiteBusHostManifest` listing `IStartupTask`, `IBackgroundService`, and `IDiagnosticCheck` types. See [Hosted services](Hosted-services.md). |
-| `UseCommandInboxDispatcher` | Nested inbox builder extension registering `LiteBus.Inbox.Dispatch.InProcess`; replays leased envelopes through `ICommandMediator`. See [Inbox](Inbox.md). |
-| `UseEventOutboxDispatcher` | Nested outbox builder extension registering `LiteBus.Outbox.Dispatch.InProcess`; publishes leased envelopes through `IEventMediator`. See [Outbox](Outbox.md). |
+| `UseInProcessDispatch` | Nested inbox builder extension registering `LiteBus.Inbox.Dispatch.InProcess`; replays leased envelopes through `ICommandMediator`. See [Inbox](Inbox.md). |
+| `UseInProcessDispatch` | Nested outbox builder extension registering `LiteBus.Outbox.Dispatch.InProcess`; publishes leased envelopes through `IEventMediator`. See [Outbox](Outbox.md). |
 
 ## PostgreSQL schema v1 (greenfield)
 

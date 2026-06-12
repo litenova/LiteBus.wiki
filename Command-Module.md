@@ -193,7 +193,7 @@ The optional `CommandMediationSettings` carries handler filter tags and per-call
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
-    InboxAcceptItems.From(
+    InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(orderId, amount),
         new InboxAcceptMetadata
         {

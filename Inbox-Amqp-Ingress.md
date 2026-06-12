@@ -1,6 +1,6 @@
 # Inbox AMQP Ingress
 
-AMQP inbox ingress consumes commands from a broker queue and accepts them into the inbox store through `IInbox.AcceptAsync`. Pair with nested storage, `UseCommandInboxDispatcher`, and `EnableInboxProcessor`.
+AMQP inbox ingress consumes commands from a broker queue and accepts them into the inbox store through `IInbox.AcceptAsync`. Pair with nested storage, `UseInProcessDispatch`, and `EnableInboxProcessor`.
 
 RabbitMQ and LavinMQ both speak AMQP 0.9.1 through `LiteBus.Transport.Amqp`.
 
@@ -24,7 +24,7 @@ builder.Services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.UseAmqpIngress(ingress =>
         {
             ingress.UseOptions(new AmqpInboxIngressOptions

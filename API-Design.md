@@ -21,12 +21,67 @@ This page is the **concrete inventory** for LiteBus public API shapes: named typ
 | `*Options` | Module, host, processor, or adapter configuration | `ProcessorOptions`, `PostgreSqlInboxStoreOptions` |
 | `*HostOptions` | Background-service lifecycle | `InboxProcessorHostOptions` |
 | `*Filter` | Query or purge predicates | `InboxMessageFilter` |
+| `*Binding` | Framework adapter input at the HTTP or host edge | `InboxQueryBinding`, `OutboxPurgeBinding` |
 | (no suffix) | Small, shared value objects | `SagaCorrelation`, `MessageIdentity` |
 
 ### Mediation vs durable writers
 
-- **Mediation** keeps `*Settings` (`CommandMediationSettings`, `EventMediationSettings`, `QueryMediationSettings`) for per-call pipeline tuning.
+- **Mediation** keeps `*Settings` (`CommandMediationSettings`, `EventMediationSettings`, `QueryMediationSettings`) for per-call pipeline tuning. Custom mediators built on `IMessageMediator` use `MessageMediationRequest<TMessage, TResult>` for strategy and resolve overrides; `CancellationToken` stays on `Mediate` only, not inside the request bag.
 - **Durable writers** use `*Item` plus `*Metadata`. Scheduling and visibility belong on metadata (`MessageVisibility`), not separate scheduler interfaces. `IInboxScheduler`, `IOutboxScheduler`, `InboxOptions`, and `OutboxOptions` are removed in v6.
+- **Framework bindings** use `*Binding` for ASP.NET management and similar adapter input. Bindings map once at the adapter edge; they are not writer `*Item` types.
+
+## CLR kind selection
+
+Public types use a consistent CLR kind per role. Full rename inventory: [Migration guide v6](Migration-Guide-v6.md).
+
+| Kind | Use in LiteBus | Do not use for |
+| --- | --- | --- |
+| `sealed record` | `*Item`, `*Metadata`, `*Filter`, `*Request`, `*Receipt`, `*Settings`; immutable `*Options` with `init` only; static `From` / named factories on `*Item` | Mutable host bags |
+| `record` (non-sealed) | Rare bases (`ProcessorOptions`, `PostgreSqlSchemaStoreOptions`) | New public APIs unless inheritance is required |
+| `sealed class` | `*HostOptions` with `get`/`set`; modules, mediators, stores; optional thin construction namespaces (`OutboxEnqueue`); exceptions | New immutable value objects |
+| `readonly struct` / `readonly record struct` | Internal perf helpers and store keys only | Public contracts |
+| `interface` | `*.Abstractions` contracts | — |
+
+**`*HostOptions` stay `sealed class`:** host and processor lifecycle bags remain mutable after instantiation (`ProcessorHostOptions`, `InboxCleanupHostOptions`, and similar).
+
+## Inbox/outbox naming model
+
+Durable writer vocabulary is **message-centric** on both axes. Do not use `Payload` as the public item body property; it collides with transport encryption wording (`IPayloadEncryptor`) and with metadata documented as outside the payload.
+
+```mermaid
+flowchart LR
+  subgraph writerAPI [Writer API layer CQRS]
+    InboxAccept["IInbox.AcceptAsync"]
+    OutboxEnqueue["IOutbox.EnqueueAsync"]
+    TMessage["InboxAcceptItem of TMessage"]
+    TEvent["OutboxEnqueueItem of TEvent"]
+  end
+  subgraph itemShape [Shared item shape]
+    MessageProp["Message property on both"]
+    MessageType["MessageType on untyped batch item"]
+    Metadata["*Metadata variants"]
+  end
+  subgraph persistence [Persistence and query]
+    Envelope["*Envelope"]
+    Filter["*MessageFilter"]
+    Receipt["*Receipt / Receipt of T"]
+  end
+  InboxAccept --> TMessage --> MessageProp
+  OutboxEnqueue --> TEvent --> MessageProp
+  MessageProp --> Envelope
+  Envelope --> Filter
+```
+
+| Layer | Inbox | Outbox |
+| --- | --- | --- |
+| Typed item | `InboxAcceptItem<TMessage>` with `Message` | `OutboxEnqueueItem<TEvent>` with `Message` (renamed from `Event`) |
+| Untyped batch item | `InboxAcceptItem` | `OutboxEnqueueItem` with `MessageType` (renamed from `EventType`) |
+| Typed accept/enqueue return | `InboxReceipt<TMessage>` | `OutboxReceipt<TEvent>` (unchanged generic param name) |
+| Batch return | `InboxReceipt` | `OutboxReceipt` |
+| Default metadata | `InboxAcceptMetadata.Immediate` | Immediate enqueue via metadata variants |
+| Item order in source | Typed first, untyped second | Typed first, untyped second (aligned in naming pass) |
+
+CQRS method names stay asymmetric (`AcceptAsync` vs `EnqueueAsync`; `TMessage` vs `TEvent` on generic items). Only the **shared item shape** (`Message`, `MessageType`, filters, envelopes) is symmetric.
 
 ## Discriminated value objects (durable messaging)
 
@@ -47,10 +102,13 @@ Outbox adds `PublicationTarget` in `LiteBus.Outbox.Abstractions` for destination
 
 ## Writer method shape
 
-Writer facades use a small, predictable surface:
+Writer facades use a small, predictable surface. The canonical input is always `*Item`; optional body-only sugar overloads delegate to it.
 
 ```csharp
-Task<InboxReceipt> AcceptAsync<TMessage>(InboxAcceptItem<TMessage> item, CancellationToken cancellationToken)
+Task<InboxReceipt<TMessage>> AcceptAsync<TMessage>(InboxAcceptItem<TMessage> item, CancellationToken cancellationToken)
+    where TMessage : notnull;
+
+Task<InboxReceipt<TMessage>> AcceptAsync<TMessage>(TMessage message, CancellationToken cancellationToken)
     where TMessage : notnull;
 
 Task<IReadOnlyList<InboxReceipt>> AcceptBatchAsync(
@@ -58,12 +116,25 @@ Task<IReadOnlyList<InboxReceipt>> AcceptBatchAsync(
     CancellationToken cancellationToken);
 ```
 
-Outbox mirrors the pattern with `EnqueueAsync` / `EnqueueBatchAsync` and `OutboxEnqueueItem`.
+Outbox mirrors the pattern with `EnqueueAsync` / `EnqueueBatchAsync` and `OutboxEnqueueItem`. Typed paths return axis-specific receipts; batch paths return non-generic receipts.
 
 - The message body is the generic argument on `*Item<TMessage>` when typed; untyped batch paths use non-generic `InboxAcceptItem`.
 - `CancellationToken` is always the last parameter.
-- Batch methods accept `IReadOnlyList<*Item>`, not params arrays or parallel option bags.
+- At most **one** sugar overload per writer operation family: message body only, no metadata scalars.
+- Batch methods accept `IReadOnlyList<*Item>`. Callers may use collection expressions (`[item1, item2]`); do not add no-op `From(params *Item[])` helpers.
 - Store, lease, and processor APIs use `*Request` for operation inputs that are not full message accepts.
+
+## Writer construction
+
+Build `*Item` values at the call site in this order of preference:
+
+1. **Body-only default** — sugar overload or `*Item<T>.From(message)` when metadata is `*Metadata.Immediate`.
+2. **Named static on `*Item<T>`** — `OutboxEnqueueItem<T>.ScheduledAt(message, when)` when a metadata combination is common and domain-named.
+3. **`with` on item and metadata** — full control without new API surface.
+4. **Non-generic `*Item`** — heterogeneous batch entries via `OutboxEnqueueItem.From(message, messageType)` (static on the untyped record).
+5. **Thin namespace helper** — `OutboxEnqueue` / `InboxAccept` only for glue that does not fit one record (avoid plural `*Items` names).
+
+Do not use implicit conversions from the message body to `*Item`. Do not add writer overloads that take topic, idempotency key, visibility, or other metadata as separate parameters.
 
 ## Package placement
 
@@ -82,8 +153,12 @@ Abstractions packages own the public value-object types. Adapters map them; they
 ### Accept (inbox)
 
 ```csharp
+// Default metadata
+await inbox.AcceptAsync(command, cancellationToken);
+
+// Custom metadata
 await inbox.AcceptAsync(
-    InboxAcceptItems.From(
+    InboxAcceptItem<PlaceOrderCommand>.From(
         command,
         new InboxAcceptMetadata
         {
@@ -98,35 +173,56 @@ await inbox.AcceptAsync(
 ### Enqueue (outbox)
 
 ```csharp
+// Default metadata
+await outbox.EnqueueAsync(integrationEvent, cancellationToken);
+
+// Topic and idempotency
 await outbox.EnqueueAsync(
-    OutboxEnqueueItems.WithMetadata(
-        integrationEvent,
-        new OutboxEnqueueMetadata
+    OutboxEnqueueItem<OrderSubmittedIntegrationEvent>.WithTopic(integrationEvent, "orders.events") with
+    {
+        Metadata = OutboxEnqueueMetadata.Immediate with
         {
-            PublicationTarget = PublicationTarget.Topic("orders.events"),
             Idempotency = Idempotency.Keyed(eventId),
-        }),
+        }
+    },
     cancellationToken);
 ```
 
-Feature guides ([Inbox](Inbox.md), [Outbox](Outbox.md), [Transactional messaging writes](Transactional-Messaging-Writes.md)) show end-to-end usage. [Migration guide v6](Migration-Guide-v6.md) documents the break from `InboxOptions` / `OutboxOptions` and scheduler interfaces.
+Feature guides ([Inbox](Inbox.md), [Outbox](Outbox.md), [Transactional messaging writes](Transactional-Messaging-Writes.md)) show end-to-end usage. [Migration guide v6](Migration-Guide-v6.md) documents the break from `InboxOptions` / `OutboxOptions`, scheduler interfaces, and the pre-GA naming pass (outbox `Message` property, package renames, and related tables).
+
+## Package rename reference (pre-GA)
+
+Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rename batch merges, legacy names may still compile; see [Migration guide v6](Migration-Guide-v6.md) for the full inventory.
+
+| Area | Legacy | Target |
+| --- | --- | --- |
+| In-process dispatch | `UseInProcessDispatch`, `UseInProcessDispatch` | `UseInProcessDispatch` |
+| EF Core storage | `UseEntityFrameworkCoreStorage`, `EfCore*StoreOptions` | `UseEntityFrameworkCoreStorage`, `EntityFrameworkCore*StoreOptions` |
+| AWS SQS | `LiteBus.Transport.AwsSqs`, `*.Dispatch.Aws`, `*.Ingress.Aws` | `LiteBus.Transport.AwsSqs`, `*.Dispatch.AwsSqs`, `*.Ingress.AwsSqs` |
+| ASP.NET management | `*QueryParameters`, `*PurgeParameters` | `*QueryBinding`, `*PurgeBinding` |
+| Mediation pipeline bag | `MessageMediationRequest<T,TResult>` | `MessageMediationRequest<T,TResult>` |
+| Event settings nested types | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` |
+| Transport telemetry classes | `LiteBusTransportAmqpTelemetry`, etc. | `LiteBusTransportAmqpTelemetry`, etc. |
+| Testing doubles | `Fake*` in `LiteBus.Testing` | `Test*` |
 
 ## Ergonomics
 
-- Prefer factory or static helpers on collection types (`InboxAcceptItems.From`, `OutboxEnqueueItems.WithTopic`) when constructing batches from heterogeneous messages. Writer method signatures stay on `IReadOnlyList<InboxAcceptItem>` / `IReadOnlyList<OutboxEnqueueItem>`.
+- Put `From` and domain-named factories on `*Item` records. Writer batch signatures stay on `IReadOnlyList<*Item>`; use collection expressions for batches.
+- One body-only sugar overload per writer operation family is allowed; see [Writer construction](#writer-construction).
 - Keep module-builder configuration on `*Options` types registered at compose time. Do not thread those options through accept or enqueue calls.
 - When a feature needs both mediation and durable persistence, call `ICommandMediator.SendAsync` with `*Settings` separately from `ITransactionalOutbox.EnqueueAsync` with `OutboxEnqueueItem`; do not merge the two concerns into one type.
 
 ## Alignment backlog (v6)
 
-The following surfaces predate the current taxonomy and are **not** rewritten in the v6 writer pass. Align them when their area is next touched:
+The following surfaces are **scheduled in the v6 pre-GA naming pass** and tracked in [Migration guide v6](Migration-Guide-v6.md):
 
-| Surface | Target direction |
-| --- | --- |
-| `MediateOptions` | Rename or split toward `*Settings` or explicit request types |
-| `IAsyncMessageErrorHandler` | Consistent error-context value object if parameters grow |
-| `ILeaseRenewable` | Lease renewal as `*Request` where applicable |
-| `ISagaStore.SaveAsync` | Saga persistence item or metadata if save payload expands |
+| Surface | Target direction | Batch |
+| --- | --- | --- |
+| `ILeaseRenewable.RenewLeaseAsync(...)` scalar parameters | `RenewLeaseAsync(LeaseRenewalRequest, …)` | Lease/saga/error backlog |
+| `ISagaStore.SaveAsync(...)` scalar parameters | `SaveAsync(SagaSaveItem<TState>, …)` | Lease/saga/error backlog |
+| `IAsyncMessageErrorHandler.HandleError(...)` parallel parameters | `HandleError(MessageErrorContext<TMessage, TResult>)` | Lease/saga/error backlog |
+
+`MessageMediationRequest`, outbox `Event`/`EventType`, in-process dispatch extension names, EF Core public surface, AWS package IDs, ASP.NET `*Parameters`, event settings flattening, `InboxReceipt<TMessage>`, and `InboxAcceptMetadata.Immediate` are covered by the migration guide and Changelog `## Unreleased`; remove those rows from this backlog as each batch merges.
 
 Track broader roadmap items in [Roadmap](Roadmap.md). When implementation lands, update the matching feature guide and this table.
 

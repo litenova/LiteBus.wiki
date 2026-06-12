@@ -105,7 +105,7 @@ Handlers are grouped by their `[HandlerPriority]` value, lowest first. Two indep
 ```csharp
 var settings = new EventMediationSettings
 {
-    Execution = new EventMediationExecutionSettings
+    Execution = new EventExecutionSettings
     {
         // Across priority groups. Sequential (default): group 1 finishes before group 2 starts.
         // Parallel: all groups run concurrently.
@@ -129,13 +129,15 @@ The two switches compose. Sequential groups with parallel handlers gives ordered
 ```csharp
 var settings = new EventMediationSettings
 {
-    Routing = new EventMediationRoutingSettings
+    Routing = new EventRoutingSettings
     {
         Tags = new[] { "Notifications" },
         HandlerPredicate = descriptor => descriptor.HandlerType.Namespace!.StartsWith("MyProject.Core")
     }
 };
 ```
+
+`EventRoutingSettings` is the v6 target name for `EventRoutingSettings` ([Migration Guide v6](Migration-Guide-v6.md)).
 
 `HandlerPredicate` receives the full `IHandlerDescriptor`, so you can filter on handler type, priority, tags, or message type, and it applies to both publish overloads. Tag and predicate filtering are covered on [Handler Filtering](Handler-Filtering.md).
 

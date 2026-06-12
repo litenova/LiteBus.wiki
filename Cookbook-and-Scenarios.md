@@ -305,7 +305,7 @@ public class EnrichResultPostHandler(IDemoService demoService)
 
 **Problem**: A payment workflow must survive process restarts. Commands accepted at the API should run later with at-least-once delivery through in-process handlers.
 
-**Solution**: Register storage, `UseCommandInboxDispatcher`, and `EnableInboxProcessor` inside `AddInboxModule`. Accept commands with `IInbox.AcceptAsync`.
+**Solution**: Register storage, `UseInProcessDispatch`, and `EnableInboxProcessor` inside `AddInboxModule`. Accept commands with `IInbox.AcceptAsync`.
 
 ### 2. Wire modules
 
@@ -321,7 +321,7 @@ builder.Services.AddLiteBus(builder =>
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
         inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -331,7 +331,7 @@ builder.Services.AddLiteBus(builder =>
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
-    InboxAcceptItems.From(
+    InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
         new InboxAcceptMetadata
         {
@@ -364,7 +364,7 @@ builder.Services.AddLiteBus(builder =>
 
 ```csharp
 await outbox.EnqueueAsync(
-    OutboxEnqueueItems.WithMetadata(
+    OutboxEnqueueItem<OrderSubmitted>.From(
         new OrderSubmitted { OrderId = orderId },
         OutboxEnqueueMetadata.Immediate with
         {
@@ -387,7 +387,7 @@ builder.Services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.UseAmqpIngress(ingress =>
         {
             ingress.UseOptions(new AmqpInboxIngressOptions
@@ -424,7 +424,7 @@ builder.Modules.AddOutboxModule(outbox =>
         pg.UseDataSource(dataSource);
         pg.EnableAmbientTransactionProvider();
     });
-    outbox.UseEventOutboxDispatcher();
+    outbox.UseInProcessDispatch();
     outbox.EnableOutboxProcessor();
 });
 ```
@@ -454,8 +454,8 @@ builder.Services.AddLiteBus(builder =>
     builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
-        outbox.UseEfCoreStorage(ef => ef.UseDbContext<AppDbContext>());
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseEntityFrameworkCoreStorage(ef => ef.UseDbContext<AppDbContext>());
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor();
     });
 });
@@ -473,14 +473,14 @@ services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
     });
 
     builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
     });
 });
 ```
@@ -501,7 +501,7 @@ builder.Services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.UseAmqpIngress(i => i.UseOptions(new AmqpInboxIngressOptions { QueueName = "commands.inbox" }));
         inbox.EnableInboxProcessor();
     });

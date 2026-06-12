@@ -11,14 +11,14 @@ Two AMQP patterns cover most command flows:
 
 ```csharp
 inbox.UseInMemoryStorage();
-inbox.UseCommandInboxDispatcher();
+inbox.UseInProcessDispatch();
 ```
 
 ## Remote ingress, local execution
 
 ```text
 External producer → AMQP queue → UseAmqpIngress → IInbox.AcceptAsync → store
-  → PipelinedInboxProcessor → UseCommandInboxDispatcher → ICommandMediator
+  → PipelinedInboxProcessor → UseInProcessDispatch → ICommandMediator
 ```
 
 ## Remote execution (inbox as outbound command bus)

@@ -186,7 +186,7 @@ builder.Services.AddLiteBus(builder =>
             postgres.UseDataSource(dataSource);
             postgres.EnsureSchemaCreationOnStartup();
         });
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -341,14 +341,14 @@ Register storage and dispatchers before processor modules so dependencies resolv
 builder.Modules.AddInboxModule(inbox =>
 {
     inbox.UsePostgreSqlStorage(pg => pg.EnsureSchemaCreationOnStartup());
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 });
 
 builder.Modules.AddOutboxModule(outbox =>
 {
     outbox.UsePostgreSqlStorage(pg => pg.EnsureSchemaCreationOnStartup());
-    outbox.UseEventOutboxDispatcher();
+    outbox.UseInProcessDispatch();
     outbox.EnableOutboxProcessor();
 });
 ```
@@ -362,13 +362,13 @@ LiteBus ships EF Core inbox and outbox stores for applications that already use 
 | Topic | PostgreSQL Npgsql store | EF Core store |
 | --- | --- | --- |
 | Schema ownership | Migration-owned SQL, `EnsureAsync`, or opt-in host bootstrap | Application EF migrations |
-| Default table | `public.litebus_inbox_messages` / `public.litebus_outbox_messages` | Same defaults via `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` |
+| Default table | `public.litebus_inbox_messages` / `public.litebus_outbox_messages` | Same defaults via `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` |
 | Column mapping | Canonical `.sql` files | `GetModelBuilderConfiguration()` on `InboxMessageEntity` / `OutboxMessageEntity` |
 | Table schema version | Inbox **1** / outbox **1** | Align EF migrations with PostgreSQL v1 columns when sharing a database with Npgsql stores |
 
 The built-in EF fluent configuration maps the same snake_case column names as the PostgreSQL scripts. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` when you want `payload` and optional `trace_context` mapped as `jsonb` on PostgreSQL; other providers use their own JSON column types (see [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md)).
 
-When using EF Core storage, pass the same `SchemaName` and `TableName` to `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` and to `GetModelBuilderConfiguration()` so lease SQL and migrations target the same table.
+When using EF Core storage, pass the same `SchemaName` and `TableName` to `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` and to `GetModelBuilderConfiguration()` so lease SQL and migrations target the same table.
 
 See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) and [Outbox Entity Framework Core Storage](Outbox-EntityFrameworkCore-Storage.md).
 

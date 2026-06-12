@@ -18,8 +18,8 @@ builder.Services.AddLiteBus(registry =>
     registry.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
-        outbox.UseEfCoreStorage(options => options.UseDbContext<AppDbContext>());
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseEntityFrameworkCoreStorage(options => options.UseDbContext<AppDbContext>());
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -50,7 +50,7 @@ Register the interceptor in LiteBus and on your `DbContext` options:
 ```csharp
 builder.Modules.AddOutboxModule(outbox =>
 {
-    outbox.UseEfCoreStorage(storage =>
+    outbox.UseEntityFrameworkCoreStorage(storage =>
     {
         storage.UseDbContext<AppDbContext>();
         storage.EnableSaveChangesInterceptor();
@@ -93,7 +93,7 @@ await appDbContext.SaveChangesAsync(cancellationToken);
 
 Indexes: composite index on `(status, visible_after, lease_expires_at, created_at)`; filtered index on `topic` where `topic IS NOT NULL`.
 
-Override names with `EfCoreOutboxStoreOptions` when needed.
+Override names with `EntityFrameworkCoreOutboxStoreOptions` when needed.
 
 ## Provider-specific model configuration
 
@@ -102,7 +102,7 @@ Pass `EfCoreStorageProvider` to `GetModelBuilderConfiguration()` so payload and 
 ```csharp
 protected override void OnModelCreating(ModelBuilder modelBuilder)
 {
-    var outboxOptions = new EfCoreOutboxStoreOptions();
+    var outboxOptions = new EntityFrameworkCoreOutboxStoreOptions();
 
     if (Database.IsNpgsql())
     {
@@ -120,7 +120,7 @@ Supported leasing providers match inbox EF storage: PostgreSQL, SQL Server, MySQ
 
 ## Align store options with your EF model
 
-Pass the same `EfCoreOutboxStoreOptions` schema and table names to `GetModelBuilderConfiguration()` in `OnModelCreating` as you register through `UseEfCoreStorage`. See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) for the same pitfall on inbox storage.
+Pass the same `EntityFrameworkCoreOutboxStoreOptions` schema and table names to `GetModelBuilderConfiguration()` in `OnModelCreating` as you register through `UseEntityFrameworkCoreStorage`. See [Inbox Entity Framework Core Storage](Inbox-EntityFrameworkCore-Storage.md) for the same pitfall on inbox storage.
 
 ## Processing notes
 

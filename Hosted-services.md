@@ -22,7 +22,7 @@ builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<MyCommand>("my.command", 1);
     inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 ```
@@ -36,7 +36,7 @@ builder.Modules.AddOutboxModule(outbox =>
 {
     outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
     outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    outbox.UseEventOutboxDispatcher();
+    outbox.UseInProcessDispatch();
     outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
 });
 ```
@@ -47,7 +47,7 @@ Call `Use*Storage` and `Use*Dispatcher` before `Enable*Processor` in the same bu
 
 ```csharp
 inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-inbox.UseCommandInboxDispatcher();
+inbox.UseInProcessDispatch();
 inbox.EnableInboxProcessor();
 ```
 
@@ -147,14 +147,14 @@ services.AddLiteBus(builder =>
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor();
     });
 
     builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor();
     });
 });

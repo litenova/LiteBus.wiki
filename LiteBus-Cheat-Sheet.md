@@ -31,7 +31,7 @@ services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(2));
     });
 
@@ -39,7 +39,7 @@ services.AddLiteBus(builder =>
     {
         outbox.Contracts.Register<OrderPlaced>("orders.events.placed", 1);
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(2));
     });
 });
@@ -63,16 +63,16 @@ Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `I
 | --- | --- |
 | `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Inbox.Storage.PostgreSql` |
-| `UseEfCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
-| `UseCommandInboxDispatcher()` | `LiteBus.Inbox.Dispatch.InProcess` |
+| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| `UseInProcessDispatch()` | `LiteBus.Inbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(..., connectionOptions)` | `LiteBus.Inbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.Aws` |
+| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.AwsSqs` |
 | `UseKafkaDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.Kafka` |
 | `UseInMemoryDispatch(...)` | `LiteBus.Inbox.Dispatch.InMemory` |
 | `UseAmqpIngress(...)` | `LiteBus.Inbox.Ingress.Amqp` |
 | `UseAzureServiceBusIngress(...)` | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| `UseAwsSqsIngress(...)` | `LiteBus.Inbox.Ingress.Aws` |
+| `UseAwsSqsIngress(...)` | `LiteBus.Inbox.Ingress.AwsSqs` |
 | `UseKafkaIngress(...)` | `LiteBus.Inbox.Ingress.Kafka` |
 | `UseInMemoryIngress(...)` | `LiteBus.Inbox.Ingress.InMemory` |
 | `EnableInboxProcessor(...)` | `LiteBus.Inbox` (registers `InboxProcessorBackgroundService` via manifest) |
@@ -84,11 +84,11 @@ Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `I
 | --- | --- |
 | `UseInMemoryStorage()` | `LiteBus.Outbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Outbox.Storage.PostgreSql` |
-| `UseEfCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
-| `UseEventOutboxDispatcher()` | `LiteBus.Outbox.Dispatch.InProcess` |
+| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| `UseInProcessDispatch()` | `LiteBus.Outbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(..., connectionOptions)` | `LiteBus.Outbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.Aws` |
+| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.AwsSqs` |
 | `UseKafkaDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.Kafka` |
 | `UseInMemoryDispatch(...)` | `LiteBus.Outbox.Dispatch.InMemory` |
 | `EnableOutboxProcessor(...)` | `LiteBus.Outbox` |
@@ -97,7 +97,7 @@ Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `I
 
 ```csharp
 var receipt = await inbox.AcceptAsync(
-    InboxAcceptItems.From(
+    InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
         new InboxAcceptMetadata
         {
@@ -106,7 +106,7 @@ var receipt = await inbox.AcceptAsync(
     cancellationToken);
 
 var outboxReceipt = await outbox.EnqueueAsync(
-    OutboxEnqueueItems.WithTopic(new OrderPlaced(orderId), "orders.events"),
+    OutboxEnqueueItem<OrderPlaced>.WithTopic(new OrderPlaced(orderId), "orders.events"),
     cancellationToken);
 ```
 
@@ -121,7 +121,7 @@ builder.Modules.AddInboxModule(inbox =>
         pg.UseDataSource(dataSource);
         pg.EnsureSchemaCreationOnStartup(); // dev only; production uses migration-owned DDL
     });
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 });
 ```

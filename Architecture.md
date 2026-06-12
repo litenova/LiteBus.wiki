@@ -13,7 +13,7 @@ LiteBus is an in-process mediator with semantic modules for commands, queries, a
 | Storage adapters | Persist envelopes (PostgreSQL, EF Core, InMemory) | `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*`, `LiteBus.Storage.PostgreSql` |
 | Dispatch adapters | Execute or publish leased envelopes | `LiteBus.Inbox.Dispatch.*`, `LiteBus.Outbox.Dispatch.*` |
 | Ingress adapters | External transport into inbox storage | `LiteBus.Inbox.Ingress.*` |
-| Shared transport | Transport abstractions, circuit breaker, broker adapters | `LiteBus.Transport.Abstractions`, `LiteBus.Transport`, `LiteBus.Transport.Amqp`, `LiteBus.Transport.AzureServiceBus`, `LiteBus.Transport.Aws`, `LiteBus.Transport.InMemory`, `LiteBus.Transport.Kafka` |
+| Shared transport | Transport abstractions, circuit breaker, broker adapters | `LiteBus.Transport.Abstractions`, `LiteBus.Transport`, `LiteBus.Transport.Amqp`, `LiteBus.Transport.AzureServiceBus`, `LiteBus.Transport.AwsSqs`, `LiteBus.Transport.InMemory`, `LiteBus.Transport.Kafka` |
 
 ## Startup Model
 
@@ -136,7 +136,7 @@ Schema version 1 includes `completed_at`, `published_at`, and operational histor
 
 ### OpenTelemetry metric catalog
 
-Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusAmqpTelemetry`, and adapter meter identity types such as `LiteBusAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusTransportAmqpTelemetry`, and adapter meter identity types such as `LiteBusTransportAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
 
 | Meter | Instrument | Description |
 | --- | --- | --- |
@@ -151,7 +151,7 @@ Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBu
 | `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | AMQP alias; same semantics as transport meter |
 | `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | AMQP alias for failure count |
 | `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
-| `LiteBus.Transport.Aws` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
+| `LiteBus.Transport.AwsSqs` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
 | `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
 | `LiteBus.Transport.InMemory` | (reserved) | Adapter meter identity for test and CI transports |
 
@@ -165,7 +165,7 @@ Broker clients implement `IMessageTransport` and `IMessageConsumer` from `LiteBu
 | --- | --- | --- | --- |
 | `LiteBus.Transport.Amqp` | 2 | RabbitMQ | `Destination` = exchange; `Route` = routing key |
 | `LiteBus.Transport.AzureServiceBus` | 2 | Azure Service Bus | `Destination` = queue or topic; `Route` = subject |
-| `LiteBus.Transport.Aws` | 2 | Amazon SQS | `Destination` = queue URL |
+| `LiteBus.Transport.AwsSqs` | 2 | Amazon SQS | `Destination` = queue URL |
 | `LiteBus.Transport.InMemory` | 2 | `System.Threading.Channels` | `Destination` = logical queue name |
 | `LiteBus.Transport.Kafka` | 2 | Apache Kafka (Confluent) | `Destination` = topic; `Route` = record key |
 

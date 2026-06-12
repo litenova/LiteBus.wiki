@@ -70,7 +70,7 @@ The `HandlerPredicate` on `EventMediationSettings.Routing` allows you to define 
 ```csharp
 var settings = new EventMediationSettings
 {
-    Routing = new EventMediationRoutingSettings
+    Routing = new EventRoutingSettings
     {
         // The predicate receives a descriptor for each potential handler.
         // It should return true if the handler should be executed.
@@ -84,6 +84,8 @@ var settings = new EventMediationSettings
 
 await _eventPublisher.PublishAsync(myEvent, settings);
 ```
+
+`EventRoutingSettings` is the v6 target name for `EventRoutingSettings` ([Migration Guide v6](Migration-Guide-v6.md)).
 
 ### `IHandlerDescriptor` Properties
 

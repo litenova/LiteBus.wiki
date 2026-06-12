@@ -1,189 +1,173 @@
 # Migration Guide v6
 
-LiteBus v6 is a **greenfield** release for durable messaging. Treat adoption as a fresh integration: new package IDs, nested module builders, schema version **1** DDL, and no backward-compatible shims for removed entry points.
+Greenfield v6 replaces v5 writer APIs, module composition, and PostgreSQL schema v1. This guide covers **both** the original v6 break from v5 and the **pre-GA naming pass** documented under [Changelog](../Changelog.md) `## Unreleased`. Renames ship incrementally before v6.0.0 GA; until your package version includes a row below, the **Current** column still applies at compile time.
 
-If you are starting a new service on v6, read [Getting Started](Getting-Started.md), [Inbox](Inbox.md), and [Outbox](Outbox.md) instead of mapping every v5 symbol.
+**Related:** [API design](API-Design.md) (suffix taxonomy, CLR kind rules, inbox/outbox `Message` model), [v6 feature index](v6-Feature-Index.md), [Dependency graph](Dependency-Graph.md).
 
-Locked design choices are recorded in [Architecture decisions](Architecture-Decisions.md) and the feature guides linked from the [v6 feature index](v6-Feature-Index.md).
+Historical upgrades: [Migration Guide v5](Migration-Guide-v5.md), [Migration Guide v4](Migration-Guide-v4.md).
 
-## What changed at a glance
+---
 
-| Area | v6 behavior |
+## Greenfield v6 (from v5)
+
+Adopt v6 as a fresh integration:
+
+| Area | v5 | v6 |
+| --- | --- | --- |
+| Target framework | .NET 8/9 | `net10.0` only |
+| Command scheduling | `ICommandScheduler.ScheduleAsync` | `IInbox.AcceptAsync` with `InboxAcceptItem` |
+| Event publication (durable) | `IOutboxWriter.AddAsync` | `IOutbox.EnqueueAsync` with `OutboxEnqueueItem` |
+| Module registration | Flat storage/dispatch registrars | Nested `AddInboxModule` / `AddOutboxModule` builders |
+| PostgreSQL schema | Upgrade scripts from v5 | Schema **v1** greenfield (`GetCreateScript`; no in-place v5 upgrade) |
+| Processors | Sequential legacy loops | Pipelined processors only |
+| Registry | Process-wide `MessageRegistry` | One registry per `IModuleConfiguration` |
+| Removed | `IEventPublisher`, `IIdempotentCommand`, v5 scheduler aliases | See [Changelog v6.0.0](../Changelog.md) |
+
+Writer items use `*Metadata` for idempotency, visibility, trace, and tenant concerns. `InboxOptions`, `OutboxOptions`, `IInboxScheduler`, and `IOutboxScheduler` are removed.
+
+---
+
+## Pre-GA naming pass (Unreleased)
+
+The tables below list **Current → Target** renames accepted for v6 GA. Search-and-replace against this inventory when upgrading sample code or fixing analyzer/build breaks after pulling latest.
+
+### Mediation and handlers
+
+| Current | Target | Notes |
+| --- | --- | --- |
+| `MessageMediationRequest<TMessage, TResult>` | `MessageMediationRequest<TMessage, TResult>` | `CancellationToken` only on `IMessageMediator.Mediate(..., cancellationToken)` |
+| `MultipleCommandHandlerFoundException` | *(removed)* | Consolidated into `MultipleHandlerFoundException` |
+| `MultipleMessageHandlerFoundException` | *(removed)* | Consolidated into `MultipleHandlerFoundException` |
+| `MultipleHandlerFoundException` (command/query variants) | `MultipleHandlerFoundException` in `LiteBus.Messaging.Abstractions` | Single type for all axes |
+| `IRegistrableEventConstruct` ordering | First constraint on all event handler interfaces | Aligns with command/query handler shapes |
+
+### In-process dispatch (module builders)
+
+| Current | Target |
 | --- | --- |
-| Target frameworks | .NET 10 |
-| Inbox writer | `IInbox.AcceptAsync` |
-| Outbox writer | `IOutbox.EnqueueAsync` |
-| Non-EF transactional writers | `ITransactionalInbox` / `ITransactionalOutbox` + `IPostgreSqlTransactionProvider` (see [Transactional messaging writes](Transactional-Messaging-Writes.md)) |
-| Event publish | `IEventMediator.PublishAsync` |
-| Processors | `PipelinedInboxProcessor` / `PipelinedOutboxProcessor` only |
-| Storage registration | Nested `inbox.UsePostgreSqlStorage(...)` inside `AddInboxModule` |
-| In-process dispatch | `UseCommandInboxDispatcher()` / `UseEventOutboxDispatcher()` |
-| Processor hosting | `EnableInboxProcessor()` / `EnableOutboxProcessor()` on module builders |
-| Health | `AddHealthChecks().AddLiteBus()` plus `IDiagnosticCheck` probes on manifest |
-| OpenTelemetry | Per-axis packages (`AddLiteBusInboxMetrics`, etc.); aggregate OTel package removed |
-| PostgreSQL schema | Version **1** create + validate only; **drop and recreate** legacy tables |
+| `UseInProcessDispatch()` | `UseInProcessDispatch()` |
+| `UseInProcessDispatch()` | `UseInProcessDispatch()` |
 
-## Greenfield database policy
+Both inbox and outbox in-process dispatch packages register through the same extension name on their respective module builders.
 
-v6 does not upgrade LiteBus v5 inbox/outbox/saga tables in place. Schema helpers expose `EnsureAsync` and `ValidateAsync` for version **1** shape only.
+### Entity Framework Core storage
 
-1. Export data you must keep using application tools.
-2. Drop legacy `litebus_*` inbox/outbox tables (and old metadata rows).
-3. Apply v1 `create.sql` through migrations or `EnsureAsync` in non-production environments.
-4. Register `IDiagnosticCheck` schema probes before production cutover.
-
-See [PostgreSQL Schema Management](PostgreSQL-Schema-Management.md).
-
-## Step 1: Update package references
-
-Install only the packages you compose. Replace monolithic v5 storage packages with v6 storage, dispatch, and ingress packages.
-
-| Concern | v6 package examples |
+| Current | Target |
 | --- | --- |
-| DI entry | `LiteBus.Extensions.Microsoft.DependencyInjection` |
-| Inbox storage | `LiteBus.Inbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` |
-| Outbox storage | `LiteBus.Outbox.Storage.PostgreSql`, `*.InMemory`, `*.EntityFrameworkCore` |
-| In-process dispatch | `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.InProcess` |
-| Broker dispatch/ingress | `LiteBus.Inbox.Dispatch.*`, `LiteBus.Outbox.Dispatch.*`, `LiteBus.Inbox.Ingress.*` (Amqp, AzureServiceBus, Aws, Kafka, InMemory) |
-| Hosting bridge | `LiteBus.Runtime.Extensions.Microsoft.Hosting` (pulled by DI extension) |
-| Management / health | `LiteBus.Extensions.AspNetCore`, `LiteBus.Extensions.Diagnostics.HealthChecks` |
-| OpenTelemetry | `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`, `LiteBus.Transport.Extensions.OpenTelemetry` |
+| `UseEntityFrameworkCoreStorage(...)` | `UseEntityFrameworkCoreStorage(...)` |
+| `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` (and related `EfCore*` public options) | `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` |
 
-## Step 2: Nested module registration
+### AWS SQS packages (NuGet IDs and project names)
 
-Register storage, dispatch, ingress, and processors inside the parent builder:
-
-```csharp
-services.AddLiteBus(builder =>
-{
-    builder.Modules.AddInboxModule(inbox =>
-    {
-        inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-        inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
-        inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
-    });
-
-    builder.Modules.AddOutboxModule(outbox =>
-    {
-        outbox.Contracts.Register<OrderSubmitted>("orders.events.order-submitted", 1);
-        outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        outbox.UseEventOutboxDispatcher();
-        outbox.EnableOutboxProcessor();
-    });
-});
-```
-
-Top-level `IModuleRegistry` storage and dispatcher shortcuts are removed.
-
-## Step 3: Writer and mediator APIs
-
-v6 writers take `InboxAcceptItem` / `OutboxEnqueueItem` with per-message metadata (`InboxAcceptMetadata`, `OutboxEnqueueMetadata`). Durable annotations (idempotency, visibility, trace, tenant, publication target) live on metadata, not parallel option bags. `IInboxScheduler`, `IOutboxScheduler`, `InboxOptions`, and `OutboxOptions` are removed.
-
-```csharp
-await inbox.AcceptAsync(
-    InboxAcceptItems.From(command, new InboxAcceptMetadata
-    {
-        Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
-    }),
-    cancellationToken);
-
-await outbox.EnqueueAsync(
-    OutboxEnqueueItems.WithTopic(integrationEvent, "orders.events"),
-    cancellationToken);
-```
-
-| Call site | v6 API |
+| Current package ID | Target package ID |
 | --- | --- |
-| Store command for later execution | `IInbox.AcceptAsync(InboxAcceptItem)` |
-| Store event for later publication | `IOutbox.EnqueueAsync(OutboxEnqueueItem)` |
-| Deferred visibility | `InboxAcceptMetadata.Visibility` / `OutboxEnqueueMetadata.Visibility` |
-| EF atomic enqueue | `ITransactionalOutbox<TContext>.EnqueueAsync` with interceptor enabled |
-| In-process command | `ICommandMediator.SendAsync` |
-| In-process event | `IEventMediator.PublishAsync` |
+| `LiteBus.Transport.AwsSqs` | `LiteBus.Transport.AwsSqs` |
+| `LiteBus.Inbox.Dispatch.AwsSqs` | `LiteBus.Inbox.Dispatch.AwsSqsSqs` |
+| `LiteBus.Outbox.Dispatch.AwsSqs` | `LiteBus.Outbox.Dispatch.AwsSqsSqs` |
+| `LiteBus.Inbox.Ingress.AwsSqs` | `LiteBus.Inbox.Ingress.AwsSqsSqs` |
 
-## Step 4: Store role interfaces
+Extension method names (`UseAwsSqsDispatch`, `UseAwsSqsIngress`) stay; only package and transport module IDs gain the `AwsSqs` suffix to match existing `AwsSqs*` types.
 
-Processors and cleanup depend on narrow store roles. Replace monolithic state store dependencies with the role your component uses (`IInboxLeaseStore`, `IInboxStateWriter`, `IOutboxRetentionStore`, and so on). See [Architecture](Architecture.md).
+### ASP.NET management bindings
 
-Retention uses `COALESCE(completed_at, created_at)` for inbox and `COALESCE(published_at, created_at)` for outbox against v1 columns.
-
-## Step 5: Shared contracts
-
-```csharp
-services.AddLiteBus(builder =>
-{
-    builder.Contracts.Register<OrderSubmitted>("orders.events.order-submitted", 1);
-    builder.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-
-    builder.Modules.AddMessageModule(messaging => messaging.RegisterFromAssembly(assembly));
-    builder.Modules.AddCommandModule(commands => commands.RegisterFromAssembly(assembly));
-
-    builder.Modules.AddInboxModule(inbox =>
-    {
-        inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
-        inbox.EnableInboxProcessor();
-    });
-
-    builder.Modules.AddOutboxModule(outbox =>
-    {
-        outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
-        outbox.EnableOutboxProcessor();
-    });
-});
-```
-
-Explicit `Contracts.Register` is recommended for durable types. Runtime `[MessageContract]` resolution still works in `GetContract`; analyzers warn when durable types lack explicit registration.
-
-## Step 6: Health and diagnostics
-
-```csharp
-inbox.AddDiagnosticCheck<PostgreSqlInboxSchemaDiagnosticCheck>("litebus.inbox.schema");
-
-builder.Services.AddLiteBusManagement(); // FailHealthWhenNoProbes defaults to true
-builder.Services.AddHealthChecks().AddLiteBus();
-app.UseAuthentication();
-app.UseAuthorization();
-app.AddLiteBusManagementEndpoints();
-```
-
-Samples set `FailHealthWhenNoProbes = false` for local demos without probes. **Breaking change:** management endpoints now require authentication by default. Register ASP.NET Core authentication and set `AuthorizationPolicy`, or set `AllowAnonymousManagement = true` only for local development.
-
-## Step 7: Processor and transactional semantics
-
-Document these behaviors in your runbooks (full detail in [Inbox](Inbox.md) and [Architecture](Architecture.md)):
-
-- **At-least-once** delivery; idempotent handlers required.
-- **`HonorShutdownTokenOnPersist`** default `false` on processor options.
-- **EF transactional duplicates** abort the entire unit of work on conflict.
-- **Encryption key rotation** for `IPayloadEncryptor` is application-owned.
-- **Saga** hooks use `IProcessorEnvelopeHook` via `inbox.EnableSaga()`.
-
-## Step 8: Tests
-
-Each `AddLiteBus` configuration owns one `IMessageRegistry`. Do not use process-wide static accessors or `Clear()`. Use a fresh service provider per test. Reference `LiteBus.Storage.Testing` contract bases where applicable.
-
-## MediatR vocabulary mapping
-
-| MediatR | LiteBus v6 |
+| Current | Target |
 | --- | --- |
-| `IRequest` / `IRequest<TResponse>` | `ICommand` / `ICommand<TResult>` or `IQuery<TResult>` |
-| `INotification` | `IEvent` |
-| `IMediator.Send` | `ICommandMediator.SendAsync` or `IQueryMediator.QueryAsync` |
-| `IMediator.Publish` | `IEventMediator.PublishAsync` |
-| Deferred command | `IInbox.AcceptAsync` |
-| Transactional integration event (EF) | `ITransactionalOutbox<TContext>.EnqueueAsync` before `SaveChangesAsync` |
-| Transactional integration event (PostgreSQL) | `ITransactionalOutbox.EnqueueAsync` with ambient provider or manual bind — [Transactional messaging writes](Transactional-Messaging-Writes.md) |
+| `*QueryParameters` (inbox/outbox management HTTP) | `*QueryBinding` |
+| `*PurgeParameters` | `*PurgeBinding` |
 
-## Capabilities not shipped in v6
+`*Binding` types are adapter-edge HTTP input; see [API design](API-Design.md).
 
-See [Roadmap](Roadmap.md) for deferred items: built-in idempotency middleware, per-contract retry classifiers, SQS FIFO integration, multi-bus instances, schema drift CLI, and others.
+### Durable writer items (inbox/outbox symmetry)
 
-## Next steps
+| Current | Target | Notes |
+| --- | --- | --- |
+| Inbox `InboxAcceptItem.Message` | *(unchanged)* | Already `Message` |
+| Outbox `OutboxEnqueueItem.Event` | `Message` | **Do not use `Payload`**; durable vocabulary is message-centric |
+| Outbox untyped `EventType` | `MessageType` | Aligns with `InboxReceipt.MessageType` |
+| `OutboxEnqueueItem<TEvent>` generic parameter | **Keep `TEvent`** | CQRS asymmetry at type/method layer only (`EnqueueAsync`, `IEventMediator`) |
+| Item declaration order (outbox) | Typed `OutboxEnqueueItem<TEvent>` first, non-generic second | Matches inbox |
+| `InboxAcceptMetadata.Immediate` | `InboxAcceptMetadata.Immediate` | Named variant for immediate visibility |
+| `InboxReceipt` only | Add `InboxReceipt<TMessage>`; keep non-generic for batch | `AcceptAsync<TMessage>` returns typed receipt |
+| `InboxAcceptItems` / `OutboxEnqueueItems` companions | *(removed)* | Use static factories on `InboxAcceptItem` / `OutboxEnqueueItem`; body-only `AcceptAsync(message)` / `EnqueueAsync(message)` sugar overloads for default metadata |
 
-- [Architecture](Architecture.md) for delivery semantics, telemetry stability, and composition model
-- [Hosted services](Hosted-services.md) for manifest and management endpoints
-- [Dependency Graph](Dependency-Graph.md) for `Use*` extension to package mapping
-- [Migration Guide v5](Migration-Guide-v5.md) only if you still maintain a v4-era codebase stepping through historical releases
+### Event mediation settings
+
+| Current | Target |
+| --- | --- |
+| `EventRoutingSettings` | `EventRoutingSettings` |
+| `EventExecutionSettings` | `EventExecutionSettings` |
+| `EventHandlerFilter` | `EventHandlerFilter` |
+
+`EventMediationSettings` keeps `Routing` and `Execution` properties; nested type names flatten.
+
+### Transport telemetry types
+
+| Current | Target |
+| --- | --- |
+| `LiteBusTransportAmqpTelemetry` | `LiteBusTransportAmqpTelemetry` |
+| `LiteBusTransportKafkaTelemetry` | `LiteBusTransportKafkaTelemetry` |
+| `LiteBusTransportAzureServiceBusTelemetry` | `LiteBusTransportAzureServiceBusTelemetry` |
+| AWS transport telemetry types | `LiteBusTransportAwsSqsTelemetry` (pattern) |
+
+Public **meter name string constants** on these types are consumer contract; they are not renamed without an explicit Changelog callout.
+
+### Saga module extensions
+
+| Current | Target |
+| --- | --- |
+| `InboxModuleBuilderExtensions` (saga package, duplicate simple name) | `InboxModuleBuilderSagaExtensions` |
+| `InboxModuleBuilderExtensions` (PostgreSQL saga) | `InboxModuleBuilderPostgreSqlSagaExtensions` |
+
+### Testing doubles (`LiteBus.Testing`)
+
+| Current | Target |
+| --- | --- |
+| `TestCommandMediator`, `TestQueryMediator`, etc. | `TestCommandMediator`, `TestQueryMediator`, etc. |
+| Other `Fake*` types in `LiteBus.Testing` | Matching `Test*` names |
+
+### Immutable module options (CLR kind)
+
+Immutable `*Options` types with `init`-only properties become **`sealed record`**. Mutable host bags (`*HostOptions` with `get`/`set`) stay **`sealed class`**. See [API design: CLR kind selection](API-Design.md#clr-kind-selection).
+
+### API-Design backlog (after durable core)
+
+| Current | Target |
+| --- | --- |
+| `ILeaseRenewable.RenewLeaseAsync(Guid, string, DateTimeOffset, …)` | `RenewLeaseAsync(LeaseRenewalRequest, …)` |
+| `ISagaStore.SaveAsync(correlation, state, expectedVersion, …)` | `SaveAsync(SagaSaveItem<TState>, …)` |
+| `IAsyncMessageErrorHandler.HandleError(message, exception, messageResult)` | `HandleError(MessageErrorContext<TMessage, TResult>)` |
+
+---
+
+## Intentionally unchanged
+
+- `SendAsync` / `PublishAsync` / `QueryAsync` on semantic mediators
+- `IOutbox.EnqueueAsync` method name
+- `OutboxEnqueueItem<TEvent>` type name and `TEvent` type parameter
+- Granular package split (inbox vs outbox, per broker, per store)
+- `Use*` registration pattern on module builders
+
+---
+
+## Verification checklist (maintainers)
+
+Before v6.0.0 GA, `src/` and `tests/` must contain **zero** occurrences of:
+
+- `MessageMediationRequest`
+- `UseInProcessDispatch` / `UseInProcessDispatch`
+- `UseEntityFrameworkCoreStorage`
+- `FakeCommand` and other replaced `Fake*` test doubles
+- `*QueryParameters` / `*PurgeParameters` on public ASP.NET types
+- `InboxAcceptMetadata.Immediate`
+- `item.Event` / `EventType` on outbox enqueue items
+- `MultipleCommandHandlerFoundException`
+
+Run `dotnet build LiteBus.slnx` and the full test matrix after each rename batch.
+
+---
+
+## Next
+
+- [Getting started](Getting-Started.md) — mediator and durable quickstart
+- [Inbox](Inbox.md) / [Outbox](Outbox.md) — writer and processor guides
+- [API design](API-Design.md) — suffix taxonomy and CLR kinds

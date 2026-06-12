@@ -36,10 +36,10 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 
 | Path | Inbox | Outbox |
 | --- | --- | --- |
-| In-process | `UseCommandInboxDispatcher()` | `UseEventOutboxDispatcher()` |
+| In-process | `UseInProcessDispatch()` | `UseInProcessDispatch()` |
 | AMQP | `LiteBus.Inbox.Dispatch.Amqp` | `LiteBus.Outbox.Dispatch.Amqp` |
 | Azure Service Bus | `*.Dispatch.AzureServiceBus` | `*.Dispatch.AzureServiceBus` |
-| AWS SQS | `*.Dispatch.Aws` | `*.Dispatch.Aws` |
+| AWS SQS | `*.Dispatch.AwsSqs` | `*.Dispatch.AwsSqs` |
 | Kafka | `*.Dispatch.Kafka` | `*.Dispatch.Kafka` |
 | InMemory | `*.Dispatch.InMemory` | `*.Dispatch.InMemory` |
 
@@ -49,7 +49,7 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 | --- | --- |
 | AMQP | `LiteBus.Inbox.Ingress.Amqp` |
 | Azure Service Bus | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| AWS SQS | `LiteBus.Inbox.Ingress.Aws` |
+| AWS SQS | `LiteBus.Inbox.Ingress.AwsSqsSqs` |
 | Kafka | `LiteBus.Inbox.Ingress.Kafka` |
 | InMemory | `LiteBus.Inbox.Ingress.InMemory` |
 

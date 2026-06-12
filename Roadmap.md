@@ -39,13 +39,13 @@ PostgreSQL schema helpers support migration-owned DDL (`GetCreateScript`), expli
 | `LiteBus.Inbox.Dispatch` | Shared transport inbox dispatcher and envelope mapping |
 | `LiteBus.Inbox.Dispatch.Amqp` | `UseAmqpDispatch` |
 | `LiteBus.Inbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` |
-| `LiteBus.Inbox.Dispatch.Aws` | `UseAwsSqsDispatch` |
+| `LiteBus.Inbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` |
 | `LiteBus.Inbox.Dispatch.Kafka` | `UseKafkaDispatch` |
 | `LiteBus.Inbox.Dispatch.InMemory` | `UseInMemoryDispatch` |
 | `LiteBus.Outbox.Dispatch` | Shared transport outbox dispatcher and envelope mapping |
 | `LiteBus.Outbox.Dispatch.Amqp` | `UseAmqpDispatch` |
 | `LiteBus.Outbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` |
-| `LiteBus.Outbox.Dispatch.Aws` | `UseAwsSqsDispatch` |
+| `LiteBus.Outbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` |
 | `LiteBus.Outbox.Dispatch.Kafka` | `UseKafkaDispatch` |
 | `LiteBus.Outbox.Dispatch.InMemory` | `UseInMemoryDispatch` |
 
@@ -59,7 +59,7 @@ RabbitMQ and LavinMQ use the same AMQP 0.9.1 implementations through alias regis
 | `LiteBus.Transport` | Shared circuit breaker metrics and header value parsing |
 | `LiteBus.Transport.Amqp` | RabbitMQ adapter |
 | `LiteBus.Transport.AzureServiceBus` | Azure Service Bus adapter |
-| `LiteBus.Transport.Aws` | Amazon SQS adapter |
+| `LiteBus.Transport.AwsSqs` | Amazon SQS adapter |
 | `LiteBus.Transport.Kafka` | Apache Kafka (Confluent) adapter |
 | `LiteBus.Transport.InMemory` | Channel-based transport for tests and CI |
 | `LiteBus.Inbox.Ingress` | Generic transport ingress into `IInbox` |
@@ -72,7 +72,7 @@ Broker dispatch packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the
 | --- | --- |
 | `LiteBus.Inbox.Ingress.Amqp` | `UseAmqpIngress` |
 | `LiteBus.Inbox.Ingress.AzureServiceBus` | `UseAzureServiceBusIngress` |
-| `LiteBus.Inbox.Ingress.Aws` | `UseAwsSqsIngress` |
+| `LiteBus.Inbox.Ingress.AwsSqsSqs` | `UseAwsSqsIngress` |
 | `LiteBus.Inbox.Ingress.Kafka` | `UseKafkaIngress` |
 | `LiteBus.Inbox.Ingress.InMemory` | `UseInMemoryIngress` |
 | `LiteBus.Inbox.Ingress` | Shared `TransportInboxIngressHandler` and `TransportInboxIngressConsumer` |
@@ -118,9 +118,9 @@ The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in inbox
 
 These items extend the v6 reliability platform. Scope is CQRS infrastructure only; LiteBus does not ship consumer domain types, aggregates, or application-specific business LiteBus.
 
-### v6 naming consistency
+### v6 naming consistency (complete)
 
-Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`). In-process mediator dispatch targets use `*.Dispatch.InProcess` (for example `LiteBus.Inbox.Dispatch.InProcess`, `LiteBus.Outbox.Dispatch.InProcess`). Inbox PostgreSQL and EF Core stores default to `litebus_inbox_messages` with primary key column `message_id`, aligned with outbox storage naming.
+Extension names, package IDs, durable item properties, and related public types are aligned for v6.0.0 GA. Rename tables: [Migration Guide v6](Migration-Guide-v6.md). Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`, `LiteBus.Transport.AwsSqs`). In-process mediator dispatch uses `UseInProcessDispatch()` on both inbox and outbox module builders (`*.Dispatch.InProcess`). Inbox PostgreSQL and EF Core stores default to `litebus_inbox_messages` with primary key column `message_id`, aligned with outbox storage naming.
 
 ### Storage and persistence
 
@@ -162,4 +162,4 @@ Reflection-based registration remains the default developer path. AOT and trimmi
 
 ## Next
 
-Read [Migration Guide v6](Migration-Guide-v6) to upgrade from v5, or [Contributing](Contributing) to help with future packages.
+Read [Migration Guide v6](Migration-Guide-v6.md) to upgrade from v5 or apply pre-GA renames, or [Contributing](Contributing) to help with future packages.

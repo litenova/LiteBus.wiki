@@ -6,7 +6,7 @@ Publish leased outbox envelopes to an AMQP 0.9.1 broker through `outbox.UseAmqpD
 
 Use transport dispatch when integration events should leave the process and reach downstream consumers through RabbitMQ or LavinMQ. The outbox processor still owns leasing, retries, and dead-letter state.
 
-For in-process replay into LiteBus event handlers, use `UseEventOutboxDispatcher()` from `LiteBus.Outbox.Dispatch.InProcess`.
+For in-process replay into LiteBus event handlers, use `UseInProcessDispatch()` from `LiteBus.Outbox.Dispatch.InProcess`.
 
 ## Registration
 
@@ -16,7 +16,7 @@ builder.Services.AddLiteBus(builder =>
     builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
-        outbox.UseInMemoryStorage(); // or UsePostgreSqlStorage / UseEfCoreStorage
+        outbox.UseInMemoryStorage(); // or UsePostgreSqlStorage / UseEntityFrameworkCoreStorage
         outbox.UseAmqpDispatch(
             o => o.Topic = "orders.order-submitted", new AmqpConnectionOptions
             {

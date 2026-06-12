@@ -98,13 +98,13 @@ The `Filters` property is now `Routing`, and a new `Execution` property has been
 var settings = new EventMediationSettings
 {
     // Filters are now under the 'Routing' property
-    Routing = new EventMediationRoutingSettings
+    Routing = new EventRoutingSettings
     {
         Tags = new[] { "Tag1" },
         HandlerPredicate = descriptor => ... // Predicate now covers both publish overloads
     },
     // New property to control concurrency
-    Execution = new EventMediationExecutionSettings
+    Execution = new EventExecutionSettings
     {
         PriorityGroupsConcurrencyMode = ConcurrencyMode.Sequential,
         HandlersWithinSamePriorityConcurrencyMode = ConcurrencyMode.Parallel

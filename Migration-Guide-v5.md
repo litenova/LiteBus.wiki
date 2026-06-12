@@ -210,7 +210,7 @@ With PostgreSQL and the LiteBus in-process dispatcher:
 
 ```csharp
 // v5 flat PostgreSQL outbox registration (removed in v6).
-// v6: outbox.UsePostgreSqlStorage(...) and outbox.UseEventOutboxDispatcher() inside AddOutboxModule.
+// v6: outbox.UsePostgreSqlStorage(...) and outbox.UseInProcessDispatch() inside AddOutboxModule.
 
 await PostgreSqlOutboxSchema.EnsureAsync(dataSource, cancellationToken: cancellationToken);
 ```
@@ -221,7 +221,7 @@ For a broker, register your own `IOutboxDispatcher` and map `OutboxMessageEnvelo
 
 ## Step 8: Update Event Handler Predicates
 
-`EventMediationRoutingSettings.HandlerPredicate` now applies to both event publishing overloads:
+`EventRoutingSettings.HandlerPredicate` now applies to both event publishing overloads:
 
 ```csharp
 Task PublishAsync(IEvent @event, EventMediationSettings? settings = null, CancellationToken cancellationToken = default);

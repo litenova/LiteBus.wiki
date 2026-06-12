@@ -31,7 +31,7 @@ public interface INotificationMediator
 
 ### 2. Implement the Module Logic
 
-Create the `IModule` implementation, a builder, and the mediator.
+Create the `IModule` implementation, a builder, and the mediator. Custom mediators on `IMessageMediator` use `MessageMediationRequest<TMessage, TResult>` (replacing `MessageMediationRequest`); pass `CancellationToken` to `Mediate`, not inside the request bag. See [Migration Guide v6](Migration-Guide-v6.md).
 
 ```csharp
 // The mediator that will orchestrate the process
@@ -49,13 +49,12 @@ internal sealed class NotificationMediator : INotificationMediator
         // For notifications, we might want to broadcast to all handlers, like events.
         var mediationStrategy = new AsyncBroadcastMediationStrategy<INotification>(new EventMediationSettings());
         var resolveStrategy = new ActualTypeOrFirstAssignableTypeMessageResolveStrategy();
-        var options = new MediateOptions<INotification, Task>
+        var request = new MessageMediationRequest<INotification, Task>
         {
             MessageMediationStrategy = mediationStrategy,
             MessageResolveStrategy = resolveStrategy,
-            CancellationToken = cancellationToken
         };
-        return _messageMediator.Mediate(notification, options);
+        return _messageMediator.Mediate(notification, request, cancellationToken);
     }
 }
 

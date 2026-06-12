@@ -48,8 +48,8 @@ Register built-in dispatchers through nested `Use*` extensions:
 
 | Path | In-process | External broker |
 | --- | --- | --- |
-| Inbox | `UseCommandInboxDispatcher()` — `LiteBus.Inbox.Dispatch.InProcess` | `UseAmqpDispatch(..., connectionOptions)` — `LiteBus.Inbox.Dispatch.Amqp`; `UseInMemoryDispatch(...)` — `LiteBus.Inbox.Dispatch.InMemory` |
-| Outbox | `UseEventOutboxDispatcher()` — `LiteBus.Outbox.Dispatch.InProcess` | `UseAmqpDispatch(..., connectionOptions)` — `LiteBus.Outbox.Dispatch.Amqp`; `UseInMemoryDispatch(...)` — `LiteBus.Outbox.Dispatch.InMemory` |
+| Inbox | `UseInProcessDispatch()` — `LiteBus.Inbox.Dispatch.InProcess` | `UseAmqpDispatch(..., connectionOptions)` — `LiteBus.Inbox.Dispatch.Amqp`; `UseInMemoryDispatch(...)` — `LiteBus.Inbox.Dispatch.InMemory` |
+| Outbox | `UseInProcessDispatch()` — `LiteBus.Outbox.Dispatch.InProcess` | `UseAmqpDispatch(..., connectionOptions)` — `LiteBus.Outbox.Dispatch.Amqp`; `UseInMemoryDispatch(...)` — `LiteBus.Outbox.Dispatch.InMemory` |
 
 Throw when dispatch fails; the processor records retry or dead-letter state from the exception.
 
@@ -62,7 +62,7 @@ builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<MyCommand>("my.command", 1);
     // custom store modules register IInboxStore / IInboxLeaseStore / IInboxStateWriter
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 });
 ```

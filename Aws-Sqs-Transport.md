@@ -2,16 +2,16 @@
 
 **Production tier: Beta**
 
-`LiteBus.Transport.Aws` provides Amazon SQS publish and long-poll consume. LiteBus validates adapters with LocalStack in CI; live AWS account soak is not a GA gate.
+`LiteBus.Transport.AwsSqs` provides Amazon SQS publish and long-poll consume. LiteBus validates adapters with LocalStack in CI; live AWS account soak is not a GA gate.
 
 ## Packages to install
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Transport.Aws` | `IMessageTransport`, `SqsConsumer`, `AwsSqsTransportOptions` |
-| `LiteBus.Inbox.Dispatch.Aws` | Inbox processor publish to SQS |
-| `LiteBus.Outbox.Dispatch.Aws` | Outbox processor publish to SQS |
-| `LiteBus.Inbox.Ingress.Aws` | SQS intake into `IInbox.AcceptAsync` |
+| `LiteBus.Transport.AwsSqs` | `IMessageTransport`, `SqsConsumer`, `AwsSqsTransportOptions` |
+| `LiteBus.Inbox.Dispatch.AwsSqs` | Inbox processor publish to SQS |
+| `LiteBus.Outbox.Dispatch.AwsSqs` | Outbox processor publish to SQS |
+| `LiteBus.Inbox.Ingress.AwsSqs` | SQS intake into `IInbox.AcceptAsync` |
 
 ## Registration
 
@@ -75,7 +75,7 @@ builder.Modules.AddInboxModule(inbox =>
 
 | Scenario | Location |
 | --- | --- |
-| Mapper and visibility backoff | `LiteBus.Transport.Aws.UnitTests` |
+| Mapper and visibility backoff | `LiteBus.Transport.AwsSqs.UnitTests` |
 | Requeue on transient accept failure | `AwsSqsIngressRequeueBehaviorIntegrationTests` |
 | Poison drain | Same suite, `RequeueDisabled_*` |
 

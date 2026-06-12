@@ -12,7 +12,7 @@ Use `IInbox.AcceptAsync` when the caller should receive an acceptance receipt in
 public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICommand;
 
 var receipt = await inbox.AcceptAsync(
-    InboxAcceptItems.From(
+    InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
         new InboxAcceptMetadata
         {
@@ -68,7 +68,7 @@ services.AddLiteBus(builder =>
         });
 
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -84,7 +84,7 @@ Closed generic types are supported when each closed shape is registered. Open ge
 | --- | --- |
 | `UseInMemoryStorage()` | `LiteBus.Inbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Inbox.Storage.PostgreSql` |
-| `UseEfCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
+| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Inbox.Storage.EntityFrameworkCore` |
 
 The writer persists through `IInboxStore`. The processor leases through `IInboxLeaseStore` and records results through `IInboxStateWriter`. A single store implementation registers all roles on one singleton instance.
 
@@ -108,10 +108,10 @@ On the transactional EF path, duplicate `message_id` or `idempotency_key` fails 
 
 | Extension | Package | Behavior |
 | --- | --- | --- |
-| `UseCommandInboxDispatcher()` | `LiteBus.Inbox.Dispatch.InProcess` | Deserialize and `ICommandMediator.SendAsync` |
+| `UseInProcessDispatch()` | `LiteBus.Inbox.Dispatch.InProcess` | Deserialize and `ICommandMediator.SendAsync` |
 | `UseAmqpDispatch(..., connectionOptions)` | `LiteBus.Inbox.Dispatch.Amqp` | Publish leased envelope through AMQP |
 | `UseAzureServiceBusDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.AzureServiceBus` | Publish through Azure Service Bus |
-| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.Aws` | Publish through Amazon SQS |
+| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.AwsSqs` | Publish through Amazon SQS |
 | `UseKafkaDispatch(..., transportOptions)` | `LiteBus.Inbox.Dispatch.Kafka` | Publish through Kafka |
 | `UseInMemoryDispatch(...)` | `LiteBus.Inbox.Dispatch.InMemory` | Publish through in-memory transport (tests, local pipelines) |
 

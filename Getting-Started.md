@@ -233,7 +233,7 @@ builder.Services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor();
     });
 
@@ -241,13 +241,13 @@ builder.Services.AddLiteBus(builder =>
     {
         outbox.Contracts.Register<OrderPlaced>("orders.events.placed", 1);
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor();
     });
 });
 ```
 
-Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.EnqueueAsync`. See [Inbox](Inbox.md) and [Outbox](Outbox.md).
+Accept commands with `IInbox.AcceptAsync` and enqueue events with `IOutbox.EnqueueAsync`. See [Inbox](Inbox.md) and [Outbox](Outbox.md). Pre-GA extension renames: [Migration Guide v6](Migration-Guide-v6.md).
 
 ## Durable outbox with Entity Framework Core
 

@@ -17,7 +17,7 @@ services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
     });
 });
 ```
@@ -34,12 +34,12 @@ services.AddLiteBus(builder =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
     });
 });
 ```
 
-When using `UseEventOutboxDispatcher`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
+When using `UseInProcessDispatch`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
 
 ### Lease and retry behavior
 
@@ -62,7 +62,7 @@ services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<MyCommand>("my.command", 1);
         inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
     });
 });
 ```

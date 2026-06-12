@@ -30,8 +30,8 @@ builder.Services.AddLiteBus(builder =>
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<PlaceOrder>("orders.place", 1);
-        inbox.UseEfCoreStorage(options => options.UseDbContext<AppDbContext>());
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseEntityFrameworkCoreStorage(options => options.UseDbContext<AppDbContext>());
+        inbox.UseInProcessDispatch();
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -87,17 +87,17 @@ Indexes: unique filtered index on `idempotency_key`; composite index on `(status
 
 
 
-Override names with `EfCoreInboxStoreOptions`:
+Override names with `EntityFrameworkCoreInboxStoreOptions`:
 
 
 
 ```csharp
 builder.Modules.AddInboxModule(inbox =>
 {
-    inbox.UseEfCoreStorage(options =>
+    inbox.UseEntityFrameworkCoreStorage(options =>
     {
         options.UseDbContext<AppDbContext>();
-        options.UseOptions(new EfCoreInboxStoreOptions
+        options.UseOptions(new EntityFrameworkCoreInboxStoreOptions
         {
             SchemaName = "messaging",
             TableName = "litebus_inbox_messages"
@@ -112,15 +112,15 @@ builder.Modules.AddInboxModule(inbox =>
 
 
 
-`EfCoreInboxStore` uses `EfCoreInboxStoreOptions` for schema and table names when it runs raw lease SQL. Pass the **same** `SchemaName` and `TableName` to `GetModelBuilderConfiguration()` in `OnModelCreating` so EF migrations target the table the store reads and writes.
+`EfCoreInboxStore` uses `EntityFrameworkCoreInboxStoreOptions` for schema and table names when it runs raw lease SQL. Pass the **same** `SchemaName` and `TableName` to `GetModelBuilderConfiguration()` in `OnModelCreating` so EF migrations target the table the store reads and writes.
 
 
 
-If the two configurations diverge, inserts and state updates can succeed against one table while leasing queries another, or lease SQL can reference column names that do not exist in your migration. When you override table or schema names, set both `UseOptions(...)` on `UseEfCoreStorage` and the options argument to `GetModelBuilderConfiguration()`.
+If the two configurations diverge, inserts and state updates can succeed against one table while leasing queries another, or lease SQL can reference column names that do not exist in your migration. When you override table or schema names, set both `UseOptions(...)` on `UseEntityFrameworkCoreStorage` and the options argument to `GetModelBuilderConfiguration()`.
 
 
 
-When inference from the active `DbContext` is unreliable (for example SQL Server with a non-default schema), also set `LeaseProvider` on `EfCoreInboxStoreOptions` to match your database.
+When inference from the active `DbContext` is unreliable (for example SQL Server with a non-default schema), also set `LeaseProvider` on `EntityFrameworkCoreInboxStoreOptions` to match your database.
 
 
 
@@ -138,7 +138,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
 
 {
 
-    var inboxOptions = new EfCoreInboxStoreOptions();
+    var inboxOptions = new EntityFrameworkCoreInboxStoreOptions();
 
 
 
@@ -198,7 +198,7 @@ Optional lease override when inference from the active `DbContext` is not enough
 
 ```csharp
 
-options.UseOptions(new EfCoreInboxStoreOptions
+options.UseOptions(new EntityFrameworkCoreInboxStoreOptions
 
 {
 

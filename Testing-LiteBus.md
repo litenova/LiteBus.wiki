@@ -263,7 +263,7 @@ services.AddLiteBus(builder =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
         inbox.UseInMemoryStorage();
-        inbox.UseCommandInboxDispatcher();
+        inbox.UseInProcessDispatch();
     });
 });
 
@@ -284,16 +284,16 @@ services.AddLiteBus(builder =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
     });
 });
 ```
 
-When using `UseEventOutboxDispatcher`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
+When using `UseInProcessDispatch`, the real event pipeline runs. Mock `IEventMediator` only when testing code outside the dispatch package.
 
 ### Registering all store roles manually
 
-`LiteBus.Testing` exposes helpers that bind every inbox or outbox store role to one shared instance:
+`LiteBus.Testing` exposes `TestInboxStore`, `TestOutboxStore`, `TestMessageTransport`, and mediator test doubles (`TestCommandMediator`, `TestQueryMediator`, `TestEventMediator`). Helpers bind every inbox or outbox store role to one shared instance:
 
 ```csharp
 var store = new InMemoryInboxStore();

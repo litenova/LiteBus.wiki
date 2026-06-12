@@ -87,7 +87,7 @@ For cross-process integration events, map domain events to integration contracts
 // EF: inject ITransactionalOutbox<AppDbContext>
 // PostgreSQL: inject ITransactionalOutbox when EnableAmbientTransactionProvider() is configured
 await transactionalOutbox.EnqueueAsync(
-    OutboxEnqueueItems.WithMetadata(
+    OutboxEnqueueItem<OrderSubmittedIntegrationEvent>.From(
         new OrderSubmittedIntegrationEvent { OrderId = order.Id },
         OutboxEnqueueMetadata.Immediate with
         {

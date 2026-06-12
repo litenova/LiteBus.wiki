@@ -103,12 +103,12 @@ services.AddDbContext<OrdersDbContext>(options =>
 
 builder.Modules.AddOutboxModule(outbox =>
 {
-    outbox.UseEfCoreStorage(ef =>
+    outbox.UseEntityFrameworkCoreStorage(ef =>
     {
         ef.UseDbContext<OrdersDbContext>();
         ef.EnableSaveChangesInterceptor();
     });
-    outbox.UseEventOutboxDispatcher();
+    outbox.UseInProcessDispatch();
     outbox.EnableOutboxProcessor();
 });
 ```
@@ -120,7 +120,7 @@ builder.Modules.AddOutboxModule(outbox =>
 ```csharp
 await domainRepository.SaveOrderAsync(order, cancellationToken);
 await transactionalOutbox.EnqueueAsync(
-    OutboxEnqueueItems.From(new OrderSubmittedIntegrationEvent { OrderId = order.Id }),
+    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
     cancellationToken);
 await dbContext.SaveChangesAsync(cancellationToken);
 ```
@@ -151,7 +151,7 @@ builder.Modules.AddOutboxModule(outbox =>
         pg.UseDataSource(dataSource);
         pg.EnableAmbientTransactionProvider(); // default: RequireActiveTransaction
     });
-    outbox.UseEventOutboxDispatcher();
+    outbox.UseInProcessDispatch();
     outbox.EnableOutboxProcessor();
 });
 ```
@@ -220,7 +220,7 @@ await using var session = documentStore.LightweightSession(
 
 session.Store(order);
 await transactionalOutbox.EnqueueAsync(
-    OutboxEnqueueItems.From(new OrderSubmittedIntegrationEvent { OrderId = order.Id }),
+    new OrderSubmittedIntegrationEvent { OrderId = order.Id },
     cancellationToken);
 await session.SaveChangesAsync(cancellationToken);
 await unitOfWork.CommitAsync(cancellationToken);
@@ -254,7 +254,7 @@ var writer = new StoreBoundTransactionalOutbox(
     TimeProvider.System);
 
 // Domain SQL or enlisted ORM on the same connection/transaction
-await writer.EnqueueAsync(OutboxEnqueueItems.From(integrationEvent), cancellationToken);
+await writer.EnqueueAsync(integrationEvent, cancellationToken);
 await transaction.CommitAsync(cancellationToken);
 ```
 

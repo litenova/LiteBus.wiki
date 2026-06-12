@@ -42,7 +42,7 @@ builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<AdvanceOrderSagaCommand>("orders.saga.advance", 1);
     inbox.UseInMemoryStorage();
-    inbox.UseCommandInboxDispatcher();
+    inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 
     // Default: InMemorySagaStore when no other store is registered.

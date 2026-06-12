@@ -27,7 +27,7 @@ public sealed record OrderSubmittedIntegrationEvent
 }
 
 var receipt = await outbox.EnqueueAsync(
-    OutboxEnqueueItems.WithMetadata(
+    OutboxEnqueueItem<OrderSubmittedIntegrationEvent>.From(
         new OrderSubmittedIntegrationEvent { OrderId = orderId },
         OutboxEnqueueMetadata.Immediate with
         {
@@ -56,7 +56,7 @@ services.AddLiteBus(builder =>
         outbox.UseProcessorOptions(new OutboxProcessorOptions { BatchSize = 100 });
 
         outbox.UseInMemoryStorage();
-        outbox.UseEventOutboxDispatcher();
+        outbox.UseInProcessDispatch();
         outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
     });
 });
@@ -70,10 +70,10 @@ Inbox and outbox use asymmetric naming on purpose. Inbox **acceptance** (`Accept
 
 | Extension | Package | Behavior |
 | --- | --- | --- |
-| `UseEventOutboxDispatcher()` | `LiteBus.Outbox.Dispatch.InProcess` | Deserialize and `IEventMediator.PublishAsync` |
+| `UseInProcessDispatch()` | `LiteBus.Outbox.Dispatch.InProcess` | Deserialize and `IEventMediator.PublishAsync` |
 | `UseAmqpDispatch(..., connectionOptions)` | `LiteBus.Outbox.Dispatch.Amqp` | Publish through AMQP with contract headers |
 | `UseAzureServiceBusDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.AzureServiceBus` | Publish through Azure Service Bus |
-| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.Aws` | Publish through Amazon SQS |
+| `UseAwsSqsDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.AwsSqs` | Publish through Amazon SQS |
 | `UseKafkaDispatch(..., transportOptions)` | `LiteBus.Outbox.Dispatch.Kafka` | Publish through Kafka |
 | `UseInMemoryDispatch(...)` | `LiteBus.Outbox.Dispatch.InMemory` | Publish through in-memory transport (tests, local pipelines) |
 
@@ -85,7 +85,7 @@ Register exactly one dispatcher per outbox module.
 | --- | --- |
 | `UseInMemoryStorage()` | `LiteBus.Outbox.Storage.InMemory` |
 | `UsePostgreSqlStorage(...)` | `LiteBus.Outbox.Storage.PostgreSql` |
-| `UseEfCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
+| `UseEntityFrameworkCoreStorage(...)` | `LiteBus.Outbox.Storage.EntityFrameworkCore` |
 
 ### In-Memory Store
 
