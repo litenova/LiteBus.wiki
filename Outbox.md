@@ -134,7 +134,9 @@ EF registration, interceptor setup, and duplicate-idempotency behavior on the tr
 
 ## Delivery semantics
 
-Outbox publication is **at-least-once**. A crash between successful broker publish and terminal `PersistAsync` can cause duplicate publication. Consumers must deduplicate or handle retries idempotently.
+Outbox publication is **at-least-once**. `PipelinedOutboxProcessor` dispatches through `IOutboxDispatcher` before it persists terminal published state. A crash or `PersistAsync` failure after a successful broker publish leaves the row leased or pending and the processor retries, which can duplicate publication downstream. Consumers must deduplicate or handle retries idempotently.
+
+LiteBus does not implement a two-phase publish acknowledgment (broker ack token persisted before terminal state) in v6. Treat external side effects as idempotent, or wrap dispatch in a custom `IOutboxDispatcher` that records an outbox-side ack before returning success.
 
 `HonorShutdownTokenOnPersist` on `OutboxProcessorOptions` mirrors the inbox option (default `false` uses `CancellationToken.None` on terminal persist).
 
@@ -175,6 +177,14 @@ outbox.UseProcessorOptions(new OutboxProcessorOptions
     }
 });
 ```
+
+`Retry.MaxAttempts` counts dispatch attempts recorded on the leased envelope. Requeue operations through `IOutboxManager.RequeueAsync` return `RequeueResult { Requested, Requeued }`.
+
+After-dispatch hook failures default to dead-lettering even when publication succeeded. Set `HookFailurePolicy = ProcessorHookFailurePolicy.CompleteDespiteHookFailure` on `OutboxProcessorOptions` when hook side effects should not undo a successful publish.
+
+Transport dispatchers (`UseAmqpDispatch`, `UseAwsSqsDispatch`, and siblings) accept `ValidatePayloadBeforeDispatch` on their options. When `false` (default), invalid JSON is not deserialized before publish; when `true`, deserialization runs before the transport call so corrupt payloads fail fast without broker side effects.
+
+Batch enqueue serializes items in parallel inside `OutboxEnvelopeFactory.CreateBatchAsync`.
 
 ## Next
 

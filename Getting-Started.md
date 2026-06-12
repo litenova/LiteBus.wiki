@@ -30,7 +30,9 @@ You do not need all three LiteBus. Install only the message types your applicati
 
 ## Register the modules
 
-Call `AddLiteBus` once and add the modules you installed. Each `AddCommandModule`, `AddQueryModule`, and `AddEventModule` call auto-registers the shared messaging core the first time it runs, so you never register the core yourself. When you need custom configuration on the message module (for example contract registration or assembly scanning at the messaging layer), call `AddMessageModule` before any command, query, or event module.
+Call `AddLiteBus` once, register `AddMessageModule` first, then add the command, query, and event modules you installed. Semantic modules require an explicit `AddMessageModule` call; they do not register the messaging core automatically.
+
+Use `RegisterFromAssembly` on command, query, and event module builders to discover handlers in each assembly. Call it once per assembly on the semantic module that owns those handlers. Optional `RegisterFromAssembly` on `AddMessageModule` is for contract registration and cross-cutting handlers only; when both message and semantic modules scan the same assembly, handler dependency injection is owned by the semantic module with scoped lifetime.
 
 `RegisterFromAssembly` scans an assembly once at startup and records every handler, pre-handler, post-handler, and error-handler it finds. This is the only reflection-heavy step; after it, mediation reads cached metadata. Point it at each assembly that contains handlers.
 
@@ -41,6 +43,10 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ =>
+    {
+    });
+
     builder.Modules.AddCommandModule(module =>
         module.RegisterFromAssembly(typeof(Program).Assembly));
 
@@ -59,6 +65,10 @@ var builder = new ContainerBuilder();
 
 builder.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ =>
+    {
+    });
+
     builder.Modules.AddCommandModule(module =>
         module.RegisterFromAssembly(typeof(Program).Assembly));
 });
@@ -229,6 +239,10 @@ When commands or integration events must survive process failure, register neste
 ```csharp
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ =>
+    {
+    });
+
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
@@ -263,6 +277,12 @@ Processor and dispatch registration stay on [Outbox](Outbox.md).
 ## What you have
 
 You registered LiteBus, wrote a command with a validator and a post-handler, a query, and an event with one handler. The same patterns scale: add more handlers, order them, filter them, and attach cross-cutting steps once you understand the pipeline.
+
+## Hosting, diagnostics, and observability
+
+LiteBus registers startup tasks, background processor loops, and diagnostic probes through the host manifest. See [Hosted services](Hosted-services.md) for `IStartupTask`, `IBackgroundService`, and `IDiagnosticCheck` registration patterns.
+
+When you enable inbox or outbox processors, add the matching OpenTelemetry adapter packages (`LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Outbox.Extensions.OpenTelemetry`) and call `AddLiteBusInboxInstrumentation` / `AddLiteBusOutboxMetrics` on your OpenTelemetry builder. The v6 sample wires optional OTel in `LiteBus.Samples.V6`.
 
 ## Next
 

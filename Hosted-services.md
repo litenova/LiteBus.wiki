@@ -11,9 +11,17 @@ LiteBus separates dependency registration from host execution through a **manife
 | `IDiagnosticCheck` | Framework-neutral readiness probe | `LiteBus.Runtime.Abstractions` |
 | `IModuleConfiguration.RegisterDiagnosticCheck` | Manifest entry for probes | `LiteBus.Runtime` |
 | `LiteBusHostManifest` | Resolved manifest after module build | `LiteBus.Runtime.Abstractions` |
-| Generic host bridge | Maps manifest entries to `IHostedService` | `LiteBus.Runtime.Extensions.Microsoft.Hosting` |
+| Generic host bridge | Maps manifest entries to `IHostedService` | `LiteBus.Runtime.Extensions.Hosting` (shared), `LiteBus.Runtime.Extensions.Microsoft.Hosting`, `LiteBus.Runtime.Extensions.Autofac.Hosting` |
 
 Call `services.AddLiteBus(builder => ...)` using `ILiteBusBuilder`. Register storage, dispatch, ingress, and processors inside nested `AddInboxModule` / `AddOutboxModule` builders.
+
+## Service lifetime constraint
+
+Manifest-registered background services and startup tasks are composed as **singleton** host adapters. Processor loops, stores, and mediators registered by LiteBus modules therefore resolve handler and store dependencies from the root `IServiceProvider` unless you register scoped factories yourself.
+
+When handlers need a per-request `DbContext` or other scoped service, register handlers with scoped lifetime (the default from `RegisterFromAssembly`) and ensure the host creates a scope around each unit of work that calls mediators or processor operations. Do not inject scoped services directly into singleton processor services without a scope factory; open the scope inside the loop or accept path instead.
+
+`IDiagnosticCheck.Name` must match the name passed to `RegisterDiagnosticCheck` or `AddDiagnosticCheck`. The health bridge validates the names at runtime.
 
 ## Inbox processor
 
@@ -91,11 +99,13 @@ Implement `IDiagnosticCheck` in application code for schema validation, broker c
 
 ### Health endpoint behavior
 
-`LiteBus.Extensions.AspNetCore` maps `GET /litebus/health` to manifest probes. `LiteBusManagementOptions.FailHealthWhenNoProbes` defaults to **`true`**: when the manifest has zero probes, the endpoint returns degraded/unhealthy. Local samples set `false` so demos work without registering probes. Production templates should keep the default `true` and register at least one probe.
+`LiteBus.Extensions.AspNetCore` maps `GET /litebus/health` to manifest probes. `LiteBusManagementOptions.FailHealthWhenNoProbes` defaults to **`true`**: when the manifest has zero probes, the endpoint returns degraded/unhealthy. `AddHealthChecks().AddLiteBus()` uses the same default through `LiteBusHealthCheckOptions.FailHealthWhenNoProbes`. Set both to `false` in local samples so demos work without registering probes. Production templates should keep the default `true` and register at least one probe.
+
+Startup tasks run sequentially before background services start. When a startup task throws, the host still signals the startup gate so continuous background services are not blocked indefinitely.
 
 ```csharp
 builder.Services.AddLiteBusManagement(options => options.FailHealthWhenNoProbes = false);
-builder.Services.AddHealthChecks().AddLiteBus();
+builder.Services.AddHealthChecks().AddLiteBus(options => options.FailHealthWhenNoProbes = false);
 app.AddLiteBusManagementEndpoints();
 ```
 
@@ -127,15 +137,21 @@ app.AddLiteBusManagementEndpoints();
 
 Apply rate limits and audit logging in application code. LiteBus does not ship authentication.
 
-### Scheduled messages
+### Deferred visibility
 
-`IInboxScheduler` and `IOutboxScheduler` accept messages with a future `VisibleAfter` timestamp:
+Schedule inbox accept or outbox enqueue through metadata visibility instead of separate scheduler interfaces:
 
 ```csharp
-await inboxScheduler.ScheduleAfterAsync(new ShipOrder(orderId), TimeSpan.FromMinutes(15));
+await inbox.AcceptAsync(
+    InboxAcceptItem<ShipOrder>.From(
+        new ShipOrder(orderId),
+        InboxAcceptMetadata.Immediate with
+        {
+            Visibility = MessageVisibility.After(TimeSpan.FromMinutes(15))
+        }));
 ```
 
-Both schedulers are implemented by the core `Inbox` and `Outbox` types and register alongside `IInbox` / `IOutbox`.
+`IInboxScheduler` and `IOutboxScheduler` were removed in v6. See [Migration guide v6](Migration-Guide-v6.md).
 
 ### Shared contracts on `ILiteBusBuilder`
 

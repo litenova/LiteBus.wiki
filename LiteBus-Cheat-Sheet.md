@@ -99,7 +99,7 @@ Only `ICommand` (no result) may be stored in the inbox. Analyzer LB1004 flags `I
 var receipt = await inbox.AcceptAsync(
     InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
-        new InboxAcceptMetadata
+        InboxAcceptMetadata.Immediate with
         {
             Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
         }),

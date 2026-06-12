@@ -70,7 +70,7 @@ public sealed class WrapInEnvelope : IQueryPostHandler<GetProductByIdQuery, Prod
 
 An event runs pre-handlers, then all matching main handlers, then post-handlers, then error-handlers on failure. Main handlers are grouped by priority and executed according to the two concurrency switches on `EventMediationSettings.Execution`, covered on [Handler Priority](Handler-Priority.md) and the [Event Module](Event-Module.md).
 
-If no main handler matches, the publish returns without running pre- or post-handlers. Set `EventMediationSettings.ThrowIfNoHandlerFound = true` to make a missing handler throw `NoHandlerFoundException` instead, which is useful in tests that assert a handler exists.
+If no main handler matches, event publish still runs global and message-specific pre-handlers, then returns without post-handlers. Set `EventMediationSettings.ThrowIfNoHandlerFound = true` to throw `NoHandlerFoundException` after pre-handlers complete, which is useful in tests that assert a handler exists.
 
 ## Error propagation
 

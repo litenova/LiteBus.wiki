@@ -14,7 +14,7 @@ public sealed record ProcessPaymentCommand(Guid PaymentId, decimal Amount) : ICo
 var receipt = await inbox.AcceptAsync(
     InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
-        new InboxAcceptMetadata
+        InboxAcceptMetadata.Immediate with
         {
             Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
             Trace = new MessageTrace.Correlated(correlationId),
@@ -33,8 +33,13 @@ public sealed record InboxReceipt
     public required DateTimeOffset AcceptedAt { get; init; }
     public required MessageTrace Trace { get; init; }
     public required TenantScope Tenant { get; init; }
+    public InboxAcceptOutcome Outcome { get; init; } = InboxAcceptOutcome.Accepted;
 }
 ```
+
+When `Outcome` is `AlreadyAccepted`, the store returned an existing row for the supplied message id or idempotency key. Completed rows remain deduplicated: a repeat accept with the same idempotency key returns the completed envelope without re-executing the handler.
+
+Use `InboxAcceptMetadata.Immediate with { ... }` (or helpers such as `InboxAcceptItem<T>.WithTrace`, `WithTenant`, `WithCorrelation`) rather than constructing metadata with uninitialized required fields. Heterogeneous batch APIs accept `InboxAcceptItem.From(message, messageType)` when contract lookup must not rely on `message.GetType()` alone.
 
 Use a query or read model when a caller needs the final state later.
 
@@ -74,7 +79,7 @@ services.AddLiteBus(builder =>
 });
 ```
 
-Register every stored message type in `IMessageContractRegistry` with a stable name and version. You may register explicitly on the builder, share registrations through `ILiteBusBuilder.Contracts`, rely on `[MessageContract]` with `RegisterFromAssembly`, or combine explicit registration with analyzer LB1007 warnings when durable types lack explicit registration.
+Register every stored message type in `IMessageContractRegistry` with a stable name and version. You may register explicitly on the builder, share registrations through `ILiteBusBuilder.Contracts`, or use `RegisterFromAssembly`. Analyzers split contract coverage: **LB1007** warns on handled durable types without `[MessageContract]` or registration; **LB1017** warns on `[MessageContract]` types without explicit `Contracts.Register` or assembly scan. See [Analyzers](Analyzers.md).
 
 Closed generic types are supported when each closed shape is registered. Open generic contracts are rejected.
 
@@ -121,6 +126,22 @@ Without a registered dispatcher, module build fails when the processor is enable
 
 Broker ingress extensions consume messages into `IInbox.AcceptAsync`: `UseAmqpIngress`, `UseAzureServiceBusIngress`, `UseAwsSqsIngress`, `UseKafkaIngress`, and `UseInMemoryIngress`. Each package registers the matching transport module when `IMessageConsumer` is not already registered.
 
+`TransportInboxIngressOptions` controls ingress safety defaults:
+
+| Option | Default | Role |
+| --- | --- | --- |
+| `RequireStableIdentity` | `true` | Reject deliveries without a broker message id unless explicitly disabled |
+| `TrustApplicationHeaders` | `false` | Ignore `litebus-idempotency-key` and `litebus-tenant-id` unless the broker binding is authenticated |
+| `MaxMessageBytes` | 4 MiB | Reject oversized bodies before deserialization (`0` disables the limit) |
+| `EnableBatchAccept` | `false` | Buffer deliveries for batch flush; each delivery is still accepted and acknowledged individually |
+| `AuthorizeDeliveryAsync` | `null` | Optional host callback to reject deliveries before accept |
+
+By default, ingress maps the broker delivery id to `MessageIdentity.Supplied` and a broker-scoped `Idempotency.Keyed` value (`ingress:{destination}:{brokerMessageId}`) so broker redelivery after a successful store accept does not create duplicate inbox rows. Set `TrustApplicationHeaders` to `true` only when upstream publishers are trusted to supply application idempotency and tenant headers.
+
+Ingress honors `litebus-visible-after` (absolute ISO-8601) and `litebus-visible-after-delay` (relative `TimeSpan` or tick count). Relative delay takes precedence when both headers are present.
+
+When broker acknowledgement fails after a successful inbox accept, ingress logs and records `ingress.ack_failed_after_accept` without discarding the broker delivery. Idempotency prevents duplicate rows on redelivery.
+
 ## Processing flow
 
 1. Application code accepts a message through `IInbox.AcceptAsync` in the same transaction as the state change when possible.
@@ -141,7 +162,7 @@ Inbox processing is **at-least-once**, not exactly-once. A handler may run more 
 | `false` (default) | Terminal `PersistAsync` receives `CancellationToken.None`. Shutdown may block until persist completes; lower risk of duplicate dispatch if persist is interrupted. |
 | `true` | Terminal persist receives the shutdown token. Faster drain on host stop; higher risk of duplicate dispatch if persist is canceled mid-write. |
 
-On graceful shutdown, in-flight envelopes may remain in `Processing` until the lease expires unless the processor drains or releases leases. Document operator expectations for your deployment.
+On graceful shutdown, in-flight envelopes may remain in `Processing` until the lease expires unless the processor drains or releases leases. When lease heartbeat renewal fails during dispatch, the processor persists a retryable `Failed` outcome instead of leaving the row in `Processing`. Document operator expectations for your deployment.
 
 ## Saga orchestration
 
@@ -172,6 +193,18 @@ inbox.UseProcessorOptions(new InboxProcessorOptions
     }
 });
 ```
+
+`Retry.MaxAttempts` counts dispatch attempts recorded on the leased envelope. When `AttemptCount` reaches `MaxAttempts` on failure, the processor moves the row to `DeadLettered`. Requeue operations through `IInboxManager.RequeueAsync` return `RequeueResult { Requested, Requeued }` so operators can see how many identifiers were not in the dead-letter state.
+
+After-dispatch hook failures default to dead-lettering even when dispatch succeeded. Set `HookFailurePolicy = ProcessorHookFailurePolicy.CompleteDespiteHookFailure` on `InboxProcessorOptions` when hook persistence should not undo a successful handler run.
+
+## In-memory store note
+
+`UseInMemoryStorage()` uses one process-wide lock for store mutations. It is suitable for unit tests and single-process demos, not multi-worker production simulation. Prefer PostgreSQL or EF Core storage when validating lease contention across workers.
+
+## Dual-hop topology
+
+Ingress accepts into the inbox store; dispatch adapters publish leased envelopes to a broker for remote execution. Document both hops in runbooks: broker ingress idempotency (stable delivery id) is independent from inbox processor at-least-once execution.
 
 ## Processor lifetime note
 

@@ -136,7 +136,7 @@ Schema version 1 includes `completed_at`, `published_at`, and operational histor
 
 ### OpenTelemetry metric catalog
 
-Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusTransportAmqpTelemetry`, and adapter meter identity types such as `LiteBusTransportAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages.
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, `LiteBusTransportAmqpTelemetry`, and adapter meter identity types such as `LiteBusTransportAzureServiceBusTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages. AMQP circuit breaker meters register through `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` via `AddLiteBusAmqpMetrics()` so Kafka and SQS-only hosts do not pull RabbitMQ.Client.
 
 | Meter | Instrument | Description |
 | --- | --- | --- |
@@ -148,8 +148,8 @@ Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBu
 | `LiteBus.Outbox` | `litebus.outbox.processor.*` | Counters for passes, published, failed, dead_lettered, loop_errors |
 | `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `1` when open, `0` when closed |
 | `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | Current consecutive failure count |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | AMQP alias; same semantics as transport meter |
-| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | AMQP alias for failure count |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.open` | AMQP-only circuit breaker gauge |
+| `LiteBus.Transport.Amqp` | `litebus.amqp.circuit_breaker.failure_count` | AMQP-only failure count gauge |
 | `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
 | `LiteBus.Transport.AwsSqs` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
 | `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity; circuit breaker uses `LiteBus.Transport` |
@@ -187,7 +187,7 @@ outbox.UseInMemoryDispatch(o => o.Topic = "events");
 
 ### Kafka at-least-once semantics
 
-`LiteBus.Transport.Kafka` uses manual offset commit. `TransportMessage.AcceptAsync` commits the consumed offset. `ReturnToQueueAsync` and `DiscardAsync` do not rewind partition offsets; uncommitted records are redelivered after consumer restart or rebalance. Kafka has no queue-style lease equivalent. Pair Kafka ingress with inbox idempotency keys and treat handlers as idempotent.
+`LiteBus.Transport.Kafka` uses manual offset commit. `TransportMessage.AcceptAsync` commits the consumed offset. `ReturnToQueueAsync` seeks the consumer back to the failed offset before the next read so the record is retried in-session. `DiscardAsync` leaves the offset uncommitted until consumer restart or rebalance. Kafka has no queue-style lease equivalent. Pair Kafka ingress with inbox idempotency keys and treat handlers as idempotent.
 
 ### Transport resilience capability matrix
 
@@ -198,8 +198,8 @@ Minimum acknowledgement and recovery behavior implemented by each adapter:
 | AMQP (RabbitMQ) | `basic.ack` | `basic.nack` with requeue | Auto-nack with requeue in `AmqpConsumer` | Channel shutdown signals stop; caller restarts consumer |
 | InMemory | Remove from channel | Re-enqueue on channel | Re-enqueue by default | N/A (in-process) |
 | Azure Service Bus | `CompleteMessage` | `AbandonMessage` | Abandon for retry | Exponential backoff restart loop in `AzureServiceBusConsumer` |
-| AWS SQS | `DeleteMessage` | `ChangeMessageVisibility(0)` | Visibility reset to 0 for retry | Poll loop continues after receive errors |
-| Kafka | Offset commit | No-op (documented) | Offset not committed when handler throws before ack | Consumer restart / rebalance redelivers uncommitted offsets |
+| AWS SQS | `DeleteMessage` | `ChangeMessageVisibility` with backoff | Handler exceptions propagate; ingress applies ack policy | Poll loop continues after receive errors |
+| Kafka | Offset commit | Seek to failed offset | Handler exceptions propagate; ingress applies ack policy | Consumer restart / rebalance redelivers uncommitted offsets |
 
 Broker dispatch extensions register transport with the dispatcher. AMQP ingress bootstraps `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection` when `IMessageConsumer` is not already registered.
 

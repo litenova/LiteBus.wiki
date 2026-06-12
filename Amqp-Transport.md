@@ -1,127 +1,89 @@
 # AMQP transport
 
-`LiteBus.Transport.Amqp` is the shared AMQP 0.9.1 transport layer used by LiteBus inbox and outbox adapters. It wraps `RabbitMQ.Client` and stays free of inbox/outbox abstractions so dispatch and ingress packages can compose it independently.
+**Production tier: GA**
 
-## Supported brokers
+`LiteBus.Transport.Amqp` wraps RabbitMQ.Client for publish and consume. Inbox and outbox adapters compose it independently; installing AMQP transport does not pull Kafka or AWS SDKs.
 
-Both brokers speak AMQP 0.9.1 and work with the same client and wire format:
-
-| Broker | Docker image | Notes |
-| --- | --- | --- |
-| RabbitMQ | `rabbitmq:4-management` | Management UI on port `15672` |
-| LavinMQ | `cloudamqp/lavinmq` | Management UI on port `15672`; default user `guest` / `guest` |
-
-LiteBus integration tests run the same transport suite against both images through Testcontainers.
-
-## Package surface
-
-| Type | Role |
-| --- | --- |
-| `AmqpConnectionOptions` | Host, port, credentials, URI, client name, automatic recovery |
-| `IAmqpConnectionManager` | Reuses one connection; creates channels for publishers and consumers |
-| `IAmqpPublisher` | Publishes `AmqpPublishRequest` messages |
-| `IAmqpConsumer` | Starts a manual-ack consume loop on a queue |
-| `AmqpPublishRequest` | Exchange, routing key, body, headers, persistence |
-| `AmqpReceivedMessage` | Delivery body, headers, and ack/nack delegates |
-| `AmqpHeaders` | Stable LiteBus header names |
-| `AmqpHeaderValues` | Reads string and integer values from received headers |
-
-## Wire headers
-
-Transport adapters map envelope metadata to these application headers:
-
-| Constant | Header name |
-| --- | --- |
-| `AmqpHeaders.MessageId` | `litebus-message-id` |
-| `AmqpHeaders.ContractName` | `litebus-contract-name` |
-| `AmqpHeaders.ContractVersion` | `litebus-contract-version` |
-| `AmqpHeaders.CorrelationId` | `correlation-id` |
-| `AmqpHeaders.CausationId` | `causation-id` |
-| `AmqpHeaders.TenantId` | `tenant-id` |
-
-Publishers also write `MessageId` and `CorrelationId` to standard AMQP message properties when those values are supplied on `AmqpPublishRequest`.
-
-## Connection strings
-
-Configure `AmqpConnectionOptions` with either a URI or discrete fields:
-
-```csharp
-var options = new AmqpConnectionOptions
-{
-    Uri = new Uri("amqp://guest:guest@localhost:5672/")
-};
-```
-
-```csharp
-var options = new AmqpConnectionOptions
-{
-    HostName = "localhost",
-    Port = 5672,
-    UserName = "guest",
-    Password = "guest",
-    VirtualHost = "/",
-    ClientProvidedName = "orders-api",
-    AutomaticRecoveryEnabled = true
-};
-```
-
-LavinMQ local Docker:
-
-```text
-amqp://guest:guest@localhost:5672/
-```
-
-RabbitMQ local Docker with the management image:
-
-```text
-amqp://guest:guest@localhost:5672/
-```
-
-## Publish and consume
-
-```csharp
-await using var connectionManager = new AmqpConnectionManager(options);
-var publisher = new AmqpPublisher(connectionManager);
-await using var consumer = new AmqpConsumer(connectionManager);
-
-await consumer.StartAsync(
-    new AmqpConsumerOptions { QueueName = "orders.events" },
-    async (message, cancellationToken) =>
-    {
-        // Copy or deserialize message.Body before returning.
-        await message.AckAsync(multiple: false, cancellationToken).ConfigureAwait(false);
-    });
-
-await publisher.PublishAsync(
-    new AmqpPublishRequest
-    {
-        Exchange = "orders.events",
-        RoutingKey = "order-submitted",
-        Body = Encoding.UTF8.GetBytes("{\"orderId\":\"42\"}"),
-        Headers = new Dictionary<string, object?>
-        {
-            [AmqpHeaders.ContractName] = "orders.order-submitted",
-            [AmqpHeaders.ContractVersion] = 1
-        }
-    });
-```
-
-Consumers use manual acknowledgement. Handlers must call `AckAsync` or `NackAsync` before returning. Copy or deserialize `AmqpReceivedMessage.Body` inside the handler; the client may reuse the delivery buffer after the handler completes.
-
-## Related packages
+## Packages to install
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Outbox.Dispatch.Amqp` | Publishes processed outbox envelopes to AMQP |
-| `LiteBus.Inbox.Ingress.Amqp` | Consumes AMQP messages into `IInbox` |
-| `LiteBus.Inbox.Dispatch.Amqp` | Optional remote command dispatch over AMQP |
+| `LiteBus.Transport.Amqp` | `IMessageTransport`, `AmqpConsumer`, `AmqpConnectionOptions` |
+| `LiteBus.Inbox.Dispatch.Amqp` | Outbound command dispatch from inbox processor |
+| `LiteBus.Outbox.Dispatch.Amqp` | Outbound event publish from outbox processor |
+| `LiteBus.Inbox.Ingress.Amqp` | Broker intake into `IInbox.AcceptAsync` |
+| `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | Optional `AddLiteBusAmqpMetrics()` registration |
 
-## Testing
+Add inbox/outbox core and storage packages as usual. See [Dependency graph](Dependency-Graph.md).
 
-Integration tests live in `tests/LiteBus.Amqp.IntegrationTests/` and require Docker:
+## Registration
 
-```powershell
-dotnet test tests/LiteBus.Amqp.IntegrationTests/LiteBus.Amqp.IntegrationTests.csproj
+```csharp
+var connection = new AmqpConnectionOptions
+{
+    HostName = "localhost",
+    UserName = "guest",
+    Password = "guest"
+};
+
+builder.Modules.AddInboxModule(inbox =>
+{
+    inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
+    inbox.UsePostgreSqlStorage(connectionString);
+    inbox.UseInProcessDispatch();
+
+    inbox.UseAmqpDispatch(transport => transport.DefaultDestination = "orders.commands", connection);
+
+    inbox.UseAmqpIngress(ingress =>
+    {
+        ingress.UseOptions(new AmqpInboxIngressOptions
+        {
+            QueueName = "orders.commands",
+            PrefetchCount = 10,
+            Connection = connection,
+            RequeueOnFailure = true
+        });
+    });
+
+    inbox.EnableInboxProcessor();
+});
 ```
 
-The suite starts `rabbitmq:4-management` and `cloudamqp/lavinmq` containers and verifies publish, consume, ack, nack/requeue, header round-trip, consumer stop, publish cancellation, duplicate consumer start, unreachable broker connection failures, and connection or channel recreation after the broker closes the connection.
+`UseAmqpDispatch` and `UseAmqpIngress` register `AmqpTransportModule` when `IMessageConsumer` is not already present. Register a different transport module first only when you intentionally replace the broker adapter.
+
+## Wire headers
+
+Dispatch copies durable envelope metadata through `TransportEnvelopeHeaderMapper` using canonical names from `TransportHeaders` (`litebus-message-id`, `litebus-contract-name`, `correlation-id`, `litebus-idempotency-key`, `litebus-visible-after`, and related fields). Ingress maps those headers back into `InboxAcceptItem` metadata.
+
+## Guarantees and non-guarantees
+
+| Guaranteed | Not guaranteed |
+| --- | --- |
+| At-least-once when `basic.ack` follows successful accept | Exactly-once side effects |
+| `basic.nack` with requeue on `ReturnToQueueAsync` | Ordering across competing consumers |
+| Poison drain when `RequeueOnFailure = false` | Cross-broker federation |
+
+Handler exceptions propagate to ingress, which applies `RequeueOnFailure` through `ReturnToQueueAsync` or `DiscardAsync`.
+
+## Operations
+
+| Symptom | Check | Action |
+| --- | --- | --- |
+| Messages requeued indefinitely | Consumer prefetch, store health | Fix accept failure; verify idempotency keys |
+| No ingress deliveries | Queue name, vhost, credentials | Confirm queue exists and consumer tag is unique |
+| Circuit breaker open | `litebus.amqp.circuit_breaker.open` metric | Inspect broker connectivity and backoff settings |
+
+## Tests
+
+| Scenario | Location |
+| --- | --- |
+| Publish/consume round-trip | `LiteBus.Transport.Amqp.IntegrationTests` |
+| Ingress end-to-end | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
+| Durable ingress matrix | `LiteBus.DurableTransport.IntegrationTests` AMQP suites |
+
+## Related docs
+
+* [Inbox AMQP ingress](Inbox-Amqp-Ingress.md)
+* [Outbox AMQP dispatch](Outbox-Amqp-Dispatch.md)
+* [Kafka transport](Kafka-Transport.md)
+* [Reliable messaging](Reliable-Messaging.md)

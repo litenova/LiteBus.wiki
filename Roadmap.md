@@ -39,13 +39,13 @@ PostgreSQL schema helpers support migration-owned DDL (`GetCreateScript`), expli
 | `LiteBus.Inbox.Dispatch` | Shared transport inbox dispatcher and envelope mapping |
 | `LiteBus.Inbox.Dispatch.Amqp` | `UseAmqpDispatch` |
 | `LiteBus.Inbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` |
-| `LiteBus.Inbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` |
+| `LiteBus.Inbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` |
 | `LiteBus.Inbox.Dispatch.Kafka` | `UseKafkaDispatch` |
 | `LiteBus.Inbox.Dispatch.InMemory` | `UseInMemoryDispatch` |
 | `LiteBus.Outbox.Dispatch` | Shared transport outbox dispatcher and envelope mapping |
 | `LiteBus.Outbox.Dispatch.Amqp` | `UseAmqpDispatch` |
 | `LiteBus.Outbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` |
-| `LiteBus.Outbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` |
+| `LiteBus.Outbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` |
 | `LiteBus.Outbox.Dispatch.Kafka` | `UseKafkaDispatch` |
 | `LiteBus.Outbox.Dispatch.InMemory` | `UseInMemoryDispatch` |
 
@@ -72,7 +72,7 @@ Broker dispatch packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the
 | --- | --- |
 | `LiteBus.Inbox.Ingress.Amqp` | `UseAmqpIngress` |
 | `LiteBus.Inbox.Ingress.AzureServiceBus` | `UseAzureServiceBusIngress` |
-| `LiteBus.Inbox.Ingress.AwsSqsSqs` | `UseAwsSqsIngress` |
+| `LiteBus.Inbox.Ingress.AwsSqs` | `UseAwsSqsIngress` |
 | `LiteBus.Inbox.Ingress.Kafka` | `UseKafkaIngress` |
 | `LiteBus.Inbox.Ingress.InMemory` | `UseInMemoryIngress` |
 | `LiteBus.Inbox.Ingress` | Shared `TransportInboxIngressHandler` and `TransportInboxIngressConsumer` |
@@ -84,23 +84,23 @@ Broker dispatch packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the
 | --- | --- |
 | `LiteBus.Analyzers` | Roslyn rules for duplicate handlers, query impurity, missing contracts, inbox misuse |
 
-Analyzer rules include LB1001, LB1003, LB1004, LB1005, LB1007, LB1008, LB1009, LB1010, LB1011, LB1012, and LB1013 (duplicate command and query handlers, missing command and query handlers, query impurity, result commands in inbox, unsupported open generics, missing contract registration, orphan handler tags, duplicate handler names across assemblies, transactional outbox without a database context).
+Analyzer rules include LB1001 through LB1017. See [Analyzers](Analyzers.md) for the full inventory (duplicate handlers, missing handlers, query impurity, inbox result commands, contract registration, orphan tags, transactional storage and dispatcher configuration).
 
 ### Saga orchestration (implemented)
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Saga.Abstractions` | `ISaga`, `ISagaStore`, `ISagaContext`, correlation identifiers |
-| `LiteBus.Saga` | `EnableSagaSupport()`, `SagaProcessorHook`, in-memory store default |
+| `LiteBus.Saga.Abstractions` | `ISagaStore`, `ISagaContext`, `SagaCorrelation`, `SagaSaveItem` |
+| `LiteBus.Saga.InboxIntegration` | `EnableSaga()`, `SagaProcessorHook`, in-memory store default |
 | `LiteBus.Saga.Storage.PostgreSql` | PostgreSQL saga instance persistence |
 
-Call `EnableSagaSupport()` on `InboxModuleBuilder` to register the inbox processor hook that loads and persists saga state around dispatch. Map saga state types to contract names in the optional configure callback. Use `UsePostgreSqlSagaStorage()` when PostgreSQL persistence is required.
+Call `EnableSaga()` on `InboxModuleBuilder` to register the inbox processor hook that loads and persists saga state around dispatch. Map saga definition identifiers and contracts in the optional configure callback. Use `UsePostgreSqlSagaStorage()` when PostgreSQL persistence is required.
 
 ### Payload encryption and tenant isolation (implemented)
 
 - `IPayloadEncryptor` and `UsePayloadEncryption()` on inbox and outbox module builders encrypt payloads at rest while contract name and version stay plaintext.
 - `ITenantRoutingStrategy` on transport dispatch adapters resolves destinations and processor lease filters from tenant metadata.
-- `InboxOptions.TenantId`, `OutboxOptions.TenantId`, and processor `TenantId` scope lease queries in storage implementations.
+- `InboxAcceptMetadata.Tenant`, `OutboxEnqueueMetadata.Tenant`, and processor `TenantId` scope lease queries in storage implementations.
 
 ## Domain Events and Unit of Work
 
@@ -110,7 +110,7 @@ Command handlers own state changes. Query handlers should not send commands, pub
 
 ## Idempotency
 
-At-least-once processing requires duplicate-safe handlers. Applications supply `InboxOptions.IdempotencyKey` for acceptance-level deduplication. Event handlers that update projections or call external systems should use a similar local key.
+At-least-once processing requires duplicate-safe handlers. Applications supply idempotency keys through `InboxAcceptMetadata.Idempotency` for acceptance-level deduplication. Event handlers that update projections or call external systems should use a similar local key.
 
 The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in inbox options or application logic, not command type hierarchies.
 
@@ -127,7 +127,7 @@ Extension names, package IDs, durable item properties, and related public types 
 - **Deep storage dedup (`RelationalMessageStore<T>`)** — collapse duplicated inbox/outbox PostgreSQL and EF Core store logic into shared relational cores under `LiteBus.Storage.* /Stores/`; thin axis facades only. High priority for long-term maintenance; planned post v6.0 Core GA. See [Roadmap: deep storage dedup](Roadmap-Deep-Storage-Dedup.md).
 - `LiteBus.Inbox.Storage.SqlServer` and `LiteBus.Outbox.Storage.SqlServer` with the same schema helper and migration-owned DDL model as PostgreSQL.
 - Contract migration and payload upgrader hooks for evolving envelope contracts without breaking in-flight messages.
-- Optional idempotency record store abstraction for handler-level deduplication beyond `InboxOptions.IdempotencyKey`.
+- Optional idempotency record store abstraction for handler-level deduplication beyond inbox accept metadata.
 
 ### Dispatch and ingress
 

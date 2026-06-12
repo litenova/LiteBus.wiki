@@ -333,7 +333,7 @@ builder.Services.AddLiteBus(builder =>
 var receipt = await inbox.AcceptAsync(
     InboxAcceptItem<ProcessPaymentCommand>.From(
         new ProcessPaymentCommand(paymentId, amount),
-        new InboxAcceptMetadata
+        InboxAcceptMetadata.Immediate with
         {
             Idempotency = new Idempotency.Keyed($"payment:{paymentId}"),
             Trace = new MessageTrace.Correlated(correlationId),

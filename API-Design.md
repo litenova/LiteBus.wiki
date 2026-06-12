@@ -160,7 +160,7 @@ await inbox.AcceptAsync(command, cancellationToken);
 await inbox.AcceptAsync(
     InboxAcceptItem<PlaceOrderCommand>.From(
         command,
-        new InboxAcceptMetadata
+        InboxAcceptMetadata.Immediate with
         {
             Idempotency = Idempotency.Keyed("order-123"),
             Visibility = MessageVisibility.After(TimeSpan.FromMinutes(5)),
@@ -214,17 +214,16 @@ Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rena
 
 ## Alignment backlog (v6)
 
-The following surfaces are **scheduled in the v6 pre-GA naming pass** and tracked in [Migration guide v6](Migration-Guide-v6.md):
+The following surfaces remain on the pre-GA backlog:
 
-| Surface | Target direction | Batch |
-| --- | --- | --- |
-| `ILeaseRenewable.RenewLeaseAsync(...)` scalar parameters | `RenewLeaseAsync(LeaseRenewalRequest, …)` | Lease/saga/error backlog |
-| `ISagaStore.SaveAsync(...)` scalar parameters | `SaveAsync(SagaSaveItem<TState>, …)` | Lease/saga/error backlog |
-| `IAsyncMessageErrorHandler.HandleError(...)` parallel parameters | `HandleError(MessageErrorContext<TMessage, TResult>)` | Lease/saga/error backlog |
+| Surface | Target direction |
+| --- | --- |
+| `ILeaseRenewable.RenewLeaseAsync(...)` scalar parameters | `RenewLeaseAsync(LeaseRenewalRequest, …)` |
+| `IAsyncMessageErrorHandler.HandleError(...)` parallel parameters | `HandleError(MessageErrorContext<TMessage, TResult>)` |
 
-`MessageMediationRequest`, outbox `Event`/`EventType`, in-process dispatch extension names, EF Core public surface, AWS package IDs, ASP.NET `*Parameters`, event settings flattening, `InboxReceipt<TMessage>`, and `InboxAcceptMetadata.Immediate` are covered by the migration guide and Changelog `## Unreleased`; remove those rows from this backlog as each batch merges.
+Shipped in v6: `ISagaStore.SaveAsync(SagaSaveItem<TState>, …)`, `SagaCompleteItem`, `SagaSaveItem.From`, `SagaCorrelation.SagaDefinitionId`, and tenant-scoped saga primary keys. See [Saga](Saga.md) and [Changelog](../Changelog.md).
 
-Track broader roadmap items in [Roadmap](Roadmap.md). When implementation lands, update the matching feature guide and this table.
+Track broader roadmap items in [Roadmap](Roadmap.md).
 
 ## What this does not cover
 

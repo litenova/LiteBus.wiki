@@ -1,57 +1,50 @@
-# LiteBus Analyzers
+# Analyzers
 
-`LiteBus.Analyzers` is an optional Roslyn analyzer package that catches common LiteBus registration and handler design mistakes at compile time.
+`LiteBus.Analyzers` ships Roslyn rules that catch handler registration mistakes, durable contract gaps, and inbox misuse at compile time. Reference the package from application and test projects that use LiteBus mediators or durable writers.
 
 ```xml
-<ItemGroup>
-  <PackageReference Include="LiteBus.Analyzers" PrivateAssets="all" />
-</ItemGroup>
+<PackageReference Include="LiteBus.Analyzers" PrivateAssets="all" />
 ```
 
-## Rule reference
+Analyzers have no runtime dependency on LiteBus libraries.
 
-| ID | Severity | Description |
-|---|---|---|
-| LB1001 | Error | More than one command handler is registered for the same command type. |
-| LB1003 | Warning | A query handler depends on a side-effecting mediator or durable writer. |
-| LB1004 | Error | A command that implements `ICommand<TResult>` is stored through `IInbox.AcceptAsync`. |
-| LB1005 | Error | An open generic handler exposes an unsupported number of type parameters. |
-| LB1007 | Warning | A handled command or event type lacks durable contract registration. |
-| LB1008 | Error | A command type has no main command handler in the compilation. |
-| LB1009 | Error | A query type has no main query handler in the compilation. |
-| LB1010 | Error | More than one query handler is registered for the same query type. |
+## Rule inventory (LB1001–LB1017)
 
-## LB1003 Query handler impurity
+| ID | Severity | Category | Summary |
+| --- | --- | --- | --- |
+| LB1001 | Error | Handlers | Duplicate `ICommandHandler<TCommand>` for the same command type |
+| LB1003 | Warning | Handlers | Query or stream query handler depends on command, event, inbox, or outbox APIs |
+| LB1004 | Error | Inbox | `ICommand<TResult>` passed to `IInbox.AcceptAsync`, `AcceptBatchAsync`, or `ITransactionalInbox.AcceptAsync` |
+| LB1005 | Error | Handlers | Open generic handler exposes unsupported generic arity |
+| LB1007 | Warning | Contracts | Handled durable command/event lacks `[MessageContract]` and explicit `Contracts.Register` / `RegisterFromAssembly` |
+| LB1008 | Error | Handlers | Command type has no main command handler in the compilation |
+| LB1009 | Error | Handlers | Query type has no main query handler in the compilation |
+| LB1010 | Error | Handlers | Duplicate `IQueryHandler<TQuery, TResult>` for the same query type |
+| LB1011 | Warning | Handlers | `[HandlerTag]` is not referenced by command, query, or event mediation tag filters |
+| LB1012 | Warning | Handlers | Same handler simple name appears in multiple assemblies (risk of double `RegisterFromAssembly`) |
+| LB1013 | Warning | Outbox | Constructor injects `ITransactionalOutboxStore` without a `DbContext` in the same constructor |
+| LB1014 | Error | Configuration | Inbox or outbox processor enabled without a dispatcher in the same module builder scope |
+| LB1015 | Warning | Configuration | Transactional EF storage calls `EnforceTransactionalSetup()` without `EnableSaveChangesInterceptor()` |
+| LB1016 | Warning | Inbox | Constructor injects `ITransactionalInboxStore` without a `DbContext` in the same constructor |
+| LB1017 | Warning | Contracts | Type declares `[MessageContract]` but lacks explicit `Contracts.Register` or `RegisterFromAssembly` in the compilation |
 
-Query handlers should be side-effect free. The analyzer reports impure types injected through the handler constructor on:
+### Contract registration split (LB1007 vs LB1017)
 
-- `ICommandMediator`
-- `IEventMediator`
-- `IInbox`
-- `IOutbox`
+- **LB1007** fires on **handled** durable types that have neither `[MessageContract]` nor registration discovered through `Contracts.Register<T>()` or `RegisterFromAssembly`.
+- **LB1017** fires on **attributed** durable types that lack explicit registration. Runtime on-demand resolution still works; explicit registration is recommended for predictable discovery.
 
-## LB1004 Command with result accepted to inbox
+Both rules treat `RegisterFromAssembly` / `AddFromAssembly` as satisfying explicit registration. LB1017 matches only `IContractWriter` / `IMessageContractRegistry` `Register` invocations, not unrelated `Register<T>()` methods.
 
-`IInbox.AcceptAsync` stores commands for later execution and discards handler results.
+### Inbox result commands (LB1004)
 
-**Invalid**
+The inbox replays stored commands later and discards handler results. Only result-less `ICommand` types may be accepted. LB1004 covers `AcceptAsync`, `AcceptBatchAsync`, and transactional inbox acceptance APIs.
 
-```csharp
-await inbox.AcceptAsync(new CreateUserCommand("Ada"));
-// where CreateUserCommand : ICommand<Guid>
-```
+## Suppression
 
-**Fix:** Use a void command (`ICommand`) for inbox storage, or send immediately through `ICommandMediator`.
+Use `#pragma warning disable LB1007` (or the relevant ID) sparingly. Prefer fixing registration or handler shape.
 
-## LB1007 Missing message contract registration
+## See also
 
-Register durable contracts explicitly during module configuration or apply `[MessageContract]`. Runtime on-demand resolution still works; analyzers push explicit registration for production code.
-
-```csharp
-inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
-```
-
-## Related docs
-
-- [Inbox](Inbox.md)
-- [Outbox](Outbox.md)
+- [Troubleshooting](Troubleshooting.md) — common diagnostic messages
+- [Inbox](Inbox.md) — durable accept API and contract registration
+- [Dependency graph](Dependency-Graph.md) — package that ships analyzers

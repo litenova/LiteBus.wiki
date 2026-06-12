@@ -42,6 +42,10 @@ Register `AmqpTransportModule` (or another transport) before ingress when the in
 
 ## Headers
 
-Publishers should send `litebus-contract-name`, `litebus-contract-version`, and optional metadata headers. Map broker `message-id` to `InboxOptions.IdempotencyKey` in application ingress configuration when needed.
+Publishers must send `litebus-contract-name` and `litebus-contract-version`. Ingress defaults to broker-scoped idempotency from the AMQP `message-id` (or `litebus-message-id` header) so redelivery after a successful accept does not create duplicate inbox rows.
+
+Optional `litebus-idempotency-key` and `litebus-tenant-id` headers are ignored unless `TransportInboxIngressOptions.TrustApplicationHeaders` is `true` on an authenticated broker binding. Use `AuthorizeDeliveryAsync` to enforce tenant or contract policy before accept.
+
+Configure `MaxMessageBytes` to cap ingress body size (default 4 MiB). Oversized deliveries throw `InboxIngressException` and are discarded unless `RequeueOnFailure` applies to the failure type.
 
 See [Inbox](Inbox.md) and [AMQP transport](Amqp-Transport.md).

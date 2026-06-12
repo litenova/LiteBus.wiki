@@ -128,11 +128,22 @@ Pass the same `EntityFrameworkCoreOutboxStoreOptions` schema and table names to 
 
 Register dispatchers before `EnableOutboxProcessor()`.
 
+## Idempotency on the EF transactional path
+
+`EfCoreOutboxStore` and `ITransactionalOutbox<TContext>` honor `Idempotency.Keyed` on enqueue metadata:
+
+| `IdempotencyConflictMode` | Behavior on duplicate key in one transaction |
+| --- | --- |
+| `ReturnExisting` (default) | Returns the existing receipt without inserting a second row. |
+| `Strict` | Throws `IdempotencyConflictException` before `SaveChanges`. |
+
+The `LiteBusOutboxSaveChangesInterceptor` path does not dedupe at enqueue time. A duplicate `idempotency_key` in the same `SaveChanges` batch surfaces as a `DbUpdateException` from the unique index and aborts the caller transaction. Use `ReturnExisting` on `IOutbox` / `ITransactionalOutbox` when you need silent dedupe; reserve the interceptor for envelopes staged without idempotency keys or when duplicate keys should fail the unit of work.
+
 ## Alignment with PostgreSQL `CurrentSchemaVersion`
 
-`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **2**. Version 2 adds nullable `trace_context`. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` so the fluent model maps `trace_context` as optional `jsonb`. `EfCoreOutboxStore` does not read or write it yet.
+`PostgreSqlOutboxSchema.CurrentSchemaVersion` is **1**. Version 1 includes nullable `trace_context`. Pass `EfCoreStorageProvider.PostgreSql` to `GetModelBuilderConfiguration()` so the fluent model maps `trace_context` as optional `jsonb`. `EfCoreOutboxStore` reads and writes `trace_context` when enqueue metadata supplies trace context.
 
-Add the column in your migration when you need the same physical schema as LiteBus PostgreSQL scripts:
+Add the column in your migration when upgrading from an older table that predates LiteBus v1 DDL:
 
 ```csharp
 migrationBuilder.AddColumn<string>(

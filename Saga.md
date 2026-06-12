@@ -10,8 +10,9 @@ Saga is **not** a full workflow engine. There is no built-in scheduler, timeout 
 
 - A processor hook (`SagaProcessorHook`) that loads saga state before dispatch and saves or completes it after successful dispatch.
 - Handler access through injected `ISagaContext` (`GetState`, `SetState`, `Complete`).
-- State keyed by `SagaCorrelation` (`CorrelationId` + contract name as `SagaType`).
+- State keyed by `SagaCorrelation` (`CorrelationId`, `SagaDefinitionId`, optional `TenantId`).
 - Default in-memory store for development; optional PostgreSQL persistence for production.
+- Per-dispatch `AsyncLocal` saga scope safe when `DispatcherConcurrency` is greater than one.
 
 ## What it is not
 
@@ -22,12 +23,13 @@ Saga is **not** a full workflow engine. There is no built-in scheduler, timeout 
 | EF Core saga storage | PostgreSQL or custom `ISagaStore` |
 | Saga scheduler / timeouts | Application timers or external orchestration |
 | Built-in compensation framework | Handler logic and idempotent side effects |
+| Transactional saga + inbox in one connection (v6.0) | Application-level two-phase workflow or future transactional store adapter |
 
 ## Packages to install
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Saga` | Core saga store, processor hook, `MapState` builder |
+| `LiteBus.Saga` | Core saga store, processor hook, state registry |
 | `LiteBus.Saga.InboxIntegration` | `EnableSaga()` on `InboxModuleBuilder` |
 | `LiteBus.Saga.Storage.PostgreSql` | Optional PostgreSQL `ISagaStore` (production) |
 
@@ -35,27 +37,30 @@ Reference inbox, command module, and storage packages as usual. See [Dependency 
 
 ## Registration
 
-Enable saga on the inbox module builder. Map each state type to the contract name used by correlated commands:
+Enable saga on the inbox module builder. Map saga definition identifiers and contracts:
 
 ```csharp
 builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<AdvanceOrderSagaCommand>("orders.saga.advance", 1);
+    inbox.Contracts.Register<CompleteOrderSagaCommand>("orders.saga.complete", 1);
     inbox.UseInMemoryStorage();
     inbox.UseInProcessDispatch();
     inbox.EnableInboxProcessor();
 
-    // Default: InMemorySagaStore when no other store is registered.
-    inbox.EnableSaga(registry => registry.MapState<OrderSagaState>("orders.saga.advance"));
+    inbox.EnableSaga(registry =>
+    {
+        registry.DefineState<OrderSagaState>("order-workflow");
+        registry.MapContract("orders.saga.advance", "order-workflow");
+        registry.MapContract("orders.saga.complete", "order-workflow");
+    });
 
     // Production: PostgreSQL saga storage (requires LiteBus.Saga.Storage.PostgreSql).
-    // inbox.UsePostgreSqlSagaStorage(pg =>
-    // {
-    //     pg.UseConnectionString(connectionString);
-    //     pg.UseOptions(new PostgreSqlSagaStoreOptions { SchemaName = "litebus", TableName = "saga_state" });
-    // });
+    // inbox.UsePostgreSqlSagaStorage(pg => pg.UseConnectionString(connectionString));
 });
 ```
+
+Single-contract workflows may use `MapState<TState>(contractName)`, which registers the definition identifier and state type with the same name.
 
 Register command handlers normally through `AddCommandModule`. Saga handlers are standard `ICommandHandler<TCommand>` implementations.
 
@@ -85,19 +90,24 @@ public sealed class AdvanceOrderSagaCommandHandler : ICommandHandler<AdvanceOrde
 }
 ```
 
-Call `Complete()` when the workflow reaches a terminal business state. The hook marks the saga instance completed after dispatch succeeds.
+Call `Complete()` when the workflow reaches a terminal business state. The hook marks the saga instance completed after dispatch succeeds. Do not call `Complete()` and `SetState()` in the same dispatch; persist final state on one message and complete on a later correlated message.
 
-## Correlation
+## Correlation and tenancy
 
-`InboxOptions.CorrelationId` is **required** for saga state load and save. The hook uses the envelope `ContractName` as `SagaType` and looks up the mapped state type via `MapState<TState>(contractName)`.
+Saga load and save require a correlation on the inbox envelope trace metadata:
 
 ```csharp
 await inbox.AcceptAsync(
-    new AdvanceOrderSagaCommand(orderId),
-    new InboxOptions { CorrelationId = correlationId });
+    InboxAcceptItem<AdvanceOrderSagaCommand>.From(
+        new AdvanceOrderSagaCommand(orderId),
+        InboxAcceptMetadata.Immediate with
+        {
+            Trace = new MessageTrace.Correlated(correlationId),
+            Tenant = new TenantScope.Isolated(tenantId)
+        }));
 ```
 
-Messages without `CorrelationId` dispatch normally but skip saga scope (`ISagaContext.IsActive` is false).
+Messages without correlation dispatch normally but skip saga scope (`ISagaContext.IsActive` is false). `TenantId` on the envelope participates in the saga primary key when present.
 
 ## Failure semantics
 
@@ -105,16 +115,28 @@ Messages without `CorrelationId` dispatch normally but skip saga scope (`ISagaCo
 | --- | --- |
 | Handler throws | Dispatch fails; saga state is **not** saved for that attempt |
 | Handler succeeds, `SetState` called | State persisted with optimistic concurrency (`SagaConcurrencyException` on conflict) |
+| `SagaConcurrencyException` after dispatch | Hook retries load/save up to three times before surfacing the error |
 | At-least-once redelivery | Handlers must be **idempotent**; reload state with `GetState` before mutating |
 | Completed saga | Further correlated messages dispatch without active saga scope |
+
+## Store API
+
+| Type | Role |
+| --- | --- |
+| `SagaSaveItem<TState>.From(...)` | Optimistic save with `ExpectedVersion` |
+| `SagaCompleteItem.From(...)` | Completion with version check (no phantom rows) |
+| `SagaQueryFilter` / `SagaPurgeFilter` | Operational query and retention on `ISagaStore` |
+
+PostgreSQL schema version **2** adds `tenant_id` to the saga primary key. `EnsureSchemaCreationOnStartup` defaults to `true`, aligned with inbox PostgreSQL storage.
 
 ## Options reference
 
 | Type | Package | Notes |
 | --- | --- | --- |
-| `SagaModuleBuilder.MapState<TState>(string)` | `LiteBus.Saga` | Maps contract name to CLR state type; parameterless constructor required |
-| `InboxModuleBuilder.EnableSaga(Action<SagaModuleBuilder>?)` | `LiteBus.Saga.InboxIntegration` | Registers hook and default in-memory store |
-| `InboxModuleBuilder.UsePostgreSqlSagaStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Replaces default store; schema v1 via `PostgreSqlSagaSchema` |
+| `SagaModuleBuilder.DefineState<TState>(id)` | `LiteBus.Saga` | Registers saga definition identifier and CLR state type |
+| `SagaModuleBuilder.MapContract(name, id)` | `LiteBus.Saga` | Maps message contract to saga definition |
+| `InboxModuleBuilder.EnableSaga(...)` | `LiteBus.Saga.InboxIntegration` | Registers hook and default in-memory store |
+| `InboxModuleBuilder.UsePostgreSqlSagaStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Replaces default store |
 | `PostgreSqlSagaStoreOptions` | `LiteBus.Saga.Storage.PostgreSql` | `SchemaName`, `TableName`, schema startup flags |
 
 Inbox processor options (`BatchSize`, `LeaseDuration`, and similar) apply unchanged. See [Inbox](Inbox.md).
@@ -128,26 +150,24 @@ Inbox processor options (`BatchSize`, `LeaseDuration`, and similar) apply unchan
 | Handler API | `ISagaContext` injection only |
 | Orchestration | Application-owned multi-step logic in handlers |
 | Outbox / events | Not integrated with saga hook |
+| Transactional inbox + saga persist | Separate connections in v6.0; coordinate at application layer |
 
 ## Operations
 
-Monitor inbox processor metrics and saga row growth when using PostgreSQL storage. Stuck `Processing` inbox rows follow standard inbox runbook procedures ([Inbox](Inbox.md), [Production Runbook](Production-Runbook.md) when available).
+Monitor inbox processor metrics and saga row growth when using PostgreSQL storage. Use `ISagaStore.QueryAsync` and `PurgeAsync` for retention jobs.
 
-For optimistic concurrency failures (`SagaConcurrencyException`), retry the inbox message or reconcile state manually. Concurrent workers on the same correlation are tested in PostgreSQL integration tests.
+For optimistic concurrency failures after hook retries exhaust, retry the inbox message or reconcile state manually.
 
 ## Tests
 
-Reference implementations and proof of behavior:
-
 | Test | Proves |
 | --- | --- |
-| [`SagaProcessorHookTests`](tests/LiteBus.Saga.UnitTests/SagaProcessorHookTests.cs) | InMemory load/save around dispatch |
-| [`PostgreSqlSagaInboxEndToEndTests`](tests/LiteBus.Storage.PostgreSql.IntegrationTests/PostgreSqlSagaInboxEndToEndTests.cs) | PostgreSQL persistence after `EnableSaga` |
-| [`PostgreSqlSagaOrchestrationDepthTests`](tests/LiteBus.Storage.PostgreSql.IntegrationTests/PostgreSqlSagaOrchestrationDepthTests.cs) | Multi-step workflow, compensation, concurrency |
-| [`LiteBusV6CompositionSmokeTests`](tests/LiteBus.Composition.UnitTests/LiteBusV6CompositionSmokeTests.cs) | Sample composition with InMemory saga |
+| [`SagaProcessorHookTests`](../tests/LiteBus.Saga.UnitTests/SagaProcessorHookTests.cs) | InMemory load/save around dispatch |
+| [`PostgreSqlSagaInboxEndToEndTests`](../tests/LiteBus.Storage.PostgreSql.IntegrationTests/PostgreSqlSagaInboxEndToEndTests.cs) | PostgreSQL persistence after `EnableSaga` |
+| [`PostgreSqlSagaOrchestrationDepthTests`](../tests/LiteBus.Storage.PostgreSql.IntegrationTests/PostgreSqlSagaOrchestrationDepthTests.cs) | Multi-step workflow, compensation, concurrency |
 
 ## See also
 
-- [Cookbook: Inbox saga with PostgreSQL](Cookbook-and-Scenarios.md) (recipe section)
-- [LiteBus.Samples.V6](../samples/LiteBus.Samples.V6/LiteBusV6Composition.cs) — InMemory saga demo
+- [Cookbook: Inbox saga with PostgreSQL](Cookbook-and-Scenarios.md)
 - [Architecture](Architecture.md) — `IProcessorEnvelopeHook` orchestration model
+- [Analyzers](Analyzers.md) — compile-time durable messaging rules

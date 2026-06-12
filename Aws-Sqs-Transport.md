@@ -55,13 +55,20 @@ builder.Modules.AddInboxModule(inbox =>
 | | `PollBackoffInitial` / `PollBackoffMax` | 500 ms / 30 s | Full-batch failure poll delay |
 | `AwsSqsInboxIngressOptions` | `RequeueOnFailure` | `true` | Change visibility vs delete on failure |
 
+## Wire encoding
+
+SQS message bodies are strings. UTF-8 JSON and text payloads are sent as plain message bodies. Binary payloads are base64-encoded with a `litebus-content-encoding: base64` message attribute. Correlation identifiers use the canonical `correlation-id` header (`TransportHeaders.CorrelationId`); legacy `CorrelationId` attributes are accepted on ingress only.
+
 ## Guarantees and non-guarantees
 
 | Guaranteed | Not guaranteed |
 | --- | --- |
 | At-least-once when delete follows successful accept | FIFO ordering unless using FIFO queues explicitly |
 | Exponential visibility timeout on requeue | Exactly-once processing |
+| Binary-safe bodies via base64 encoding | Arbitrary binary without encoding attribute on legacy publishers |
 | Poison drain when `RequeueOnFailure = false` | Cross-region failover |
+
+Handler exceptions propagate to ingress, which applies `RequeueOnFailure` through `ReturnToQueueAsync` or `DiscardAsync`. The SQS consumer does not auto-requeue on handler throw.
 
 ## Operations
 

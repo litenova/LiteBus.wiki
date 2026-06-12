@@ -29,113 +29,78 @@ Writer items use `*Metadata` for idempotency, visibility, trace, and tenant conc
 
 ## Pre-GA naming pass (Unreleased)
 
-The tables below list **Current → Target** renames accepted for v6 GA. Search-and-replace against this inventory when upgrading sample code or fixing analyzer/build breaks after pulling latest.
+The tables below list **legacy → v6** renames still in flight before GA. Replace **legacy** identifiers in application code, samples, and tests. Do not remove current v6 public names from `src/` while following the maintainer checklist.
 
 ### Mediation and handlers
 
-| Current | Target | Notes |
+| Legacy (remove from apps) | v6 (keep in libraries) | Notes |
 | --- | --- | --- |
-| `MessageMediationRequest<TMessage, TResult>` | `MessageMediationRequest<TMessage, TResult>` | `CancellationToken` only on `IMessageMediator.Mediate(..., cancellationToken)` |
-| `MultipleCommandHandlerFoundException` | *(removed)* | Consolidated into `MultipleHandlerFoundException` |
-| `MultipleMessageHandlerFoundException` | *(removed)* | Consolidated into `MultipleHandlerFoundException` |
-| `MultipleHandlerFoundException` (command/query variants) | `MultipleHandlerFoundException` in `LiteBus.Messaging.Abstractions` | Single type for all axes |
-| `IRegistrableEventConstruct` ordering | First constraint on all event handler interfaces | Aligns with command/query handler shapes |
+| `MessageMediationRequest` with embedded `CancellationToken` | `MessageMediationRequest<TMessage, TResult>` | Pass `CancellationToken` only on `IMessageMediator.Mediate(..., cancellationToken)` |
+| `MultipleCommandHandlerFoundException` | `MultipleHandlerFoundException` | Consolidated type in `LiteBus.Messaging.Abstractions` |
+| `MultipleMessageHandlerFoundException` | `MultipleHandlerFoundException` | Same consolidation |
+| `MultipleQueryHandlerFoundException` | `MultipleHandlerFoundException` | Same consolidation |
 
 ### In-process dispatch (module builders)
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `UseInProcessDispatch()` | `UseInProcessDispatch()` |
-| `UseInProcessDispatch()` | `UseInProcessDispatch()` |
+| `UseInProcessDispatcher()` | `UseInProcessDispatch()` |
 
-Both inbox and outbox in-process dispatch packages register through the same extension name on their respective module builders.
+Both inbox and outbox in-process dispatch packages register through `UseInProcessDispatch()` on their respective module builders.
 
 ### Entity Framework Core storage
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `UseEntityFrameworkCoreStorage(...)` | `UseEntityFrameworkCoreStorage(...)` |
-| `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` (and related `EfCore*` public options) | `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` |
+| `UseEfCoreStorage(...)` | `UseEntityFrameworkCoreStorage(...)` |
+| `EfCoreInboxStoreOptions` / `EfCoreOutboxStoreOptions` | `EntityFrameworkCoreInboxStoreOptions` / `EntityFrameworkCoreOutboxStoreOptions` |
 
-### AWS SQS packages (NuGet IDs and project names)
+### AWS SQS packages (NuGet IDs)
 
-| Current package ID | Target package ID |
+| Legacy package ID | v6 package ID |
 | --- | --- |
-| `LiteBus.Transport.AwsSqs` | `LiteBus.Transport.AwsSqs` |
-| `LiteBus.Inbox.Dispatch.AwsSqs` | `LiteBus.Inbox.Dispatch.AwsSqsSqs` |
-| `LiteBus.Outbox.Dispatch.AwsSqs` | `LiteBus.Outbox.Dispatch.AwsSqsSqs` |
-| `LiteBus.Inbox.Ingress.AwsSqs` | `LiteBus.Inbox.Ingress.AwsSqsSqs` |
+| `LiteBus.Transport.AwsSqsSqs` | `LiteBus.Transport.AwsSqs` |
+| `LiteBus.Inbox.Dispatch.AwsSqsSqs` | `LiteBus.Inbox.Dispatch.AwsSqs` |
+| `LiteBus.Outbox.Dispatch.AwsSqsSqs` | `LiteBus.Outbox.Dispatch.AwsSqs` |
+| `LiteBus.Inbox.Ingress.AwsSqsSqs` | `LiteBus.Inbox.Ingress.AwsSqs` |
 
-Extension method names (`UseAwsSqsDispatch`, `UseAwsSqsIngress`) stay; only package and transport module IDs gain the `AwsSqs` suffix to match existing `AwsSqs*` types.
+Extension method names (`UseAwsSqsDispatch`, `UseAwsSqsIngress`) are unchanged.
 
 ### ASP.NET management bindings
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `*QueryParameters` (inbox/outbox management HTTP) | `*QueryBinding` |
+| `*QueryParameters` | `*QueryBinding` |
 | `*PurgeParameters` | `*PurgeBinding` |
-
-`*Binding` types are adapter-edge HTTP input; see [API design](API-Design.md).
 
 ### Durable writer items (inbox/outbox symmetry)
 
-| Current | Target | Notes |
+| Legacy | v6 | Notes |
 | --- | --- | --- |
-| Inbox `InboxAcceptItem.Message` | *(unchanged)* | Already `Message` |
-| Outbox `OutboxEnqueueItem.Event` | `Message` | **Do not use `Payload`**; durable vocabulary is message-centric |
+| `OutboxEnqueueItem.Event` | `Message` | Durable vocabulary is message-centric |
 | Outbox untyped `EventType` | `MessageType` | Aligns with `InboxReceipt.MessageType` |
-| `OutboxEnqueueItem<TEvent>` generic parameter | **Keep `TEvent`** | CQRS asymmetry at type/method layer only (`EnqueueAsync`, `IEventMediator`) |
-| Item declaration order (outbox) | Typed `OutboxEnqueueItem<TEvent>` first, non-generic second | Matches inbox |
-| `InboxAcceptMetadata.Immediate` | `InboxAcceptMetadata.Immediate` | Named variant for immediate visibility |
-| `InboxReceipt` only | Add `InboxReceipt<TMessage>`; keep non-generic for batch | `AcceptAsync<TMessage>` returns typed receipt |
-| `InboxAcceptItems` / `OutboxEnqueueItems` companions | *(removed)* | Use static factories on `InboxAcceptItem` / `OutboxEnqueueItem`; body-only `AcceptAsync(message)` / `EnqueueAsync(message)` sugar overloads for default metadata |
+| `InboxAcceptItems` / `OutboxEnqueueItems` | *(removed)* | Use static factories on `InboxAcceptItem` / `OutboxEnqueueItem` |
+
+`OutboxEnqueueItem<TEvent>` keeps the `TEvent` type parameter at the CQRS layer.
 
 ### Event mediation settings
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `EventRoutingSettings` | `EventRoutingSettings` |
-| `EventExecutionSettings` | `EventExecutionSettings` |
-| `EventHandlerFilter` | `EventHandlerFilter` |
-
-`EventMediationSettings` keeps `Routing` and `Execution` properties; nested type names flatten.
-
-### Transport telemetry types
-
-| Current | Target |
-| --- | --- |
-| `LiteBusTransportAmqpTelemetry` | `LiteBusTransportAmqpTelemetry` |
-| `LiteBusTransportKafkaTelemetry` | `LiteBusTransportKafkaTelemetry` |
-| `LiteBusTransportAzureServiceBusTelemetry` | `LiteBusTransportAzureServiceBusTelemetry` |
-| AWS transport telemetry types | `LiteBusTransportAwsSqsTelemetry` (pattern) |
-
-Public **meter name string constants** on these types are consumer contract; they are not renamed without an explicit Changelog callout.
+| Nested settings bags on `EventMediationSettings` | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` |
 
 ### Saga module extensions
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `InboxModuleBuilderExtensions` (saga package, duplicate simple name) | `InboxModuleBuilderSagaExtensions` |
+| `InboxModuleBuilderExtensions` (saga package) | `InboxModuleBuilderSagaExtensions` |
 | `InboxModuleBuilderExtensions` (PostgreSQL saga) | `InboxModuleBuilderPostgreSqlSagaExtensions` |
 
 ### Testing doubles (`LiteBus.Testing`)
 
-| Current | Target |
+| Legacy | v6 |
 | --- | --- |
-| `TestCommandMediator`, `TestQueryMediator`, etc. | `TestCommandMediator`, `TestQueryMediator`, etc. |
-| Other `Fake*` types in `LiteBus.Testing` | Matching `Test*` names |
-
-### Immutable module options (CLR kind)
-
-Immutable `*Options` types with `init`-only properties become **`sealed record`**. Mutable host bags (`*HostOptions` with `get`/`set`) stay **`sealed class`**. See [API design: CLR kind selection](API-Design.md#clr-kind-selection).
-
-### API-Design backlog (after durable core)
-
-| Current | Target |
-| --- | --- |
-| `ILeaseRenewable.RenewLeaseAsync(Guid, string, DateTimeOffset, …)` | `RenewLeaseAsync(LeaseRenewalRequest, …)` |
-| `ISagaStore.SaveAsync(correlation, state, expectedVersion, …)` | `SaveAsync(SagaSaveItem<TState>, …)` |
-| `IAsyncMessageErrorHandler.HandleError(message, exception, messageResult)` | `HandleError(MessageErrorContext<TMessage, TResult>)` |
+| `FakeCommandMediator`, `FakeQueryMediator`, other `Fake*` types | `TestCommandMediator`, `TestQueryMediator`, matching `Test*` names |
 
 ---
 
@@ -151,16 +116,17 @@ Immutable `*Options` types with `init`-only properties become **`sealed record`*
 
 ## Verification checklist (maintainers)
 
-Before v6.0.0 GA, `src/` and `tests/` must contain **zero** occurrences of:
+Before v6.0.0 GA, `src/` and `tests/` must contain **zero** occurrences of **legacy** identifiers from the tables above. In particular, search for and remove:
 
-- `MessageMediationRequest`
-- `UseInProcessDispatch` / `UseInProcessDispatch`
-- `UseEntityFrameworkCoreStorage`
-- `FakeCommand` and other replaced `Fake*` test doubles
-- `*QueryParameters` / `*PurgeParameters` on public ASP.NET types
-- `InboxAcceptMetadata.Immediate`
-- `item.Event` / `EventType` on outbox enqueue items
-- `MultipleCommandHandlerFoundException`
+- `UseInProcessDispatcher` (use `UseInProcessDispatch`)
+- `UseEfCoreStorage` (use `UseEntityFrameworkCoreStorage`)
+- `FakeCommand`, `FakeQueryMediator`, and other `Fake*` test doubles (use `Test*` names)
+- `*QueryParameters` / `*PurgeParameters` on public ASP.NET types (use `*Binding`)
+- `item.Event` / untyped outbox `EventType` (use `Message` / `MessageType`)
+- `MultipleCommandHandlerFoundException`, `MultipleMessageHandlerFoundException`, `MultipleQueryHandlerFoundException`
+- NuGet or project references ending in `AwsSqsSqs` (use `AwsSqs` package IDs)
+
+Current v6 names such as `MessageMediationRequest<TMessage, TResult>`, `UseInProcessDispatch`, `UseEntityFrameworkCoreStorage`, and `InboxAcceptMetadata.Immediate` are expected in shipping libraries and must remain.
 
 Run `dotnet build LiteBus.slnx` and the full test matrix after each rename batch.
 

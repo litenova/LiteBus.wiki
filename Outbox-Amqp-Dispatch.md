@@ -36,7 +36,16 @@ builder.Services.AddLiteBus(builder =>
 | `Topic` | Routing key or destination when set |
 | `ContractName` | Fallback routing metadata in transport headers |
 
-Set `OutboxOptions.Topic` when enqueueing if each event type routes differently.
+Set `PublicationTarget` on `OutboxEnqueueMetadata` when enqueueing if each event type routes differently:
+
+```csharp
+OutboxEnqueueMetadata.Immediate with
+{
+    Target = new PublicationTarget.Topic("orders.order-submitted")
+}
+```
+
+`PublicationTarget.Exchange` and `PublicationTarget.Queue` store explicit AMQP exchange or queue names on the envelope topic column for dispatchers that map them to broker targets.
 
 ## Wire format
 

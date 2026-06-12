@@ -15,7 +15,7 @@ Pre-GA renames (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public s
 | Integration adapters | 4 | `Inbox.Storage.*`, `Inbox.Dispatch.*`, `Inbox.Ingress.*`, `Outbox.Storage.*`, `Outbox.Dispatch.*`, `Saga.Storage.*` |
 | Hosting / composition | 5 | `Runtime.Extensions.Microsoft.DI`, `Runtime.Extensions.Autofac`, `Runtime.Extensions.*.Hosting`, `*.Extensions.Microsoft.DependencyInjection`, `*.Extensions.Autofac`, `Extensions.All`, `Extensions.Microsoft.DependencyInjection`, `Extensions.Diagnostics.HealthChecks`, `Saga.InboxIntegration`, `Inbox.Extensions.OpenTelemetry`, `Outbox.Extensions.OpenTelemetry`, `Transport.Extensions.OpenTelemetry`, `Extensions.AspNetCore` |
 
-Only the `LiteBus` aggregate meta-package bundles core LiteBus. Storage, dispatch, ingress, transport brokers, and OpenTelemetry packages remain opt-in.
+Only the `LiteBus` aggregate meta-package (NuGet ID `LiteBus`, assembly `LiteBus`) bundles core mediators and durable orchestration. The module registry and host manifest live in `LiteBus.Runtime` (NuGet ID `LiteBus.Runtime`). Do not confuse the meta-package with the runtime assembly. Storage, dispatch, ingress, transport brokers, and OpenTelemetry packages remain opt-in.
 
 ## Layer Map
 
@@ -77,7 +77,8 @@ Extensions.Microsoft.DependencyInjection -> Extensions.All (meta-package entry p
 Extensions.Diagnostics.HealthChecks -> Runtime.Abstractions
 Extensions.AspNetCore -> Inbox.Abstractions, Outbox.Abstractions, Runtime.Abstractions
 
-Runtime.Extensions.Microsoft.Hosting / Runtime.Extensions.Autofac.Hosting -> Runtime.Abstractions
+Runtime.Extensions.Hosting -> Runtime.Abstractions
+Runtime.Extensions.Microsoft.Hosting / Runtime.Extensions.Autofac.Hosting -> Runtime.Extensions.Hosting
 
 LiteBus.Analyzers (Roslyn, no runtime dependency)
 ```
@@ -135,13 +136,13 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Inbox.Dispatch` | Shared `TransportInboxDispatcher` and envelope mapping | `Inbox.Abstractions`, `Inbox`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
 | `LiteBus.Inbox.Dispatch.Amqp` | `UseAmqpDispatch` — AMQP transport inbox dispatch | `Inbox.Dispatch`, `Transport.Amqp` | none |
 | `LiteBus.Inbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` | `Inbox.Dispatch`, `Transport.AzureServiceBus` | none |
-| `LiteBus.Inbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` | `Inbox.Dispatch`, `Transport.AwsSqs` | none |
+| `LiteBus.Inbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` | `Inbox.Dispatch`, `Transport.AwsSqs` | none |
 | `LiteBus.Inbox.Dispatch.Kafka` | `UseKafkaDispatch` | `Inbox.Dispatch`, `Transport.Kafka` | none |
 | `LiteBus.Inbox.Dispatch.InMemory` | `UseInMemoryDispatch` — in-memory transport inbox dispatch | `Inbox.Dispatch`, `Transport.InMemory` | none |
 | `LiteBus.Inbox.Ingress` | Map transport deliveries to `IInbox.AcceptAsync` | `Inbox.Abstractions`, `Messaging.Abstractions`, `Transport.Abstractions`, `Transport` | none |
 | `LiteBus.Inbox.Ingress.Amqp` | `UseAmqpIngress` — AMQP inbox ingress | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.Amqp`, `Transport`, `Runtime.Abstractions` | `Microsoft.Extensions.Logging.Abstractions` |
 | `LiteBus.Inbox.Ingress.AzureServiceBus` | `UseAzureServiceBusIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.AzureServiceBus`, `Transport`, `Runtime.Abstractions` | none |
-| `LiteBus.Inbox.Ingress.AwsSqsSqs` | `UseAwsSqsIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.AwsSqs`, `Transport`, `Runtime.Abstractions` | none |
+| `LiteBus.Inbox.Ingress.AwsSqs` | `UseAwsSqsIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.AwsSqs`, `Transport`, `Runtime.Abstractions` | none |
 | `LiteBus.Inbox.Ingress.Kafka` | `UseKafkaIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.Kafka`, `Transport`, `Runtime.Abstractions` | none |
 | `LiteBus.Inbox.Ingress.InMemory` | `UseInMemoryIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.InMemory`, `Transport`, `Runtime.Abstractions` | none |
 | `LiteBus.Outbox.Abstractions` | Outbox contracts, envelopes, store roles, dispatcher contract | `Messaging.Abstractions`, `Runtime.Abstractions` | none |
@@ -157,7 +158,7 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Outbox.Dispatch` | Shared `TransportOutboxDispatcher` and envelope mapping | `Outbox.Abstractions`, `Outbox`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
 | `LiteBus.Outbox.Dispatch.Amqp` | `UseAmqpDispatch` — AMQP transport outbox dispatch | `Outbox.Dispatch`, `Transport.Amqp` | none |
 | `LiteBus.Outbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` | `Outbox.Dispatch`, `Transport.AzureServiceBus` | none |
-| `LiteBus.Outbox.Dispatch.AwsSqsSqs` | `UseAwsSqsDispatch` | `Outbox.Dispatch`, `Transport.AwsSqs` | none |
+| `LiteBus.Outbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` | `Outbox.Dispatch`, `Transport.AwsSqs` | none |
 | `LiteBus.Outbox.Dispatch.Kafka` | `UseKafkaDispatch` | `Outbox.Dispatch`, `Transport.Kafka` | none |
 | `LiteBus.Outbox.Dispatch.InMemory` | `UseInMemoryDispatch` — in-memory transport outbox dispatch | `Outbox.Dispatch`, `Transport.InMemory` | none |
 | `LiteBus.Transport.Abstractions` | `IMessageTransport`, `IMessageConsumer`, transport headers | none | none |
@@ -166,11 +167,13 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Inbox.Extensions.OpenTelemetry` | Register inbox traces and metrics | `Inbox` | `OpenTelemetry` |
 | `LiteBus.Outbox.Extensions.OpenTelemetry` | Register outbox traces and metrics | `Outbox` | `OpenTelemetry` |
 | `LiteBus.Transport.Extensions.OpenTelemetry` | Register transport circuit breaker metrics | `Transport` | `OpenTelemetry` |
+| `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | Register AMQP circuit breaker metrics | `Transport.Amqp` | `OpenTelemetry` |
 | `LiteBus.Storage.PostgreSql` | Shared PG quoting, schema version, advisory locks | none | `Npgsql` |
 | `LiteBus.Analyzers` | Roslyn analyzers for handler and contract rules | Roslyn only | `Microsoft.CodeAnalysis.CSharp` |
 | `LiteBus.*.Extensions.Microsoft.DependencyInjection` | Module registration for Microsoft DI | Module package, Microsoft DI runtime adapter | Microsoft DI |
-| `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Maps `IBackgroundService` to generic host `IHostedService` | `Runtime.Abstractions`, Microsoft hosting | none |
-| `LiteBus.Runtime.Extensions.Autofac.Hosting` | Maps `IBackgroundService` to generic host `IHostedService` | `Runtime.Abstractions`, Autofac hosting | none |
+| `LiteBus.Runtime.Extensions.Hosting` | Shared startup gate, phase hosted service, and background adapter | `Runtime.Abstractions`, Microsoft hosting abstractions | none |
+| `LiteBus.Runtime.Extensions.Microsoft.Hosting` | Microsoft DI registration for manifest host adapters | `Runtime.Extensions.Hosting`, Microsoft DI abstractions | none |
+| `LiteBus.Runtime.Extensions.Autofac.Hosting` | Autofac registration for manifest host adapters | `Runtime.Extensions.Hosting`, Autofac | none |
 | `LiteBus.*.Extensions.Autofac` | Module registration for Autofac | Module package, Autofac runtime adapter | Autofac |
 | `LiteBus` | Aggregate meta-package (core modules; storage/dispatch remain opt-in) | Commands, Queries, Events, Messaging, Inbox, Outbox, abstractions | none |
 
@@ -218,12 +221,12 @@ Additional rules:
 | `UseInProcessDispatch()` (inbox) | `LiteBus.Inbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.AwsSqsSqs` |
+| `UseAwsSqsDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.AwsSqs` |
 | `UseKafkaDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.Kafka` |
 | `UseInMemoryDispatch(...)` (inbox) | `LiteBus.Inbox.Dispatch.InMemory` |
 | `UseAmqpIngress(...)` | `LiteBus.Inbox.Ingress.Amqp` |
 | `UseAzureServiceBusIngress(...)` | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| `UseAwsSqsIngress(...)` | `LiteBus.Inbox.Ingress.AwsSqsSqs` |
+| `UseAwsSqsIngress(...)` | `LiteBus.Inbox.Ingress.AwsSqs` |
 | `UseKafkaIngress(...)` | `LiteBus.Inbox.Ingress.Kafka` |
 | `UseInMemoryIngress(...)` | `LiteBus.Inbox.Ingress.InMemory` |
 | `EnableSaga(...)` | `LiteBus.Saga.InboxIntegration` |
@@ -233,7 +236,7 @@ Additional rules:
 | `UseInProcessDispatch()` (outbox) | `LiteBus.Outbox.Dispatch.InProcess` |
 | `UseAmqpDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.Amqp` |
 | `UseAzureServiceBusDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
-| `UseAwsSqsDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.AwsSqsSqs` |
+| `UseAwsSqsDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.AwsSqs` |
 | `UseKafkaDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.Kafka` |
 | `UseInMemoryDispatch(...)` (outbox) | `LiteBus.Outbox.Dispatch.InMemory` |
 

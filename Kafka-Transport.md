@@ -86,6 +86,9 @@ Monitor consumer lag, seek retry rate, and inbox/outbox row counts. See [Product
 
 ## Related docs
 
+* [AMQP transport](Amqp-Transport.md)
+* [AWS SQS transport](Aws-Sqs-Transport.md)
+* [Azure Service Bus transport](Azure-Service-Bus-Transport.md)
 * [Inbox AMQP ingress](Inbox-Amqp-Ingress.md) (ingress patterns shared across brokers)
 * [Reliable messaging](Reliable-Messaging.md)
 * [Integration tests](Integration-Tests.md)

@@ -49,7 +49,7 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 | --- | --- |
 | AMQP | `LiteBus.Inbox.Ingress.Amqp` |
 | Azure Service Bus | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| AWS SQS | `LiteBus.Inbox.Ingress.AwsSqsSqs` |
+| AWS SQS | `LiteBus.Inbox.Ingress.AwsSqs` |
 | Kafka | `LiteBus.Inbox.Ingress.Kafka` |
 | InMemory | `LiteBus.Inbox.Ingress.InMemory` |
 
@@ -72,10 +72,13 @@ Transport platform: `LiteBus.Transport.*`.
 
 ## Analyzers
 
+See [Analyzers](Analyzers.md) for LB1001–LB1017. Highlights:
+
 | Rule | Topic |
 | --- | --- |
-| LB1004 | Command with result stored through inbox (`IInbox.AcceptAsync`) |
-| LB1013–LB1016 | Transactional storage without DbContext or dispatcher |
+| LB1004 | Command with result stored through inbox (`IInbox.AcceptAsync`, `AcceptBatchAsync`, transactional inbox) |
+| LB1007 / LB1017 | Durable contract registration (handled types vs attributed types) |
+| LB1014–LB1017 | Processor without dispatcher, transactional EF interceptor, transactional inbox DbContext, explicit contract registration |
 
 ## Samples and migration
 

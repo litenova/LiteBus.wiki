@@ -67,7 +67,7 @@ LiteBus keeps domain-specific names instead of one generic "store" verb:
 | --- | --- |
 | At-least-once | Processors and brokers may deliver the same message more than once. Handlers must be idempotent. See [Reliable messaging](Reliable-Messaging.md). |
 | Exactly-once effect | Application responsibility: idempotency keys, deduplication, and handler design; not a broker guarantee. |
-| Idempotency key | `InboxOptions.IdempotencyKey` / `OutboxOptions.IdempotencyKey` for store-level deduplication on accept/enqueue. |
+| Idempotency key | `InboxAcceptMetadata.Idempotency` / `OutboxEnqueueMetadata.Idempotency` for store-level deduplication on accept/enqueue. |
 
 ## Next
 
