@@ -45,7 +45,10 @@ await _commandMediator.SendAsync(command, "PublicAPI");
 // Using the settings object (for one or more tags)
 var settings = new CommandMediationSettings
 {
-    Filters = { Tags = new[] { "Admin", "HighPriority" } }
+    Routing = new CommandRoutingSettings
+    {
+        Tags = new[] { "Admin", "HighPriority" }
+    }
 };
 await _commandMediator.SendAsync(command, settings);
 ```

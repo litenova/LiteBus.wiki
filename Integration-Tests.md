@@ -14,13 +14,13 @@ LiteBus splits integration tests by **concern**, not by a single mega-project. E
 ```mermaid
 flowchart TB
   subgraph fast [No Docker]
-    DTFast["DurableTransport / InMemory + registration"]
+    DTFast["InMemory transport + registration smoke"]
     HC["HealthChecks integration"]
     OT["OpenTelemetry integration"]
   end
 
   subgraph docker [Docker / Testcontainers]
-    DTBrokers["DurableTransport / Kafka, AWS, Azure"]
+    DTBrokers["Broker transport / Kafka, AWS, Azure"]
     PG["Storage.PostgreSql"]
     EF["Inbox/Outbox EF Core"]
     AMQP["Transport + Ingress + Dispatch AMQP"]
@@ -29,7 +29,7 @@ flowchart TB
 
   subgraph shared [Shared libraries]
     ST["LiteBus.Storage.Testing contract suites"]
-    DTT["LiteBus.DurableTransport.IntegrationTesting helpers"]
+    DTT["LiteBus.Transport.IntegrationTesting helpers"]
     LT["LiteBus.Testing DI helpers"]
   end
 
@@ -43,7 +43,14 @@ flowchart TB
 
 | Project | Layer tested | Docker | Primary fixture |
 |---------|--------------|:------:|-----------------|
-| `LiteBus.DurableTransport.IntegrationTests` | Inbox/outbox dispatch and ingress across brokers | Partial | InMemory (none), Kafka, LocalStack, Service Bus emulator |
+| `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` | Kafka ingress into `IInbox` | Yes | `KafkaBrokerFixture` |
+| `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests` | Inbox processor → Kafka publish | Yes | `KafkaBrokerFixture` |
+| `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` | Outbox processor → Kafka publish | Yes | `KafkaBrokerFixture` |
+| `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` | SQS ingress into `IInbox` | Yes | `LocalStackSqsFixture` |
+| `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` | Service Bus ingress into `IInbox` | Yes | `ServiceBusEmulatorFixture` |
+| `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | In-memory ingress (no broker) | No | None |
+| `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` | In-memory inbox dispatch | No | None |
+| `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` | In-memory outbox dispatch | No | None |
 | `LiteBus.Storage.PostgreSql.IntegrationTests` | PostgreSQL inbox/outbox/saga storage, schema, hosting | Yes | `PostgreSqlFixture` |
 | `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests` | EF Core inbox store and processor E2E | Yes | `PostgreSqlFixture`, `SqlServerFixture` |
 | `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests` | EF Core outbox store and processor E2E | Yes | `PostgreSqlFixture`, `SqlServerFixture` |
@@ -54,13 +61,13 @@ flowchart TB
 | `LiteBus.Extensions.AspNetCore.IntegrationTests` | Management HTTP endpoints | Yes | `PostgreSqlFixture` |
 | `LiteBus.Extensions.Diagnostics.HealthChecks.IntegrationTests` | `AddLiteBus` health check aggregation | No | InMemory inbox only |
 | `LiteBus.Extensions.OpenTelemetry.IntegrationTests` | OTel meter/activity subscription | No | SDK smoke only |
-| `LiteBus.Transport.InMemory.IntegrationTests` | Legacy in-memory transport wire tests | No | **Deprecated**; scenarios ported to `DurableTransport/InMemory/` |
+| `LiteBus.Transport.InMemory.IntegrationTests` | Legacy in-memory transport wire tests | No | **Deprecated**; scenarios ported to `Inbox.Ingress.InMemory` and dispatch InMemory projects |
 
 Supporting libraries (not test executors):
 
 | Library | Role |
 |---------|------|
-| `LiteBus.DurableTransport.IntegrationTesting` | Shared messages, xUnit traits, `DockerTestGate`, `FlakyInbox`, polling helpers |
+| `LiteBus.Transport.IntegrationTesting` | Shared broker fixtures, xUnit traits, `DockerTestGate`, `FlakyInbox`, polling helpers, Kafka/AWS/Azure fixture hosts |
 | `LiteBus.Storage.Testing` (`tests/`) | Abstract `InboxStoreContractTests`, `OutboxStoreContractTests`, retention contract suites (not a vstest executor; `IsTestProject=false`) |
 | `LiteBus.Testing` | `AddInboxStoreRoles`, `LiteBusTestBase`, manual `MessageRegistry` isolation |
 
@@ -76,7 +83,7 @@ All Docker-backed fixtures use [Testcontainers for .NET](https://dotnet.testcont
 | SQL Server | `Testcontainers.MsSql` | EF Core inbox/outbox on SQL Server |
 | RabbitMQ | `rabbitmq:4-management` via `Testcontainers.RabbitMq` | AMQP transport, ingress, dispatch, PG reliable messaging |
 | LavinMQ | `cloudamqp/lavinmq` via generic `ContainerBuilder` | Second AMQP broker for compatibility |
-| Kafka | `Testcontainers.Kafka` | Durable transport Kafka matrix |
+| Kafka (Redpanda) | `docker.redpanda.com/redpandadata/redpanda:v24.3.7` via `Testcontainers.Redpanda` (default); Confluent via `Testcontainers.Kafka` when `LITEBUS_KAFKA_TEST_BROKER=confluent` | Kafka ingress, dispatch, outbox |
 | LocalStack | `localstack/localstack:4.2` via `Testcontainers.LocalStack` | AWS SQS durable transport |
 | Azure Service Bus emulator | `Testcontainers.ServiceBus` + `servicebus-emulator-config.json` | Azure durable transport |
 
@@ -124,12 +131,12 @@ Most inbox/outbox integration tests follow the same pipeline:
 
 ---
 
-## Durable transport integration tests
+## Broker-backed transport integration tests
 
-**Project:** `tests/LiteBus.DurableTransport.IntegrationTests/`  
-**Shared helpers:** `tests/LiteBus.DurableTransport.IntegrationTesting/`
+**Shared helpers:** `tests/LiteBus.Transport.IntegrationTesting/`  
+**Per-broker executors:** `LiteBus.Inbox.Ingress.*.IntegrationTests`, `LiteBus.Inbox.Dispatch.*.IntegrationTests`, `LiteBus.Outbox.Dispatch.*.IntegrationTests` (Kafka, AWS SQS, Azure Service Bus, AMQP, InMemory).
 
-This is the **unified broker matrix** for inbox ingress, inbox dispatch, and outbox dispatch. InMemory scenarios run without Docker; Kafka, AWS SQS (LocalStack), and Azure Service Bus use Testcontainers.
+InMemory scenarios run without Docker. Kafka, AWS SQS (LocalStack), and Azure Service Bus use Testcontainers.
 
 ### xUnit categories (CI filters)
 
@@ -140,9 +147,10 @@ This is the **unified broker matrix** for inbox ingress, inbox dispatch, and out
 | `TransportAzure` | `TransportTestTraits.Azure` | Yes (emulator) | Azure Service Bus emulator + optional live overlay |
 
 ```bash
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportFast"
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportDocker"
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportAzure"
+dotnet test LiteBus.slnx --filter "Category=TransportFast"
+dotnet test LiteBus.slnx --filter "Category=TransportDocker"
+dotnet test LiteBus.slnx --filter "Category=TransportAzure"
+dotnet test LiteBus.slnx --filter "Category=TransportDocker&FullyQualifiedName~Kafka"
 ```
 
 ### Fixtures per broker
@@ -150,7 +158,7 @@ dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=T
 | Broker | Fixture | Collection | Notes |
 |--------|---------|------------|-------|
 | InMemory | None | N/A | Uses `UseInMemoryStorage` + in-memory transport modules |
-| Kafka | `KafkaBrokerFixture` | `KafkaBrokerCollection` | `KafkaBuilder()`; random consumer group per run |
+| Kafka | `KafkaBrokerFixture` | `KafkaBrokerCollection` | Default Redpanda image; process-wide host via `KafkaBrokerSharedLifecycle`; per-test consumer group via `KafkaIngressTestSupport.CreateConnection`; override with `LITEBUS_KAFKA_TEST_IMAGE` or `LITEBUS_KAFKA_TEST_BROKER` |
 | AWS SQS | `LocalStackSqsFixture` | `LocalStackSqsCollection` | Creates per-scenario queues via `CreateQueueAsync(prefix)` |
 | Azure | `ServiceBusEmulatorFixture` | `ServiceBusEmulatorCollection` | Pre-declared queues in `Azure/servicebus-emulator-config.json`; `IsAvailable` gates skips |
 
@@ -158,7 +166,7 @@ Pre-declared Azure emulator queues: `litebus-ingress`, `litebus-dispatch`, `lite
 
 ### Shared test messages
 
-Defined in `DurableTransportTestMessages.cs`:
+Defined in `TransportTestMessages.cs` under `LiteBus.Transport.IntegrationTesting`:
 
 | Type | Used for |
 |------|----------|
@@ -180,17 +188,21 @@ Defined in `DurableTransportTestMessages.cs`:
 | `InMemoryIngressIdempotencyIntegrationTests` | Duplicate MessageId → single inbox row |
 | `InMemoryIngressRequeueBehaviorIntegrationTests` | `RequeueOnFailure` on/off with transient failures |
 
-#### Kafka (`Kafka/`)
+#### Kafka (`LiteBus.*.Kafka.IntegrationTests`)
 
-| Test class | Scenarios |
-|------------|-----------|
-| `KafkaInboxIngressEndToEndIntegrationTests` | Publish → ingress → handler |
-| `KafkaInboxIngressFailureIntegrationTests` | Unknown contract, invalid JSON, store full |
-| `KafkaIngressIdempotencyIntegrationTests` | Duplicate MessageId |
-| `KafkaIngressHeaderEdgeCaseIntegrationTests` | Missing contract name/version; invalid MessageId handling |
-| `KafkaInboxDispatchIntegrationTests` | Inbox dispatch to Kafka topic with headers |
-| `KafkaOutboxDispatchIntegrationTests` | Outbox dispatch; contract-name route fallback |
-| `KafkaDispatchFailureIntegrationTests` | Unreachable broker → failed row; circuit breaker open → no publish |
+Shared infrastructure lives in `tests/LiteBus.Transport.IntegrationTesting/Kafka/` (`KafkaBrokerHost`, `KafkaBrokerFixture`, `KafkaIngressTestSupport`, `KafkaTransportTestInfrastructure`).
+
+Ingress tests run production `TransportInboxIngressConsumer` and `InboxProcessorBackgroundService` through `ExecuteAsync` on background tasks. Short-lived test hosts call `DisposeProviderSafelyAsync` before tearing down Kafka clients because `IHostedService` orchestration can block on librdkafka shutdown.
+
+| Project | Test class | Scenarios |
+|---------|------------|-----------|
+| `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` | `KafkaInboxIngressEndToEndIntegrationTests` | Publish → ingress → processor → dispatch |
+| | `KafkaInboxIngressFailureIntegrationTests` | Unknown contract, invalid JSON, store full; transient seek redelivery |
+| `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests` | `KafkaInboxDispatchIntegrationTests` | Inbox dispatch to Kafka topic with headers |
+| `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` | `KafkaOutboxDispatchIntegrationTests` | Outbox dispatch; contract-name route fallback |
+| | `KafkaDispatchFailureIntegrationTests` | Unreachable broker; circuit breaker |
+
+Header edge cases, duplicate MessageId idempotency, and requeue-on-failure are covered in `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` (and AWS for requeue). The Kafka Docker suite focuses on broker intake, end-to-end flow, dispatch/outbox wire shape, and transport seek behavior.
 
 #### AWS SQS (`Aws/`)
 
@@ -240,8 +252,8 @@ Other failures honor `RequeueOnFailure` (default `true`). Unit reference: `LiteB
 | Unknown contract | yes | yes | yes | yes | yes |
 | Invalid JSON | yes | yes | yes | yes | yes |
 | Store full | yes | yes | yes | yes | yes |
-| Duplicate MessageId | yes | yes | yes | — | yes (PG+AMQP) |
-| Header edge cases | yes | partial | partial | — | unit |
+| Duplicate MessageId | yes | — | yes | — | yes (PG+AMQP) |
+| Header edge cases | yes | — | partial | — | unit |
 | Requeue on/off | yes | — | yes | — | — |
 
 ### Coverage matrix (dispatch)
@@ -253,7 +265,7 @@ Other failures honor `RequeueOnFailure` (default `true`). Unit reference: `LiteB
 | Contract-name route fallback | yes | yes | yes | yes | yes |
 | Unreachable broker / circuit breaker | — | yes | yes | — | transport IT |
 
-AMQP wire scenarios live in sibling projects (next section), not in `DurableTransport.IntegrationTests`.
+AMQP wire scenarios live in sibling projects (next section), not in a single consolidated transport matrix project.
 
 ---
 
@@ -457,10 +469,11 @@ dotnet test LiteBus.slnx --filter "FullyQualifiedName!~PostgreSql"
 ### By concern
 
 ```bash
-# Durable transport (three CI batches)
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportFast"
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportDocker"
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportAzure"
+# Broker transport (CI category batches)
+dotnet test LiteBus.slnx --filter "Category=TransportFast"
+dotnet test LiteBus.slnx --filter "Category=TransportDocker"
+dotnet test LiteBus.slnx --filter "Category=TransportAzure"
+dotnet test LiteBus.slnx --filter "Category=TransportDocker&FullyQualifiedName~Kafka"
 
 # PostgreSQL storage only
 dotnet test tests/LiteBus.Storage.PostgreSql.IntegrationTests
@@ -476,7 +489,7 @@ Set both variables, then run the Azure category:
 ```bash
 export LITEBUS_TEST_AZURE_SERVICEBUS_CONNECTION_STRING="Endpoint=sb://..."
 export LITEBUS_TEST_AZURE_SERVICEBUS_QUEUE="your-queue"
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportAzure"
+dotnet test LiteBus.slnx --filter "Category=TransportAzure"
 ```
 
 ---

@@ -12,6 +12,7 @@ Documentation lives in this repository under `docs/`. The [GitHub wiki](https://
 | 2 | [Getting Started](Getting-Started.md) | Install, register, first command/query/event |
 | 3 | [LiteBus cheat sheet](LiteBus-Cheat-Sheet.md) | Interfaces and registration on one page |
 | 4 | [v6 feature index](v6-Feature-Index.md) | Every shipped v6 capability and its doc |
+| 5 | [Capability catalog](Capability-Catalog.md) | Full cross-axis inventory with stable IDs, packages, and deep docs |
 
 ## Install paths
 
@@ -41,13 +42,12 @@ Full matrix: [v6 feature index](v6-Feature-Index.md).
 
 1. [Command](Command-Module.md), [Query](Query-Module.md), [Event](Event-Module.md) modules
 2. [The handler pipeline](The-Handler-Pipeline.md) and [execution context](Execution-Context.md)
-3. [Reliable messaging](Reliable-Messaging.md), [Inbox](Inbox.md), [Outbox](Outbox.md)
+3. [Reliable messaging semantics](Reliable-Messaging-Semantics.md), [Inbox](Inbox.md), [Outbox](Outbox.md)
 4. [Architecture](Architecture.md) and [dependency graph](Dependency-Graph.md)
 5. [Migration Guide v6](Migration-Guide-v6.md) when adopting from older LiteBus or MediatR
 
 ## Upgrade and reference
 
-- [Migration guides](Migration-Guides.md) (historical v4/v5 only)
+- [Migration Guide v6](Migration-Guide-v6.md) and [Migration Guide v5](Migration-Guide-v5.md) for historical upgrades
 - [Glossary](Glossary.md)
 - [Roadmap](Roadmap.md)
-- [Contributing](Contributing.md)

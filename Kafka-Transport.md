@@ -81,8 +81,8 @@ Monitor consumer lag, seek retry rate, and inbox/outbox row counts. See [Product
 | Scenario | Location |
 | --- | --- |
 | Seek on `ReturnToQueueAsync` | `LiteBus.Transport.Kafka.UnitTests` |
-| Ingress transient failure redelivery | `LiteBus.DurableTransport.IntegrationTests` Kafka ingress tests |
-| Dispatch round-trip | `LiteBus.DurableTransport.IntegrationTests` Kafka dispatch tests |
+| Ingress transient failure redelivery | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` |
+| Ingress and dispatch round-trip | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests`, `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests`, `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
 
 ## Related docs
 

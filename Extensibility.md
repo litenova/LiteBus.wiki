@@ -76,7 +76,7 @@ internal sealed class NotificationModule : IModule
     public void Build(IModuleConfiguration configuration)
     {
         // Run the user's configuration
-        var messageRegistry = configuration.GetContext<IMessageRegistry>();
+        var messageRegistry = configuration.GetOrCreateContext(() => new MessageRegistry());
         _builderAction(new NotificationModuleBuilder(messageRegistry));
 
         // Register the module's services

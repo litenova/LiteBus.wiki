@@ -1,0 +1,173 @@
+# Shared transport dispatchers
+
+## Header
+
+- **ID**: `dispatch.transport-core`
+- **Name**: Shared transport dispatchers
+- **Maturity**: GA
+- **Summary**: Broker-neutral `TransportInboxDispatcher` and `TransportOutboxDispatcher` publish leased envelopes through `IMessageTransport` with shared options and optional tenant routing.
+
+## What it does
+
+`LiteBus.Inbox.Dispatch` and `LiteBus.Outbox.Dispatch` host the shared transport dispatch implementation. Each dispatcher resolves the contract from the envelope, optionally decrypts the payload, optionally validates deserialization, resolves a transport route, builds publish headers, and calls `IMessageTransport.PublishAsync`.
+
+`TransportInboxDispatchModule` and `TransportOutboxDispatchModule` register the dispatcher and optionally build a transport child module supplied by broker-specific `Use*Dispatch` extensions. Transport outbox modules expose `DefaultHookFailurePolicy = CompleteDespiteHookFailure`.
+
+Route resolution order:
+
+| Axis | Priority |
+| --- | --- |
+| Inbox | `ITenantRoutingStrategy` if registered, else `ResolveRoute` delegate, else `ContractName` |
+| Outbox | `ITenantRoutingStrategy` if registered, else non-empty `Topic`, else `ResolveRoute` delegate, else `ContractName` |
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Inbox.Dispatch` | Inbox transport dispatcher and module |
+| `LiteBus.Outbox.Dispatch` | Outbox transport dispatcher and module |
+| `LiteBus.Transport.Abstractions` | `IMessageTransport`, `TransportPublishRequest` |
+| `LiteBus.Transport` | Tracing, shared header helpers |
+| `LiteBus.Messaging` | Payload protection, serializer integration |
+
+## Requires
+
+- `runtime.contract-registry` (contract name/version to CLR type)
+- `runtime.message-serialization`
+- Matching `transport.*` broker module (registered by broker dispatch extension)
+- `dispatch.registration`
+
+## Invariants
+
+- Stored payload bytes are published as-is after optional unprotect; deserialization is for validation only when `ValidatePayloadBeforeDispatch` is true.
+- `MessageId` on the transport request is the envelope GUID string.
+- One transport module per process; broker dispatch extensions register transport with the dispatcher module.
+- Dispatch throws on transport failure; the processor owns retry and dead-letter state.
+
+## Non-goals
+
+- Does not consume from brokers (ingress axis owns intake).
+- Does not deserialize and invoke mediators (in-process dispatch owns that path).
+- Does not persist terminal store outcomes (processor owns persistence after dispatch returns).
+
+## Public surface
+
+### `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Inbox.Dispatch` |
+| Implements | `IInboxDispatcher.DispatchAsync` |
+| Flow | Resolve contract → unprotect payload → optional deserialize validation → resolve route → start publish activity → `IMessageTransport.PublishAsync` |
+
+Throws when contract resolution, validation, or transport publish fails. Does not catch transport exceptions.
+
+### `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Outbox.Dispatch` |
+| Implements | `IOutboxDispatcher.DispatchAsync` |
+| Flow | Same as inbox transport dispatcher; route prefers envelope `Topic` before resolver and contract name |
+
+### `TransportInboxDispatchModule.Build(IModuleConfiguration)`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Inbox.Dispatch` |
+| Registers | `TransportInboxDispatcherOptions` singleton, `IInboxDispatcher` → `TransportInboxDispatcher` |
+| Guards | Throws when `IInboxDispatcher` or `IMessageTransport` already missing or duplicate |
+
+Builds optional `_transportModule` first (broker child).
+
+### `TransportOutboxDispatchModule.Build(IModuleConfiguration)`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Outbox.Dispatch` |
+| Registers | `TransportOutboxDispatcherOptions` singleton, `IOutboxDispatcher` → `TransportOutboxDispatcher` |
+| `DefaultHookFailurePolicy` | `CompleteDespiteHookFailure` (transport outbox default) |
+
+### `TransportInboxDispatcherOptions` / `TransportOutboxDispatcherOptions`
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `DefaultDestination` | `""` | Exchange, topic, queue URL, or InMemory destination name |
+| `ContentType` | `application/json` | Wire MIME type |
+| `Persistent` | `true` | Broker durability flag (AMQP) |
+| `Mandatory` | `false` | Fail publish when unroutable (AMQP) |
+| `ResolveRoute` | `null` | Per-envelope route override delegate |
+| `ValidatePayloadBeforeDispatch` | `false` | Deserialize before publish to catch contract wiring errors |
+
+### Optional dependencies (constructor injection)
+
+| Type | Role |
+| --- | --- |
+| `IInboxPayloadProtector` / `IOutboxPayloadProtector` | Decrypt stored payload before publish |
+| `ITenantRoutingStrategy` | Per-tenant destination/route override |
+
+## Observability
+
+| Signal | Constant / name | Tags / attributes | When |
+| --- | --- | --- | --- |
+| Publish activity | `LiteBusTransportTelemetry.PublishActivityName` (`transport.publish`) | Activity source `LiteBus.Transport`; tags `messaging.destination.name`, `messaging.kafka.message_key` (route), `messaging.message.id` | Started in `TransportInboxDispatcher` / `TransportOutboxDispatcher` before `PublishAsync`; disposed after publish completes |
+| Processor dispatch duration | `litebus.inbox.processor.dispatch_duration` / `litebus.outbox.processor.dispatch_duration` | Histogram in ms | Processor envelope handler wraps dispatch (includes transport and in-process paths) |
+| Circuit breaker open | `litebus.transport.circuit_breaker.open` | Tag `litebus.transport.broker` (`amqp`, `kafka`, `sqs`, `azure_service_bus`, `inmemory`) | Broker adapter records consecutive publish/connection failures |
+| Circuit breaker failure count | `litebus.transport.circuit_breaker.failure_count` | Same broker tag | Incremented on counted publish failures |
+| Processor pass counters | `litebus.inbox.processor.succeeded` / `failed` / `dead_lettered`; `litebus.outbox.processor.published` / `failed` / `dead_lettered` | None on dispatch axis | Incremented after dispatch outcome is persisted |
+
+Trace context from envelope headers is copied onto `TransportPublishRequest.Headers` for downstream `transport.consume` correlation. No dispatch-specific meter beyond processor and transport layers.
+
+Register transport tracing through `AddLiteBusTransportInstrumentation()` (or broker packages that include it). Processor metrics require `AddLiteBusInboxMetrics()` / `AddLiteBusOutboxMetrics()`.
+
+## Deep docs
+
+- [Architecture.md: Transport platform](../../Architecture.md#transport-platform)
+- [Architecture.md: Dispatch tracing](../../Architecture.md#dispatch-tracing)
+
+## Test coverage
+
+### `TransportInboxDispatcher.DispatchAsync`
+
+| Test method | Project |
+| --- | --- |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.Dispatch.UnitTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
+
+**Untested:** `ValidatePayloadBeforeDispatch = true` on inbox path; `ITenantRoutingStrategy`; payload decryption before publish.
+
+### `TransportOutboxDispatcher.DispatchAsync`
+
+| Test method | Project |
+| --- | --- |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Outbox.Dispatch.UnitTests` |
+| `DispatchAsync_when_validate_payload_disabled_should_publish_without_deserializing` | `LiteBus.Outbox.Dispatch.UnitTests` |
+| `DispatchAsync_when_validate_payload_enabled_should_throw_before_publish` | `LiteBus.Outbox.Dispatch.UnitTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, SQS, InMemory, Azure) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, SQS) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, SQS) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
+
+**Untested:** `ITenantRoutingStrategy`; payload decryption; AMQP/Azure unreachable-broker failure suites in dispatch projects.
+
+### `TransportInboxDispatchModule.Build` / `TransportOutboxDispatchModule.Build`
+
+| Test method | Project |
+| --- | --- |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` |
+| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
+
+### Out-of-scope
+
+- Broker consumption (ingress axis)
+- Deserializing and invoking in-process mediators (in-process dispatch axis)
+- Persisting terminal store outcomes after dispatch returns (processor and storage axes)

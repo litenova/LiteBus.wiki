@@ -202,7 +202,7 @@ Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rena
 | ASP.NET management | `*QueryParameters`, `*PurgeParameters` | `*QueryBinding`, `*PurgeBinding` |
 | Mediation pipeline bag | `MessageMediationRequest<T,TResult>` | `MessageMediationRequest<T,TResult>` |
 | Event settings nested types | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` |
-| Transport telemetry classes | `LiteBusTransportAmqpTelemetry`, etc. | `LiteBusTransportAmqpTelemetry`, etc. |
+| Transport telemetry classes | `LiteBusTransportTelemetry` | `LiteBusTransportTelemetry` |
 | Testing doubles | `Fake*` in `LiteBus.Testing` | `Test*` |
 
 ## Ergonomics

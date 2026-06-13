@@ -1,0 +1,118 @@
+# Outbox in-process event dispatch
+
+## Header
+
+- **ID**: `dispatch.outbox.in-process`
+- **Name**: Outbox in-process event dispatch
+- **Maturity**: GA
+- **Summary**: Deserialize leased outbox envelopes and publish them through `IEventMediator.PublishAsync` in the same process.
+
+## What it does
+
+`EventOutboxDispatcher` implements `IOutboxDispatcher`. It resolves the contract, unprotects and deserializes the payload, builds `EventMediationSettings` with trace metadata, and publishes via `IEventMediator`. Types implementing `IEvent` use the non-generic publish overload; POCO events use a cached closed-generic delegate per event type.
+
+Use this path when integration events should fan out to local handlers only (same service or same process) while still benefiting from durable enqueue and at-least-once processor semantics.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Outbox.Dispatch.InProcess` | Dispatcher and registration |
+| `LiteBus.Events.Abstractions` | `IEvent`, `IEventMediator` |
+| `LiteBus.Outbox.Abstractions` | `IOutboxDispatcher`, envelopes |
+
+## Requires
+
+- `durable-core.outbox`
+- `mediator.events` (`AddEventModule`)
+- `runtime.contract-registry`
+- `dispatch.registration`
+
+## Invariants
+
+- Event types must be registered with `Contracts.Register` and have handlers when using POCO events.
+- Dispatch wraps non-`LiteBusDispatchException` failures in `LiteBusDispatchException` with contract context.
+- Default hook failure policy is `DeadLetter` (stricter than transport outbox dispatch).
+- At-least-once local publication: handlers must tolerate duplicate event delivery.
+
+## Non-goals
+
+- Does not publish to external brokers.
+- Does not guarantee cross-process delivery.
+- Does not invoke command handlers.
+
+## Public surface
+
+### `OutboxModuleBuilder.UseInProcessDispatch()`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Outbox.Dispatch.InProcess` |
+| Registers | `EventOutboxDispatchModule` → `EventOutboxDispatcher` |
+
+### `EventOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)`
+
+| | |
+| --- | --- |
+| Package | `LiteBus.Outbox.Dispatch.InProcess` |
+| Flow | Resolve contract → unprotect → deserialize → build `EventMediationSettings` → publish |
+| `IEvent` path | `IEventMediator.PublishAsync(IEvent, settings, token)` |
+| POCO path | Cached closed-generic `PublishAsync<TEvent>` delegate per contract type |
+| Errors | Rethrows `LiteBusDispatchException`; wraps other exceptions with contract context |
+
+Optional constructor dependency: `IOutboxPayloadProtector`.
+
+### `EventOutboxDispatchModule.Build(IModuleConfiguration)`
+
+Registers `IOutboxDispatcher` → `EventOutboxDispatcher`. Default hook failure policy remains processor default (`DeadLetter`), not transport outbox `CompleteDespiteHookFailure`.
+
+## Observability
+
+| Signal | When |
+| --- | --- |
+| `litebus.outbox.processor.dispatch_duration` | Processor histogram around `DispatchAsync` |
+| `litebus.outbox.processor.published` / `failed` / `dead_lettered` | Terminal outcomes after dispatch and hooks |
+| Event pipeline tracing | Follows mediator/event handler instrumentation when configured; no outbox-dispatch-specific activity source |
+| No `transport.publish` | In-process path does not touch transport layer |
+
+Register outbox processor metrics through `AddLiteBusOutboxMetrics()`.
+
+## Analyzers
+
+- **LB1007** / **LB1017**: Contract registration for published event types.
+- **LB1014**: Processor without dispatcher.
+
+## Deep docs
+
+- [Outbox.md](../../Outbox.md)
+- [Event-Module.md](../../Event-Module.md)
+- [Domain-Events-and-Unit-of-Work.md](../../Domain-Events-and-Unit-of-Work.md)
+
+## Test coverage
+
+### `EventOutboxDispatcher.DispatchAsync`
+
+| Test method | Project |
+| --- | --- |
+| `ProcessPendingAsync_ShouldPublishThroughInProcessOutboxDispatcherAndMarkPublished` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+| `InProcessOutboxDispatcher_ShouldPublishPocoEvent` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+| `InProcessOutboxDispatcher_ShouldCopyTraceMetadataIntoMediationSettings` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+| `ProcessPendingAsync_ShouldPublishEventThroughPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+| `ProcessPendingAsync_WhenDispatcherFails_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+| `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_published` | `LiteBus.Outbox.UnitTests` |
+
+**Untested:** Explicit assertion that non-LiteBus failures wrap in `LiteBusDispatchException`; EF Core outbox adapter E2E in dispatch test projects.
+
+### `OutboxModuleBuilder.UseInProcessDispatch()`
+
+| Test method | Project |
+| --- | --- |
+| `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+| `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+| `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+
+### Out-of-scope
+
+- Publishing to external brokers
+- Cross-process event delivery guarantees
+- Invoking command handlers from outbox dispatch

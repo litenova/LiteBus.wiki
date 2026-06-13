@@ -309,6 +309,8 @@ Test-only packages live under `tests/Directory.Packages.props`.
 | `coverlet.collector`, `coverlet.msbuild` | Coverage collection |
 | `Testcontainers.PostgreSql` | PostgreSQL storage integration tests |
 | `Testcontainers.RabbitMq` | AMQP dispatch and ingress integration tests |
+| `Testcontainers.Redpanda`, `Testcontainers.Kafka` | Kafka ingress, dispatch, and outbox integration tests |
+| `Testcontainers.LocalStack` | AWS SQS transport integration tests |
 | `Npgsql` | PostgreSQL integration tests |
 
 PostgreSQL and AMQP integration tests require Docker. CI skips them gracefully when Docker is unavailable.

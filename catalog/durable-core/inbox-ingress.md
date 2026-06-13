@@ -1,0 +1,359 @@
+# Inbox ingress
+
+**ID:** `durable-core.inbox-ingress`  
+**Maturity:** GA (AMQP, InMemory); Beta (Kafka, AWS SQS, Azure Service Bus)
+
+## Summary
+
+Consume external broker deliveries and accept them into inbox storage with broker-scoped idempotency and configurable safety defaults.
+
+## What it does
+
+Ingress extensions register a background consumer that maps `TransportMessage` to `InboxAcceptItem` and calls `IInbox.AcceptAsync`. On successful store accept, ingress acknowledges the broker delivery. Transient failures may requeue when `RequeueOnFailure` is enabled; poison messages discard per ingress policy. Ingress does not execute handlers; the inbox processor does that later.
+
+## Public surface
+
+### Module registration
+
+| Extension | Package | Maturity |
+| --- | --- | --- |
+| `UseAmqpIngress(configure, AmqpConnectionOptions)` | `LiteBus.Inbox.Ingress.Amqp` | GA |
+| `UseInMemoryIngress(configure?)` | `LiteBus.Inbox.Ingress.InMemory` | GA (tests) |
+| `UseKafkaIngress(configure, KafkaTransportOptions)` | `LiteBus.Inbox.Ingress.Kafka` | Beta |
+| `UseAwsSqsIngress(configure, AwsSqsTransportOptions)` | `LiteBus.Inbox.Ingress.AwsSqs` | Beta |
+| `UseAzureServiceBusIngress(configure, AzureServiceBusTransportOptions)` | `LiteBus.Inbox.Ingress.AzureServiceBus` | Beta |
+
+Register inside **`AddInboxModule(...)`** after storage. Each extension registers a transport consumer child module when not already present and adds an ingress background service to the host manifest.
+
+### Core types
+
+- **`TransportInboxIngressConsumer`**: Background loop; maps deliveries, calls accept, applies ack policy
+- **`TransportInboxIngressHandler`**: Maps **`TransportMessage`** to **`InboxAcceptItem`** and invokes **`IInbox`**
+- **`TransportInboxIngressMapper`**: Header and identity mapping (idempotency, visibility, tenant, trace)
+- **`IngressAckPolicy`**: Classifies exceptions for requeue vs discard
+
+### Configuration (`TransportInboxIngressOptions`)
+
+| Option | Default | Role |
+| --- | --- | --- |
+| `Destination` | (required) | Broker address the consumer subscribes to |
+| `PrefetchCount` | Broker-specific | Max unacknowledged deliveries |
+| `RequireStableIdentity` | `true` | Reject deliveries without broker message id |
+| `TrustApplicationHeaders` | `false` | Honor app idempotency, identity, and tenant headers |
+| `MaxMessageBytes` | 4 MiB | Reject oversized bodies before accept |
+| `EnableBatchAccept` | `false` | Buffer deliveries for **`AcceptBatchAsync`** flush |
+| `BatchMaxWait` | 200 ms | Partial batch flush delay when batch accept enabled |
+| `RequeueOnFailure` | `true` (broker-specific) | Transient accept failure requeue |
+| `AuthorizeDeliveryAsync` | `null` | Host callback before accept |
+
+### Runtime path
+
+1. Consumer receives **`TransportMessage`**
+2. Optional **`AuthorizeDeliveryAsync`** runs
+3. Mapper builds **`InboxAcceptItem`** with broker-scoped identity and idempotency (see idempotency capability)
+4. **`IInbox.AcceptAsync`** or **`AcceptBatchAsync`** writes to singleton store (not transactional writer)
+5. On success, broker **`AcceptAsync`** acknowledges delivery
+6. Ack failure after accept: log, increment **`ingress.ack_failed_after_accept`**, requeue for idempotent redelivery
+
+### Extension points
+
+- **`AuthorizeDeliveryAsync`**: Application authorization before deserialization and accept
+- Custom broker adapters implement ingress handler wiring in **`LiteBus.Inbox.Ingress.*`** packages
+- Opt out: **`DisableIngressConsumer`** flag on module registration (see PostgreSQL module registration tests)
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Inbox.Ingress` | Shared handler, consumer, mapper, telemetry |
+| `LiteBus.Inbox.Ingress.*` | Broker modules |
+| `LiteBus.Transport.*` | `IMessageConsumer` implementations |
+
+## Requires
+
+- Inbox module with storage registered
+- `IInbox` singleton store (auto-commit path)
+- Contract registration for ingested message types
+
+## Invariants
+
+- Ingress uses `IInbox`, not transactional writers
+- Default maps broker delivery id to supplied identity and `ingress:{destination}:{brokerMessageId}` idempotency key
+- Ack failure after accept logs `ingress.ack_failed_after_accept`; redelivery absorbed by idempotency
+- Visibility headers honored on ingress mapping
+- Kafka: manual offset commit; pair with inbox idempotency
+
+## Non-goals
+
+- Outbox ingress (events enter via application enqueue)
+- HTTP webhook ingress (planned)
+- Executing handlers at ingress boundary
+
+## Observability
+
+### Ingress ack failure counter
+
+| Instrument | Constant | Meter | Kind |
+| --- | --- | --- | --- |
+| `ingress.ack_failed_after_accept` | `LiteBusInboxIngressTelemetry.AckFailedAfterAcceptInstrumentName` | `LiteBus.Inbox` | Counter |
+
+- **When incremented**: Broker **`AcceptAsync`** throws after **`IInbox`** accept succeeded
+- **Recording site**: **`TransportInboxIngressTelemetry.RecordAckFailedAfterAccept()`** in **`TransportInboxIngressConsumer`**
+- **Registration**: `AddLiteBusInboxMetrics()` from `LiteBus.Inbox.Extensions.OpenTelemetry`
+- **Log companion**: EventId 3004 (`AckFailedAfterAccept`); consumer requeues so idempotent accept absorbs redelivery
+
+### Transport consume tracing
+
+- **Activity**: `transport.consume` on activity source `LiteBus.Transport`
+- **When started**: Per delivery in transport handler path (not a dedicated ingress meter)
+- **Registration**: `AddLiteBusTransportInstrumentation()` or broker OpenTelemetry packages
+
+### Circuit breaker (shared transport)
+
+| Instrument | Tag | When relevant |
+| --- | --- | --- |
+| `litebus.transport.circuit_breaker.open` | `litebus.transport.broker` | Ingress bootstraps transport; breaker blocks connection open |
+| `litebus.transport.circuit_breaker.failure_count` | `litebus.transport.broker` | Rising failures before open |
+
+Consumer handler failures do not increment the breaker; ack/requeue policy applies instead.
+
+### Operational logs (no public meter)
+
+| Event | When emitted |
+| --- | --- |
+| Poison discard | Malformed JSON, unknown contract, oversize body |
+| Requeue decision | Transient store or ack failure when **`RequeueOnFailure`** enabled |
+| Missing stable identity | **`RequireStableIdentity`** violation before accept |
+
+## Deep docs
+
+- [Inbox](../../Inbox.md) (ingress section)
+- [Inbox AMQP ingress](../../Inbox-Amqp-Ingress.md)
+- [Reliable messaging semantics](../../Reliable-Messaging-Semantics.md) (broker ack table)
+- [Architecture](../../Architecture.md) (ingress axis)
+- [Ingress telemetry](../ingress/telemetry.md)
+
+## Test coverage
+
+### Covered use cases
+
+#### `TransportInboxIngressHandlerTests.AcceptAsync_ShouldWriteEnvelopeToInboxStore`
+
+- **Use case**: When ingress maps a broker delivery, a row is written to the inbox store
+- **Test kind**: Unit
+- **Description**: Core accept path through ingress handler
+- **Behavior**: **`AcceptAsync`** on mapped transport message
+- **Expected outcome**: Envelope row in store
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `TransportInboxIngressHandlerTests.AcceptAsync_WhenBrokerRedelivers_ShouldNotCreateDuplicateRows`
+
+- **Use case**: When a broker redelivers the same delivery id, ingress idempotency prevents duplicate rows
+- **Test kind**: Unit
+- **Description**: Broker redelivery simulation
+- **Behavior**: Two accepts with same broker message id
+- **Expected outcome**: Single row in store
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `TransportInboxIngressHandlerTests.AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow`
+
+- **Use case**: When the delivery body exceeds **`MaxMessageBytes`**, ingress rejects before store write
+- **Test kind**: Unit
+- **Description**: Size guard on ingress handler
+- **Behavior**: Accept with oversized body
+- **Expected outcome**: Exception before store write
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `AmqpInboxIngressHandlerTests.AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders`
+
+- **Use case**: When AMQP ingress receives a valid delivery, it deserializes and writes with mapped headers
+- **Test kind**: Unit
+- **Description**: AMQP adapter handler path
+- **Behavior**: AMQP **`AcceptAsync`** with contract and metadata headers
+- **Expected outcome**: Row in store with mapped metadata
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+
+#### `AmqpInboxIngressHandlerTests.AcceptAsync_WhenContractHeaderMissing_ShouldThrow`
+
+- **Use case**: When the contract header is missing, AMQP ingress fails before store write
+- **Test kind**: Unit
+- **Description**: Contract validation at ingress edge
+- **Behavior**: Accept without contract header
+- **Expected outcome**: Exception; no store write
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+
+#### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted`
+
+- **Use case**: When application headers are trusted, optional tenant and idempotency headers map to accept metadata
+- **Test kind**: Unit
+- **Description**: **`TrustApplicationHeaders`** enabled
+- **Behavior**: **`ToInboxAcceptMetadata`** with app headers
+- **Expected outcome**: Tenant and idempotency from headers
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow`
+
+- **Use case**: When stable identity is required and broker id is missing, mapping fails before accept
+- **Test kind**: Unit
+- **Description**: **`RequireStableIdentity`** default behavior
+- **Behavior**: Mapper on message without broker delivery id
+- **Expected outcome**: Exception
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `IngressAckPolicyTests.ShouldRequeue_WhenRequeueOnFailureTrueAndDiscardException_ShouldReturnFalse`
+
+- **Use case**: When requeue is enabled but the exception is classified as poison, ingress does not requeue
+- **Test kind**: Unit
+- **Description**: Ack policy poison classification (Theory)
+- **Behavior**: **`ShouldRequeue`** with discard exception type
+- **Expected outcome**: Discard (no requeue)
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `IngressAckPolicyTests.ShouldRequeue_WhenRequeueOnFailureTrueAndTransientIOException_ShouldReturnTrue`
+
+- **Use case**: When requeue is enabled and the failure is transient, ingress requeues the delivery
+- **Test kind**: Unit
+- **Description**: Ack policy transient classification
+- **Behavior**: **`ShouldRequeue`** with transient **`IOException`**
+- **Expected outcome**: Requeue
+- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+
+#### `AmqpInboxIngressEndToEndTests.PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`
+
+- **Use case**: When a message is published through RabbitMQ, ingress accepts, processor runs, and command dispatches
+- **Test kind**: Integration
+- **Description**: Full AMQP ingress loop
+- **Behavior**: Publish through broker into ingress module
+- **Expected outcome**: Command executed end-to-end
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+
+#### `AmqpInboxIngressFailureTests.UnknownContract_ShouldNackWithoutRequeueAndSkipStore`
+
+- **Use case**: When an unknown contract arrives on AMQP ingress, the message is nacked without requeue and no row is stored
+- **Test kind**: Integration
+- **Description**: Poison message handling for unknown contract
+- **Behavior**: Publish with unregistered contract name
+- **Expected outcome**: No store row
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+
+#### `AmqpInboxIngressFailureTests.InvalidJson_ShouldNackWithoutRequeueAndSkipStore`
+
+- **Use case**: When malformed JSON arrives on AMQP ingress, the message is nacked without requeue
+- **Test kind**: Integration
+- **Description**: Poison message handling for invalid payload
+- **Behavior**: Publish invalid JSON body
+- **Expected outcome**: No store row
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+
+#### `AmqpInboxIngressBatchIntegrationTests.EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages`
+
+- **Use case**: When batch accept is enabled and prefetch threshold is reached, all buffered messages flush to the store
+- **Test kind**: Integration
+- **Description**: Batch ingress at prefetch threshold
+- **Behavior**: **`EnableBatchAccept`** with multiple deliveries
+- **Expected outcome**: All messages accepted in batch flush
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+
+#### `InMemoryInboxIngressModuleIntegrationTests.UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand`
+
+- **Use case**: When in-memory ingress is configured, accept, process, and dispatch complete end-to-end
+- **Test kind**: Integration
+- **Description**: In-memory broker ingress module
+- **Behavior**: Full module wiring with in-memory transport
+- **Expected outcome**: Command executed
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `KafkaInboxIngressEndToEndIntegrationTests.PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`
+
+- **Use case**: When a message is published through Kafka, ingress accepts and the command executes (beta path)
+- **Test kind**: Integration
+- **Description**: Kafka ingress end-to-end
+- **Behavior**: Publish through Kafka into ingress module
+- **Expected outcome**: Command executed
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `AwsSqsInboxIngressEndToEndIntegrationTests.PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`
+
+- **Use case**: When a message is published through SQS, ingress accepts and the command executes (beta path)
+- **Test kind**: Integration
+- **Description**: AWS SQS ingress end-to-end
+- **Behavior**: Publish through SQS into ingress module
+- **Expected outcome**: Command executed
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `AzureServiceBusInboxIngressEndToEndIntegrationTests.PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`
+
+- **Use case**: When a message is published through Azure Service Bus, ingress accepts and the command executes (beta path)
+- **Test kind**: Integration
+- **Description**: Azure Service Bus ingress end-to-end
+- **Behavior**: Publish through Service Bus into ingress module
+- **Expected outcome**: Command executed
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept`
+
+- **Use case**: When requeue is enabled and the store fails transiently, the delivery is eventually accepted
+- **Test kind**: Integration
+- **Description**: **`RequeueOnFailure`** with simulated transient store failure
+- **Behavior**: Ingress consumer retry loop
+- **Expected outcome**: Row eventually accepted
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite`
+
+- **Use case**: When requeue is disabled and the message is poison, ingress discards without store write
+- **Test kind**: Integration
+- **Description**: Requeue disabled poison path
+- **Behavior**: Invalid delivery with **`RequeueOnFailure`** false
+- **Expected outcome**: No store row
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `InMemoryIngressHeaderEdgeCaseIntegrationTests.MissingContractName_ShouldDiscardWithoutStoreWrite`
+
+- **Use case**: When contract name header is missing, ingress discards without store write
+- **Test kind**: Integration
+- **Description**: Header edge case on in-memory ingress
+- **Behavior**: Delivery without contract header
+- **Expected outcome**: Discarded; no row
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `KafkaInboxIngressFailureIntegrationTests.UnknownContract_ShouldNotWriteToStore`
+
+- **Use case**: When Kafka ingress receives an unknown contract, no row is written to the store
+- **Test kind**: Integration
+- **Description**: Kafka failure path for unknown contract
+- **Behavior**: Publish with unregistered contract
+- **Expected outcome**: No store row
+- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+
+#### `AmqpInboxIngressModuleRegistrationTests.UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler`
+
+- **Use case**: When AMQP ingress is registered with transport module, the ingress handler is wired in DI
+- **Test kind**: Unit
+- **Description**: Module registration wiring
+- **Behavior**: **`UseAmqpIngress`** on inbox builder
+- **Expected outcome**: Ingress handler registered
+- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+
+#### `PostgreSqlModuleRegistrationTests.DisableIngressConsumer_ShouldNotRegisterIngressHostedService`
+
+- **Use case**: When ingress consumer is disabled, no ingress background service appears in the host manifest
+- **Test kind**: Integration
+- **Description**: Opt-out flag on module registration
+- **Behavior**: Build module with ingress consumer disabled
+- **Expected outcome**: No ingress hosted service in manifest
+- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| HTTP webhook ingress | No (planned) | N/A | — | — |
+| `AuthorizeDeliveryAsync` host callback | Yes | No dedicated authorization callback test | Unit | Medium |
+| Ack failure after accept (`ingress.ack_failed_after_accept`) | Yes | Telemetry path; limited integration coverage | Integration | Medium |
+
+### Out-of-scope use cases
+
+- Outbox ingress (events enter via application enqueue)
+- Handler execution at ingress boundary
+- HTTP webhook ingress adapter

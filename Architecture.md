@@ -376,9 +376,9 @@ Saga integrates through `inbox.EnableSaga()` from `LiteBus.Saga.InboxIntegration
 | `LiteBus.Saga.Storage.PostgreSql` | 4 | PostgreSQL saga instance persistence |
 
 ```csharp
-inbox.EnableSaga(registry =>
+inbox.EnableSaga(saga =>
 {
-    registry.Register<OrderSagaState>("process-order");
+    saga.MapState<OrderSagaState>("orders.saga.advance");
     inbox.UsePostgreSqlSagaStorage(pg => pg.UseDataSource(dataSource));
 });
 ```
@@ -388,6 +388,10 @@ Saga state is command-centric today (`LiteBus.Saga.Abstractions` references comm
 ### Concurrency and scope
 
 `SagaExecutionContext` registers as a singleton with per-dispatch scope on the instance for the processor before/dispatch/after flow. Optimistic concurrency uses versioned saves; when `SagaProcessorHook` catches `SagaConcurrencyException` after dispatch, it reloads the latest row and re-applies handler mutations before retrying (up to three attempts). Inbox terminal persistence and saga save are separate steps; handlers must tolerate at-least-once redelivery. Transactional inbox + saga commit in one connection is deferred (see [Saga](Saga.md) durability model).
+
+## Message registry lifecycle
+
+v6 uses one `IMessageRegistry` per `IModuleConfiguration` instance created during `AddLiteBus`. Modules register message and handler types at compose time through `MessageModule` and semantic module builders. The registry is not process-wide: tests and hosts each get an isolated instance. Do not call `IMessageWriter.Register` at runtime in application code; register types during module `Build()` or through `RegisterFromAssembly` on module builders.
 
 ## Payload Encryption and Tenant Isolation
 

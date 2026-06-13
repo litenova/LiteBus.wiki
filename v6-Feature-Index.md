@@ -1,6 +1,6 @@
 # v6 feature index
 
-Quick map from capability to documentation and primary packages. For install commands, see [Home](Home.md).
+Quick map from capability to documentation and primary packages. For install commands, see [Home](Home.md). For the full cross-axis inventory (not limited to v6), see [Capability catalog](Capability-Catalog.md).
 
 ## Mediator (GA)
 
@@ -43,15 +43,15 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 | Kafka | `*.Dispatch.Kafka` | `*.Dispatch.Kafka` |
 | InMemory | `*.Dispatch.InMemory` | `*.Dispatch.InMemory` |
 
-## Ingress (GA AMQP; other brokers Beta)
+## Ingress (GA AMQP; Kafka, AWS SQS, and Azure Service Bus Beta)
 
-| Broker | Package |
-| --- | --- |
-| AMQP | `LiteBus.Inbox.Ingress.Amqp` |
-| Azure Service Bus | `LiteBus.Inbox.Ingress.AzureServiceBus` |
-| AWS SQS | `LiteBus.Inbox.Ingress.AwsSqs` |
-| Kafka | `LiteBus.Inbox.Ingress.Kafka` |
-| InMemory | `LiteBus.Inbox.Ingress.InMemory` |
+| Broker | Tier | Package |
+| --- | --- | --- |
+| AMQP | GA | `LiteBus.Inbox.Ingress.Amqp` |
+| Azure Service Bus | Beta | `LiteBus.Inbox.Ingress.AzureServiceBus` |
+| AWS SQS | Beta | `LiteBus.Inbox.Ingress.AwsSqs` |
+| Kafka | Beta | `LiteBus.Inbox.Ingress.Kafka` |
+| InMemory | GA (testing) | `LiteBus.Inbox.Ingress.InMemory` |
 
 Transport platform: `LiteBus.Transport.*`.
 

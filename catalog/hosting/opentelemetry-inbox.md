@@ -1,0 +1,128 @@
+# Inbox OpenTelemetry registration
+
+## Header
+
+- **ID**: `hosting.opentelemetry-inbox`
+- **Name**: Inbox OpenTelemetry registration
+- **Maturity**: GA
+- **Summary**: Registers LiteBus inbox trace sources and metrics meters with OpenTelemetry .NET SDK builders.
+
+## What it does
+
+Applications opt in by calling extension methods on OpenTelemetry builder types after installing the inbox OpenTelemetry package. This wires:
+
+- Tracer: `AddLiteBusInboxInstrumentation()` adds activity source `LiteBusInboxTelemetry.ActivitySourceName`
+- Metrics: `AddLiteBusInboxMetrics()` adds meter `LiteBusInboxTelemetry.MeterName`
+
+Instrument names (stable public constants) include queue depth gauges, processor state, and processor pass counters documented in Architecture.
+
+## Public surface
+
+| Type | Member | Role |
+| --- | --- | --- |
+| `LiteBusInboxOpenTelemetryExtensions` | `AddLiteBusInboxInstrumentation(TracerProviderBuilder)` | Subscribes `LiteBus.Inbox` activity source |
+| `LiteBusInboxOpenTelemetryExtensions` | `AddLiteBusInboxMetrics(MeterProviderBuilder)` | Subscribes `LiteBus.Inbox` meter |
+| `LiteBusInboxTelemetry` | Constants | Public meter, activity source, and instrument name contract |
+
+`LiteBusInboxTelemetry` public constants:
+
+| Constant | Value |
+| --- | --- |
+| `ActivitySourceName` / `MeterName` | `LiteBus.Inbox` |
+| `QueueDepthInstrumentName` | `litebus.inbox.queue.depth` |
+| `ProcessorStateInstrumentName` | `litebus.inbox.processor.state` |
+| `QueueStatusAttributeName` | `litebus.inbox.status` |
+| `ProcessorLeaseLostInstrumentName` | `litebus.inbox.processor.lease_lost` |
+| `ProcessorPersistSkippedInstrumentName` | `litebus.inbox.processor.persist_skipped` |
+| `ProcessorPersistRejectedInstrumentName` | `litebus.inbox.processor.persist_rejected` |
+| `ProcessorLeasesAcquiredInstrumentName` | `litebus.inbox.processor.leases_acquired` |
+| `ProcessorDispatchDurationInstrumentName` | `litebus.inbox.processor.dispatch_duration` (histogram, ms) |
+| `CleanupErrorInstrumentName` | `litebus.inbox.cleanup.errors` |
+
+Runtime counters on the same meter (not duplicated as constants on `LiteBusInboxTelemetry`): `litebus.inbox.processor.passes`, `succeeded`, `failed`, `dead_lettered`, `loop_errors`.
+
+Namespace: `LiteBus.Inbox.Extensions.OpenTelemetry`, `LiteBus.Inbox`.
+
+## Packages
+
+- `LiteBus.Inbox.Extensions.OpenTelemetry`
+- Core telemetry types ship in inbox implementation packages referenced transitively
+
+## Requires
+
+- `hosting.add-lite-bus-microsoft-di` with inbox module (metrics sources must be registered in DI)
+- Application-owned OpenTelemetry SDK setup (`AddOpenTelemetry`, OTLP exporter, and similar)
+- `durable-core.inbox` (inbox axis) for meaningful signal
+
+## Invariants
+
+- Telemetry meter and activity source names are public contract; renames are breaking changes.
+- Registration is explicit per axis; v6 removed aggregate OpenTelemetry meta-package auto-registration.
+- Export sinks (Prometheus, Azure Monitor, Datadog) remain application-owned.
+
+## Non-goals
+
+- Does not configure exporters, sampling, or resource attributes.
+- Does not register outbox or transport instruments (separate capabilities).
+- Does not create dashboards or alert rules.
+
+## Observability
+
+### Traces
+
+| Activity source | Typical activities |
+| --- | --- |
+| `LiteBus.Inbox` | Processor pass spans (`inbox.processor.pass`), handler dispatch |
+
+Subscribe via `AddLiteBusInboxInstrumentation()`.
+
+### Metrics (meter `LiteBus.Inbox`)
+
+| Instrument | Type | Tags / encoding |
+| --- | --- | --- |
+| `litebus.inbox.queue.depth` | Observable gauge | `litebus.inbox.status` |
+| `litebus.inbox.processor.state` | Observable gauge | `0` Running, `1` Paused, `2` Draining |
+| `litebus.inbox.processor.passes` | Counter | Per processor pass |
+| `litebus.inbox.processor.succeeded` | Counter | Successful dispatch |
+| `litebus.inbox.processor.failed` | Counter | Retryable failures |
+| `litebus.inbox.processor.dead_lettered` | Counter | Dead-letter transitions |
+| `litebus.inbox.processor.loop_errors` | Counter | Unhandled loop exceptions |
+| `litebus.inbox.processor.lease_lost` | Counter | Lease renewal failure during dispatch |
+| `litebus.inbox.processor.persist_skipped` | Counter | Terminal persist skipped (lease lost) |
+| `litebus.inbox.processor.persist_rejected` | Counter | Terminal persist rejected |
+| `litebus.inbox.processor.leases_acquired` | Counter | Envelopes leased per pass |
+| `litebus.inbox.processor.dispatch_duration` | Histogram (ms) | Handler dispatch duration |
+| `litebus.inbox.cleanup.errors` | Counter | Retention cleanup failures |
+
+Subscribe via `AddLiteBusInboxMetrics()`.
+
+### Health checks
+
+No direct mapping. Use diagnostic probes for readiness; use queue depth and `loop_errors` for alerting.
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `TelemetryConstants_ShouldExposeStableConsumerContractNames` | `LiteBus.Extensions.OpenTelemetry.IntegrationTests` |
+| `AddLiteBusInboxInstrumentation_ShouldSubscribePublicActivitySourceName` | `LiteBus.Extensions.OpenTelemetry.IntegrationTests` |
+| `AddLiteBusInboxMetrics_ShouldSubscribePublicMeterName` | `LiteBus.Extensions.OpenTelemetry.IntegrationTests` |
+
+### Untested
+
+- End-to-end processor metric emission (`litebus.inbox.queue.depth`, processor pass counters) through a registered meter provider during a real processor pass.
+- Trace activities from inbox processor and handler spans in an integrated host.
+- Registration when inbox module is absent from DI.
+
+### Out-of-scope
+
+- OTLP exporter, sampling, and resource attribute configuration.
+- Outbox or transport instrument registration (separate capabilities).
+- Pre-built dashboards or alert rule assets.
+
+## Deep docs
+
+- [Architecture](../../Architecture.md)
+- [v6 feature index](../../v6-Feature-Index.md)

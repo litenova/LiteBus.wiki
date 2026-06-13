@@ -2,6 +2,7 @@
 
 * [Home](Home.md)
 * [v6 feature index](v6-Feature-Index.md)
+* [Capability catalog](Capability-Catalog.md)
 * [LiteBus vs. MediatR](LiteBus-and-MediatR-Differences.md)
 * [Getting started](Getting-Started.md)
 * [Cheat sheet](LiteBus-Cheat-Sheet.md)
@@ -75,6 +76,7 @@
 
 ### Reference
 
+* [Capability catalog](Capability-Catalog.md)
 * [Glossary](Glossary.md)
 * [Best practices](Best-Practices.md)
 * [Performance considerations](Performance-Considerations.md)

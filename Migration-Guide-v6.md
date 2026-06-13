@@ -39,9 +39,9 @@ Entity Framework Core model configuration maps the same composite index. Regener
 
 ---
 
-## Pre-GA naming pass (Unreleased)
+## Pre-GA naming pass (in progress)
 
-The tables below list **legacy → v6** renames still in flight before GA. Replace **legacy** identifiers in application code, samples, and tests. Do not remove current v6 public names from `src/` while following the maintainer checklist.
+The tables below list **legacy → v6** renames still in flight before GA. Replace **legacy** identifiers in application code, samples, and tests. Library surfaces keep current v6 names until the matching row ships in a release.
 
 ### Mediation and handlers
 
