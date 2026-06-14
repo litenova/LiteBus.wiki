@@ -5,6 +5,116 @@
 
 ## Summary
 
+Carry tenant metadata on durable envelopes to support tenant-isolated idempotency, filtering, leasing, and transport routing.
+
+## What it does
+
+Envelope metadata includes `TenantScope` variants. Writers persist tenant ids with each row. Stores and processors can filter by tenant partition. Transport dispatchers and ingress mappers propagate tenant headers. Idempotency uniqueness is scoped per tenant.
+
+## Public surface
+
+### Consumer contracts
+
+- **`TenantScope.Unscoped`**: Default for single-tenant or tenant-agnostic flows.
+- **`TenantScope.Isolated(string TenantId)`**: Explicit tenant partition marker.
+- **`InboxAcceptMetadata.Tenant` / `OutboxEnqueueMetadata.Tenant`**: Per-message tenant metadata.
+- **`ProcessorOptions.TenantId`**: Optional per-processor lease filter for tenant-specific workers.
+
+### Invocation
+
+- Set tenant metadata on accept/enqueue items.
+- Use tenant-scoped idempotency keys for duplicate suppression inside a tenant partition.
+- Use manager filters and processor tenant options for tenant-specific operations.
+
+### Registration
+
+- No extra module registration is required; tenant fields are part of core metadata.
+- Transport ingress may map tenant from trusted application headers when configured.
+
+### Configuration
+
+- Ingress option `TrustApplicationHeaders` controls whether `litebus-tenant-id` is honored from the wire.
+- Processor option `TenantId` constrains leasing to one tenant.
+- Transport routing strategies can use tenant metadata to compute destination.
+
+### Extension points
+
+- `ITenantRoutingStrategy` in transport adapters for tenant-aware destination routing.
+- Custom stores can extend tenant-aware querying and retention semantics.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Messaging.Abstractions` | `TenantScope` and related durable metadata types |
+| `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions` | Tenant fields on accept/enqueue metadata |
+| `LiteBus.Inbox.Ingress` | Tenant header mapping on intake |
+| `LiteBus.Transport` | Tenant-aware publish routing |
+
+## Requires
+
+- Tenant metadata supplied by application or trusted ingress mapping.
+- Store support for tenant fields (all built-in durable stores).
+
+## Invariants
+
+- Idempotency uniqueness is tenant-scoped.
+- Null or whitespace tenant normalizes to the unscoped partition behavior in stores.
+- Tenant filter on processors only affects leasing, not message persistence.
+
+## Non-goals
+
+- Built-in tenant authorization rules.
+- Automatic tenant derivation from authentication context.
+- Cross-tenant deduplication with shared idempotency namespace.
+
+## Observability
+
+No dedicated tenant metric exists in durable core.
+
+### Indirect tenant signals
+
+- Queue depth and processor counters can be segmented by tenant through manager query APIs.
+- Transport metrics include broker-level tags, while tenant routing decisions are visible through application logs and routing outcomes.
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+- [Architecture](../../Architecture.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Durable.IntegrationTests`
+
+### Covered use cases
+
+- Tenant metadata persistence on inbox and outbox envelopes.
+- Tenant-scoped idempotency behavior for duplicate keys.
+- Tenant filter behavior in lease queries and processor options.
+- Tenant propagation through transport header mapping.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Mixed-tenant high-concurrency fairness across many processor instances | Yes | Existing tests validate filtering, not throughput fairness characteristics | Integration | Low |
+
+### Out-of-scope use cases
+
+- Centralized tenant policy enforcement service.
+# Tenant scoping
+
+**ID:** `durable-core.tenant-scoping`  
+**Maturity:** GA
+
+## Summary
+
 Isolate durable rows and processor leasing by tenant metadata on accept, enqueue, ingress, and processor options.
 
 ## What it does

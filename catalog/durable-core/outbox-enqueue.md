@@ -5,6 +5,133 @@
 
 ## Summary
 
+Accept integration events into durable outbox storage for later publication by a processor, returning a storage receipt instead of a broker acknowledgment.
+
+## What it does
+
+`IOutbox` resolves the runtime event contract, serializes payload plus metadata, and appends an `OutboxEnvelope` to storage. The enqueue call commits durability only. `PipelinedOutboxProcessor` performs publication later through the registered dispatcher. Batch enqueue writes multiple rows in one store round trip.
+
+## Public surface
+
+### Consumer contracts
+
+- **`IOutbox`**: Primary non-transactional writer used at API edges, integration boundaries, and tooling.
+- **`OutboxEnqueueItem<TEvent>` / `OutboxEnqueueItem`**: Command input carrying payload plus `OutboxEnqueueMetadata`.
+- **`OutboxEnqueueMetadata`**: Identity, idempotency, visibility, trace, tenant, and publication target variants.
+- **`OutboxReceipt<TEvent>` / `OutboxReceipt`**: Storage receipt with message id, contract reference, enqueue time, and trace metadata.
+
+### Invocation
+
+- **`EnqueueAsync<TEvent>(OutboxEnqueueItem<TEvent>, CancellationToken)`**: Typed enqueue with full metadata.
+- **`EnqueueAsync<TEvent>(TEvent, CancellationToken)`**: Body-only helper equivalent to `OutboxEnqueueItem<TEvent>.From(message)`.
+- **`EnqueueAsync(OutboxEnqueueItem, CancellationToken)`**: Runtime-type enqueue for heterogeneous payloads.
+- **`EnqueueBatchAsync<TEvent>(IReadOnlyList<OutboxEnqueueItem<TEvent>>, CancellationToken)`** and **`EnqueueBatchAsync(IReadOnlyList<OutboxEnqueueItem>, CancellationToken)`**: Batch enqueue.
+- Helper factories include `ScheduledAt`, `ScheduledAfter`, `WithIdempotency`, `WithIdentity`, and `WithTopic`.
+
+### Registration
+
+- Register outbox through `AddOutboxModule(...)`.
+- Add storage via one `Use*Storage()` call.
+- Register message contracts via `outbox.Contracts.Register<TEvent>(name, version)` or `RegisterFromAssembly`.
+- Add one dispatcher via `Use*Dispatch()` when processor execution is required.
+
+### Configuration
+
+- Per-call metadata lives on `OutboxEnqueueMetadata`, not in module options.
+- Compose-time options live on `OutboxProcessorOptions` and storage/dispatch module options.
+- Optional payload protection uses `UsePayloadEncryption(IPayloadEncryptor)`.
+
+### Extension points
+
+- Custom stores implement `IOutboxStore`.
+- Custom dispatchers implement `IOutboxDispatcher` and register through outbox dispatcher modules.
+- `ITransactionalOutbox` supports same-transaction domain plus outbox writes (see `transactional-writes`).
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Outbox.Abstractions` | `IOutbox`, enqueue items and metadata, receipts |
+| `LiteBus.Outbox` | Default outbox writer implementation |
+| `LiteBus.Outbox.Storage.*` | Durable persistence adapters |
+| `LiteBus.Messaging.Abstractions` | Shared metadata value objects |
+
+## Requires
+
+- `AddOutboxModule` plus one `Use*Storage()` registration.
+- Contract registration for each stored event type.
+- Processor and dispatcher registration if publication is required.
+
+## Invariants
+
+- Contract lookup always uses runtime message type (`event.GetType()`).
+- Receipts confirm persistence only, not publication success.
+- Open generic message contracts are rejected.
+- Non-transactional `IOutbox` commits immediately using the singleton store path.
+
+## Non-goals
+
+- Synchronous enqueue-and-publish API.
+- Exactly-once publication guarantees.
+- Multi-dispatcher registration on one outbox builder.
+
+## Observability
+
+No enqueue-specific counter exists. Enqueue visibility is inferred from queue depth and writer exceptions.
+
+### `litebus.outbox.queue.depth`
+
+- **Kind**: Observable gauge (`LiteBusOutboxTelemetry.QueueDepthInstrumentName`)
+- **When emitted**: Diagnostics scrape grouped by status
+- **Tags**: `litebus.outbox.status`
+- **Enablement**: `AddLiteBusOutboxMetrics()`
+
+### Writer failures
+
+- **Kind**: Exception + logs
+- **When emitted**: Contract resolution failures, store errors, strict idempotency conflicts
+- **Operational note**: Alert on sustained enqueue exception rates at application boundaries
+
+## Deep docs
+
+- [Outbox](../../Outbox.md)
+- [Transactional messaging writes](../../Transactional-Messaging-Writes.md)
+- [Domain events and unit of work](../../Domain-Events-and-Unit-of-Work.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Outbox.Storage.InMemory.UnitTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.UnitTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Durable.IntegrationTests`
+
+### Covered use cases
+
+- Typed and untyped enqueue paths persist expected contract and metadata.
+- Batch enqueue preserves item order and result mapping.
+- Duplicate idempotency key and message id return existing rows on non-transactional stores.
+- Deferred visibility metadata persists and delays processor leasing.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| High-volume enqueue latency profiling with encryption | Yes | Functional coverage exists; no perf benchmark in this catalog | Manual/CI-only | Low |
+
+### Out-of-scope use cases
+
+- Immediate broker acknowledgment from enqueue calls.
+# Outbox enqueue
+
+**ID:** `durable-core.outbox-enqueue`  
+**Maturity:** GA
+
+## Summary
+
 Enqueue integration events and other registered message types into durable storage for later publication, returning a receipt instead of publishing immediately.
 
 ## What it does

@@ -1,6 +1,6 @@
 # Migration Guide v6
 
-Greenfield v6 replaces v5 writer APIs, module composition, and PostgreSQL schema v1. This guide covers **both** the original v6 break from v5 and the **pre-GA naming pass** documented under [Changelog](../Changelog.md) `## Unreleased`. Shipping libraries and `src/` already use v6 names; the tables below help **application code**, samples, and tests that still reference legacy identifiers from pre-rename package versions or copied v5 material.
+Greenfield v6 replaces v5 writer APIs, module composition, and PostgreSQL schema v1. This guide covers **both** the original v6 break from v5 and the **v6.0 rename tables** for application code that still references legacy identifiers from v5 or early v6 package versions. Shipping libraries in `src/` use v6 names exclusively.
 
 **Related:** [API design](API-Design.md) (suffix taxonomy, CLR kind rules, inbox/outbox `Message` model), [v6 feature index](v6-Feature-Index.md), [Dependency graph](Dependency-Graph.md).
 
@@ -39,9 +39,9 @@ Entity Framework Core model configuration maps the same composite index. Regener
 
 ---
 
-## Pre-GA naming pass (complete in shipping libraries)
+## v6.0 rename reference
 
-The rename pass is **complete** in shipping packages: `src/` contains no legacy identifiers from the tables below. Use the tables when upgrading **your** solution from v5, from pre-rename NuGet versions, or from copied samples that still use legacy names.
+The v6.0 rename pass is complete in shipping packages: `src/` contains no legacy identifiers from the tables below. Use the tables when upgrading **your** solution from v5, from early v6 package versions, or from copied samples that still use legacy names.
 
 ### Mediation and handlers
 

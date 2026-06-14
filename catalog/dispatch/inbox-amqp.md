@@ -1,100 +1,138 @@
 # Inbox AMQP dispatch
 
-## Header
-
 - **ID**: `dispatch.inbox.amqp`
 - **Name**: Inbox AMQP dispatch
 - **Maturity**: GA
-- **Summary**: Publish leased inbox envelopes to RabbitMQ through `TransportInboxDispatcher` and `LiteBus.Transport.Amqp`.
+- **Summary**: Publishes leased inbox envelopes to RabbitMQ or LavinMQ through `TransportInboxDispatcher` and `AmqpTransportModule`.
 
 ## What it does
 
-`UseAmqpDispatch(configure, connectionOptions)` on `InboxModuleBuilder` registers `TransportInboxDispatchModule` with `AmqpTransportModule`. The inbox processor still leases from storage; dispatch publishes serialized command payloads to the configured exchange and routing key instead of invoking local handlers.
+`InboxModuleBuilder.UseAmqpDispatch(...)` wires `TransportInboxDispatchModule` and an `AmqpTransportModule` in one call. The inbox processor keeps the durable lease and retry behavior, but the dispatch step publishes to AMQP instead of calling local command handlers.
 
-Typical pattern: central service accepts commands into inbox storage, processor publishes to a worker queue, remote consumers use inbox ingress or raw AMQP consumers to execute handlers. Pair with idempotency keys because dispatch is at-least-once.
+Common deployment shape is a producer service with inbox storage and processor enabled, plus a separate worker service that consumes the queue and accepts into its own inbox. Because the processor acknowledges completion only after store persist, this path is at-least-once.
+
+## Public surface
+
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseAmqpDispatch(
+            options =>
+            {
+                options.DefaultDestination = "commands.exchange";
+                options.ResolveRoute = envelope => envelope.ContractName;
+                options.Persistent = true;
+                options.Mandatory = true;
+            },
+            new AmqpConnectionOptions
+            {
+                HostName = "localhost",
+                Port = 5672,
+                VirtualHost = "/",
+                UserName = "guest",
+                Password = "guest"
+            });
+    });
+});
+```
+
+| API | Role |
+| --- | --- |
+| `InboxModuleBuilder.UseAmqpDispatch(Action<TransportInboxDispatcherOptions>, AmqpConnectionOptions)` | Registers transport inbox dispatcher and AMQP transport module |
+| `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)` | Resolves route, maps headers, publishes through `IMessageTransport` |
+
+`TransportInboxDispatcherOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `DefaultDestination` | `""` | Exchange name (`""` targets default direct exchange) |
+| `ContentType` | `application/json` | MIME value written to publish request |
+| `Persistent` | `true` | Requests broker-persistent delivery |
+| `Mandatory` | `false` | Fails publish when message is unroutable |
+| `ResolveRoute` | `null` | Route override delegate per envelope |
+| `ValidatePayloadBeforeDispatch` | `false` | Deserializes payload before publish to detect contract mismatch |
+
+`AmqpConnectionOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `Uri` | `null` | Full AMQP URI, overrides host/port/credentials when set |
+| `HostName` | `localhost` | Broker host name |
+| `Port` | `5672` | Broker port |
+| `VirtualHost` | `/` | AMQP virtual host |
+| `UserName` / `Password` | `guest` / `guest` | Broker credentials |
+| `ClientProvidedName` | `null` | Connection display name in broker UI |
+| `AutomaticRecoveryEnabled` | `true` | Enables RabbitMQ client reconnect |
+| `NetworkRecoveryInterval` | `00:00:05` | Delay between reconnect attempts |
+| `CircuitBreaker` | configured object | Publish and connection breaker thresholds |
 
 ## Packages
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Inbox.Dispatch.Amqp` | Registration glue |
+| `LiteBus.Inbox.Dispatch.Amqp` | Inbox AMQP registration extension |
 | `LiteBus.Inbox.Dispatch` | Shared transport inbox dispatcher |
-| `LiteBus.Transport.Amqp` | RabbitMQ client |
+| `LiteBus.Transport.Amqp` | AMQP transport adapter and OpenTelemetry registration |
 
 ## Requires
 
+- `dispatch.registration`
 - `dispatch.transport-core`
 - `transport.amqp`
 - `durable-core.inbox`
 
 ## Invariants
 
-- Registers one AMQP transport module with the dispatcher (one transport module per process).
-- Route defaults to contract name when no custom resolver or tenant strategy is set.
-- AMQP publish uses `Persistent` and `Mandatory` from dispatcher options.
+- Only one `IInboxDispatcher` can be registered in an inbox module builder scope.
+- `TransportInboxDispatchModule` throws at compose time when no `IMessageTransport` is registered.
+- Route resolution order is tenant strategy, then `ResolveRoute`, then `ContractName`.
+- Processor semantics remain at-least-once, AMQP publish success alone does not mark completion.
 
 ## Non-goals
 
-- Does not consume from queues (use `ingress.inbox.amqp` on the worker).
-- Does not combine with `UseInProcessDispatch` on the same inbox module.
-
-## Public surface
-
-### `InboxModuleBuilder.UseAmqpDispatch(Action<TransportInboxDispatcherOptions>, AmqpConnectionOptions)`
-
-| | |
-| --- | --- |
-| Package | `LiteBus.Inbox.Dispatch.Amqp` |
-| Registers | `TransportInboxDispatchModule` + `AmqpTransportModule` |
-| Dispatcher | `TransportInboxDispatcher` as `IInboxDispatcher` |
-
-### `TransportInboxDispatcherOptions` (configured in `configure` callback)
-
-| Property | AMQP meaning |
-| --- | --- |
-| `DefaultDestination` | Exchange name (`""` = default direct exchange) |
-| `ResolveRoute` | Per-envelope routing key override |
-| `Persistent` | Durable delivery mode (default `true`) |
-| `Mandatory` | Fail when unroutable (default `false`) |
-
-Dispatch behavior is defined on `TransportInboxDispatcher.DispatchAsync` (see `dispatch.transport-core`).
+- AMQP queue consumption and accept semantics (handled by `ingress.amqp`).
+- Combining in-process and AMQP dispatch on the same inbox module.
+- Broker-side queue topology management beyond publishing to configured destination and route.
 
 ## Observability
 
-| Signal | Detail |
-| --- | --- |
-| `transport.publish` | Activity source `LiteBus.Transport`; tags destination (exchange), route (routing key), message id |
-| `litebus.transport.circuit_breaker.open` | Tag `litebus.transport.broker="amqp"`; tied to `AmqpConnectionManager` publish and connection paths |
-| `litebus.transport.circuit_breaker.failure_count` | Same broker tag; consecutive publish/connection failures |
-| `litebus.inbox.processor.dispatch_duration` | Wraps full dispatch including AMQP publish latency |
-| `litebus.inbox.processor.succeeded` / `failed` | Terminal processor outcomes after publish success or failure |
+| Signal | Name | Tags |
+| --- | --- | --- |
+| Activity | `transport.publish` | `messaging.destination.name`, `messaging.kafka.message_key` (route), `messaging.message.id` |
+| Counter | `litebus.transport.circuit_breaker.open` | `litebus.transport.broker=amqp` |
+| Counter | `litebus.transport.circuit_breaker.failure_count` | `litebus.transport.broker=amqp` |
+| Histogram | `litebus.inbox.processor.dispatch_duration` | processor tags |
+| Counters | `litebus.inbox.processor.succeeded` / `failed` / `dead_lettered` | processor tags |
 
-Register AMQP metrics via `AddLiteBusAmqpMetrics()` from `LiteBus.Transport.Amqp.Extensions.OpenTelemetry`.
-
-## Deep docs
-
-- [Architecture.md: Transport platform](../../Architecture.md#transport-platform)
-- [Integration-Tests.md](../../Integration-Tests.md) (AMQP sibling projects)
-- [Amqp-Transport.md](../../Amqp-Transport.md)
+Register transport signals with `AddLiteBusAmqpMetrics()` and processor signals with `AddLiteBusInboxMetrics()`.
 
 ## Test coverage
 
-### `UseAmqpDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Amqp/`) |
 
-### `TransportInboxDispatcher.DispatchAsync` (AMQP broker)
+### Untested
 
-| Test method | Project | Fixture |
-| --- | --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | RabbitMQ and LavinMQ subclasses |
-| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | PostgreSQL + RabbitMQ |
-
-**Untested:** AMQP unreachable broker and circuit-breaker failure in broker-specific dispatch integration tests; custom `ResolveRoute` beyond contract-name default; `Persistent`/`Mandatory` flag combinations.
+- Explicit inbox dispatch failure path when broker is unreachable.
+- `Mandatory = true` unroutable publish behavior in integration tests.
+- Custom route resolver and tenant routing strategy branches.
 
 ### Out-of-scope
 
-- Consuming from AMQP queues (`ingress.inbox.amqp` on workers)
-- Combining `UseInProcessDispatch` and `UseAmqpDispatch` on the same inbox module
+- Queue consumer ack and retry semantics.
+- Exchange and binding provisioning lifecycle.
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+- [AMQP transport guide](../../Amqp-Transport.md)
+- [Integration test guide](../../Integration-Tests.md)

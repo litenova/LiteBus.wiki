@@ -1,18 +1,21 @@
 # Processor and dispatcher coupling
 
-## analyzers.processor-dispatcher-coupling
+## Header
 
 - **ID**: `analyzers.processor-dispatcher-coupling`
-- **Name**: Processor requires dispatcher registration
-- **Diagnostic**: LB1014 (Error)
+- **Diagnostic**: `LB1014` (Error)
 - **Maturity**: GA
-- **Summary**: Reports when inbox or outbox module configuration enables the background processor without registering a dispatcher in the same scope.
+- **Summary**: Reports inbox or outbox module configuration that enables processor background execution without dispatcher registration in the same configuration scope.
 
-### What it does
+## Trigger conditions
 
-When `EnableInboxProcessor()` or `EnableOutboxProcessor()` is invoked on the respective module builder, the analyzer checks the enclosing configuration scope for a dispatcher registration call. If none is found, reports an error at the enablement call.
+`LB1014` reports when:
 
-Recognized dispatcher registrations include:
+- Invocation is `EnableInboxProcessor()` on `InboxModuleBuilder`, or
+- Invocation is `EnableOutboxProcessor()` on `OutboxModuleBuilder`,
+- and no dispatcher registration call is discovered in the same enclosing scope (anonymous callback, method, or constructor).
+
+Recognized dispatcher registrations:
 
 - `UseInProcessDispatch`
 - `UseAmqpDispatch`
@@ -22,67 +25,69 @@ Recognized dispatcher registrations include:
 - `UseKafkaDispatch`
 - `RegisterDispatcher`
 
-Extension methods must target `InboxModuleBuilder` or `OutboxModuleBuilder` (or named equivalents in `LiteBus.Inbox.Abstractions` / `LiteBus.Outbox.Abstractions`).
+Dispatcher calls are recognized for direct builder methods and extension methods targeting inbox or outbox module builders.
 
-### Public surface
+## Bad example
 
-| Field | Value |
-| --- | --- |
-| Diagnostic ID | LB1014 |
-| Title | Processor enabled without dispatcher |
-| Severity | Error |
-| Category | LiteBus.Configuration |
-| Timing | Invocation (syntax node) |
+```csharp
+namespace LiteBus.Inbox.Abstractions;
 
-**Triggers when** `EnableInboxProcessor()` or `EnableOutboxProcessor()` is invoked and no dispatcher registration (`UseInProcessDispatch`, broker `Use*Dispatch`, or `RegisterDispatcher`) appears in the same syntactic configuration scope.
+public sealed class InboxModuleBuilder
+{
+    public InboxModuleBuilder EnableInboxProcessor() => this;
+    public InboxModuleBuilder RegisterDispatcher(object module) => this;
+}
 
-**Message:** `{0} enables the background processor but does not register a dispatcher in the same configuration scope. Call {2}, a broker-specific Use*Dispatch extension, or RegisterDispatcher before Enable{1}Processor.`
+public static class InboxConfiguration
+{
+    public static void Configure(InboxModuleBuilder inbox)
+        => inbox.EnableInboxProcessor();
+}
+```
 
-### Packages
+Expected diagnostic:
 
-- `LiteBus.Analyzers`
-- Dispatch packages at runtime (`LiteBus.Inbox.Dispatch.*`, `LiteBus.Outbox.Dispatch.*`)
+- `LB1014` on `EnableInboxProcessor()`.
 
-### Requires
+## Good example
 
-- `durable-core.inbox-processor` or `durable-core.outbox-processor`
-- `dispatch.inbox-dispatch` or `dispatch.outbox-dispatch`
+```csharp
+namespace LiteBus.Outbox.Abstractions;
 
-### Invariants
+public sealed class OutboxModuleBuilder
+{
+    public OutboxModuleBuilder EnableOutboxProcessor() => this;
+    public OutboxModuleBuilder UseInProcessDispatch() => this;
+}
 
-- A running inbox or outbox processor must have a dispatcher registered to execute or publish leased messages.
+public static class OutboxConfiguration
+{
+    public static void Configure(OutboxModuleBuilder outbox)
+    {
+        outbox.UseInProcessDispatch();
+        outbox.EnableOutboxProcessor();
+    }
+}
+```
 
-### Out-of-scope
+## Suppression guidance
 
-- Does not verify dispatcher broker connectivity or credentials.
-- Dispatcher registered in a different module callback or separate method may not satisfy the syntactic scope check.
-- Does not warn when processor is disabled.
+- Prefer registering dispatcher in the same callback where processor is enabled.
+- If dispatcher registration is intentionally split to another method, keep a narrow suppression at processor enablement call and document the paired registration.
+- Do not suppress for missing dispatch modules, processor execution without dispatcher is invalid at runtime.
 
-### Observability
+## Test coverage
 
-Build output only. No runtime telemetry. LB1014 appears in the IDE error list and `dotnet build` output under category `LiteBus.Configuration`.
-
-### Test coverage
-
-Source: `tests/LiteBus.Analyzers.Tests/ProcessorEnabledWithoutDispatcherAnalyzerTests.cs`
-
-#### Covered
+Source: `tests/LiteBus.Analyzers.UnitTests/ProcessorEnabledWithoutDispatcherAnalyzerTests.cs`
 
 | Test method | Verifies |
 | --- | --- |
-| `InboxProcessorWithoutDispatcher_ProducesDiagnostic` | `EnableInboxProcessor()` without dispatcher in scope reports LB1014 |
-| `InboxProcessorWithDispatcher_ProducesNoDiagnostic` | `RegisterDispatcher` in the same scope before enablement passes |
-| `InboxProcessorWithUseInProcessDispatch_ProducesNoDiagnostic` | `UseInProcessDispatch` in the same scope before inbox enablement passes |
-| `OutboxProcessorWithoutDispatcher_ProducesDiagnostic` | `EnableOutboxProcessor()` without dispatcher in scope reports LB1014 |
-| `OutboxProcessorWithUseInProcessDispatch_ProducesNoDiagnostic` | `UseInProcessDispatch` in the same scope before outbox enablement passes |
+| `InboxProcessorWithoutDispatcher_ProducesDiagnostic` | Missing inbox dispatcher reports `LB1014` |
+| `InboxProcessorWithDispatcher_ProducesNoDiagnostic` | `RegisterDispatcher` in same scope satisfies rule |
+| `InboxProcessorWithUseInProcessDispatch_ProducesNoDiagnostic` | `UseInProcessDispatch` in same scope satisfies rule |
+| `OutboxProcessorWithoutDispatcher_ProducesDiagnostic` | Missing outbox dispatcher reports `LB1014` |
+| `OutboxProcessorWithUseInProcessDispatch_ProducesNoDiagnostic` | Outbox `UseInProcessDispatch` in same scope satisfies rule |
 
-#### Untested
+Untested in this suite:
 
-- Broker-specific `UseAmqpDispatch`, `UseKafkaDispatch`, and other named dispatch extensions (recognized by analyzer; only `UseInProcessDispatch` and `RegisterDispatcher` have fixtures).
-- Processor disabled with no dispatcher (pass path; out of scope by design).
-
-### Deep docs
-
-- [Analyzers.md](../../Analyzers.md)
-- [Hosted-services.md](../../Hosted-services.md)
-- [Architecture.md](../../Architecture.md) (processor pipeline)
+- Broker-specific dispatcher registrations (`UseAmqpDispatch`, `UseKafkaDispatch`, `UseAwsSqsDispatch`, `UseAzureServiceBusDispatch`, `UseInMemoryDispatch`) are recognized by analyzer logic, but no dedicated fixtures exist yet.

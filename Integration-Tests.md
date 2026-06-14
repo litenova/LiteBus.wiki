@@ -225,7 +225,7 @@ Ingress tests run production `TransportInboxIngressConsumer` and `InboxProcessor
 | `Dispatch/Outbox/Kafka/` | `KafkaOutboxDispatchIntegrationTests` | Outbox dispatch; contract-name route fallback |
 | | `KafkaDispatchFailureIntegrationTests` | Unreachable broker; circuit breaker |
 
-Header edge cases, duplicate MessageId idempotency, and requeue-on-failure are covered in `Ingress/InMemory/` (and AWS for requeue). The Kafka Docker suite focuses on broker intake, end-to-end flow, dispatch/outbox wire shape, and transport seek behavior.
+Header edge cases, duplicate MessageId idempotency, and full requeue on/off are covered in `Ingress/InMemory/` and `Ingress/AwsSqs/`. The Kafka Docker suite adds end-to-end flow, failure paths, and `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` (partial requeue-enabled redelivery via seek).
 
 #### AWS SQS (`Ingress/AwsSqs/`, `Dispatch/Inbox/AwsSqs/`, `Dispatch/Outbox/AwsSqs/`)
 
@@ -246,6 +246,7 @@ Header edge cases, duplicate MessageId idempotency, and requeue-on-failure are c
 |------------|-----------|
 | `AzureServiceBusInboxIngressEndToEndIntegrationTests` | Emulator ingress E2E |
 | `AzureServiceBusInboxIngressFailureIntegrationTests` | Unknown contract, invalid JSON, store full |
+| `AzureServiceBusIngressRequeueBehaviorIntegrationTests` | Requeue enabled (transient store failure via `FlakyInbox`) |
 | `AzureServiceBusInboxDispatchIntegrationTests` | Inbox dispatch with full LiteBus headers |
 | `AzureServiceBusOutboxDispatchIntegrationTests` | Outbox dispatch; contract-name route fallback |
 | `AzureServiceBusOptionalIntegrationTests` | **Live namespace only** when env vars set; skips otherwise |
@@ -269,15 +270,23 @@ Other failures honor `RequeueOnFailure` (default `true`). Unit reference: `LiteB
 
 ### Coverage matrix (ingress)
 
+Legend: **yes** = broker Docker/emulator integration test; **partial** = subset of scenarios or covered via another project; **—** = no broker-specific test (see InMemory for shared ingress behavior).
+
 | Scenario | InMemory | Kafka | AWS | Azure | AMQP |
 |----------|:--------:|:-----:|:---:|:-----:|:----:|
 | Happy-path E2E | yes | yes | yes | yes | yes |
 | Unknown contract | yes | yes | yes | yes | yes |
 | Invalid JSON | yes | yes | yes | yes | yes |
 | Store full | yes | yes | yes | yes | yes |
-| Duplicate MessageId | yes | — | yes | — | yes (PG+AMQP) |
-| Header edge cases | yes | — | partial | — | unit |
-| Requeue on/off | yes | — | yes | — | — |
+| Duplicate MessageId | yes | — | yes | — | partial |
+| Header edge cases | yes | — | partial | — | partial |
+| Requeue on/off | yes | partial | yes | partial | partial |
+
+**Duplicate MessageId:** AMQP **partial** = `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` in `LiteBus.Storage.IntegrationTests` (PostgreSQL + AMQP reliable-messaging chain), not a dedicated ingress-only idempotency test.
+
+**Header edge cases:** AWS **partial** = missing contract name, wrong version, invalid MessageId (not missing contract version or wrong CLR shape). AMQP **partial** = `LiteBus.Inbox.UnitTests/Ingress/Amqp/` handler mapping plus failure nack paths in `Ingress/Amqp/` (no dedicated header matrix on RabbitMQ).
+
+**Requeue on/off:** **partial** = requeue **enabled** only (`RequeueEnabled_WithTransientStoreFailure…` or Kafka seek redelivery). Full on/off pairs exist for InMemory and AWS only.
 
 ### Coverage matrix (dispatch)
 
@@ -397,7 +406,7 @@ AMQP coverage spans two projects: low-level wire protocol in `LiteBus.Transport.
 | `AmqpInboxIngressEndToEndTests` | RabbitMQ and LavinMQ → accept → process → dispatch |
 | `AmqpInboxIngressFailureTests` | Unknown contract, invalid JSON, store full → nack without requeue |
 | `AmqpInboxIngressBatchIntegrationTests` | Batch accept at prefetch threshold and `BatchMaxWait` |
-| `AmqpIngressRequeueBehaviorIntegrationTests` | `RequeueOnFailure` on/off with transient failures |
+| `AmqpIngressRequeueBehaviorIntegrationTests` | Requeue enabled (transient store failure via `FlakyInbox`) |
 
 ### `LiteBus.Durable.IntegrationTests` — AMQP inbox dispatch (`Dispatch/Inbox/Amqp/`)
 
@@ -531,7 +540,7 @@ dotnet test LiteBus.slnx --filter "Category=TransportAzure"
 - **Benchmarks** (`benchmarks/`): performance, not correctness contracts.
 - **Samples** (`samples/`): manual smoke, not automated integration proof.
 - **Production Azure Service Bus** as the default CI path: CI uses the emulator; live namespace is opt-in.
-- **Every broker on every scenario:** see the ingress/dispatch matrices above for intentional gaps (for example Azure duplicate MessageId ingress, Kafka requeue behavior).
+- **Every broker on every scenario:** see the ingress/dispatch matrices above for intentional gaps (for example Azure duplicate MessageId and header edge cases on emulator, Kafka full requeue on/off, AMQP requeue disabled drain).
 
 ---
 

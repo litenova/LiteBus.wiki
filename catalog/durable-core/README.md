@@ -12,7 +12,7 @@ LiteBus durable messaging persists commands and events before execution or publi
 | **Observability** | Per-instrument detail: name, kind, when emitted, tags, enablement, operational notes |
 | **Test coverage** | One block per automated test method (use case, kind, description, behavior, outcome, remarks); untested and out-of-scope gaps remain as tables |
 
-**Test coverage research:** Tests under `tests/LiteBus.Inbox*`, `tests/LiteBus.Outbox*`, `tests/LiteBus.Enterprise*`, `tests/LiteBus.Storage*`, and `tests/LiteBus.Inbox.Dispatch.*, tests/LiteBus.Outbox.Dispatch.*, tests/LiteBus.Inbox.Ingress.*`.
+**Test coverage research:** Tests under `tests/LiteBus.Inbox.UnitTests`, `tests/LiteBus.Outbox.UnitTests`, `tests/LiteBus.Durable.IntegrationTests` (`Ingress/`, `Dispatch/`, `Registration/`), `tests/LiteBus.Enterprise*`, and `tests/LiteBus.Storage*`.
 
 **Maturity legend**
 
@@ -42,7 +42,7 @@ LiteBus durable messaging persists commands and events before execution or publi
 | [durable-core.scheduling-metadata](scheduling-metadata.md) | Scheduling and visibility metadata | GA |
 | [durable-core.durable-storage](durable-storage.md) | Durable storage | GA |
 | [durable-core.durable-dispatch](durable-dispatch.md) | Durable dispatch | GA |
-| [durable-core.inbox-ingress](inbox-ingress.md) | Inbox ingress | GA (AMQP); Beta (Kafka, SQS, Azure) |
+| [durable-core.inbox-ingress](inbox-ingress.md) | Inbox ingress | GA (AMQP); Beta (Kafka, AWS SQS, Azure Service Bus) |
 | [durable-core.operations-management](operations-management.md) | Operations and management | GA |
 | [durable-core.payload-encryption](payload-encryption.md) | Payload encryption at rest | GA |
 | [durable-core.tenant-scoping](tenant-scoping.md) | Tenant scoping | GA |

@@ -1,6 +1,122 @@
 # Processor envelope hooks
 
 **ID:** `durable-core.processor-hooks`  
+**Maturity:** GA / Extension (Saga)
+
+## Summary
+
+Run custom logic before and after durable dispatch for each leased envelope, with configurable failure policy for post-dispatch hook errors.
+
+## What it does
+
+Processors resolve registered `IProcessorEnvelopeHook` implementations and invoke `BeforeDispatchAsync`, optional `PrepareDispatchScopeAsync`, and `AfterDispatchAsync` around each dispatcher invocation. Hook failures before dispatch fail the attempt. Hook failures after dispatch follow `ProcessorHookFailurePolicy`.
+
+## Public surface
+
+### Consumer contracts
+
+- **`IProcessorEnvelopeHook`**: Axis-neutral hook contract.
+- **`IProcessorEnvelope`**: Hook view over durable envelope metadata.
+- **`ProcessorHookFailurePolicy`**: `DeadLetter` or `CompleteDespiteHookFailure`.
+- **`ProcessorOptions.HookFailurePolicy`**: Per-axis hook failure behavior.
+
+### Invocation
+
+- Hooks run in registration order per envelope.
+- `BeforeDispatchAsync` executes before dispatch.
+- `PrepareDispatchScopeAsync` can re-establish hook-owned state before dispatch.
+- `AfterDispatchAsync` executes after successful dispatch and before terminal persist.
+
+### Registration
+
+- Register hooks through DI as `IProcessorEnvelopeHook` implementations.
+- Inbox and outbox processors consume hooks automatically from DI.
+- Outbox dispatch modules apply default hook-failure policy unless overridden with explicit `UseProcessorOptions(...)`.
+
+### Configuration
+
+- `DeadLetter`: post-dispatch hook failure moves message to dead letter.
+- `CompleteDespiteHookFailure`: post-dispatch hook failure is logged and successful dispatch outcome is persisted.
+- Inbox defaults to `DeadLetter`.
+- Outbox defaults depend on dispatcher module (transport often defaults to `CompleteDespiteHookFailure`, in-process to `DeadLetter`).
+
+### Extension points
+
+- Saga integration registers a hook via `EnableSaga(...)` on inbox module builder.
+- Additional cross-cutting hooks can implement audit, state hydration, or policy checks.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Orchestration.Abstractions` | Hook and envelope contracts |
+| `LiteBus.Messaging.Abstractions` | Hook failure policy enum |
+| `LiteBus.Inbox`, `LiteBus.Outbox` | Hook runners and processor integration |
+| `LiteBus.Saga` | Extension-tier saga hook implementation |
+| `LiteBus.Saga.InboxIntegration` | Saga registration extensions |
+
+## Requires
+
+- Processor enabled for hook execution.
+- Hook implementations registered in DI.
+- Envelope metadata contract compatibility with hook logic.
+
+## Invariants
+
+- Hooks run per envelope, not per processor pass.
+- Post-dispatch hooks run before terminal persist while lease is still active.
+- Hook behavior does not bypass lease ownership checks during terminal persist.
+
+## Non-goals
+
+- Arbitrary mutation of persisted payload bytes after dispatch.
+- Global transactional guarantee between hook side effects and external broker acknowledgments.
+- Reordering of dispatcher and hook execution phases.
+
+## Observability
+
+No hook-specific meter exists.
+
+### Hook failure signals
+
+- **Kind**: Logs + processor counters
+- **When emitted**: Hook throws before or after dispatch
+- **Operational note**: Correlate hook errors with `failed` and `dead_lettered` counter spikes
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+- [Architecture](../../Architecture.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Saga.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+
+### Covered use cases
+
+- Before and after hook invocation order around dispatch.
+- Dead-letter behavior when post-dispatch hook fails under `DeadLetter` policy.
+- Complete-despite behavior under `CompleteDespiteHookFailure` policy.
+- Saga hook registration through `EnableSaga(...)` and inbox integration.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Multiple independent hook implementations with complex state handoff | Yes | Baseline ordering and failure cases covered; composite scenario matrix is limited | Unit | Low |
+
+### Out-of-scope use cases
+
+- Hook orchestration as a general workflow engine.
+# Processor envelope hooks
+
+**ID:** `durable-core.processor-hooks`  
 **Maturity:** GA (hooks); Extension (Saga integration)
 
 ## Summary

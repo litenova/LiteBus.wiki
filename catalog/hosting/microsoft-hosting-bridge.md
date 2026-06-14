@@ -3,6 +3,104 @@
 ## Header
 
 - **ID**: `hosting.microsoft-hosting-bridge`
+- **Name**: Microsoft hosting bridge
+- **Maturity**: GA
+- **Summary**: Maps manifest task/check descriptors to Microsoft DI registrations and one orchestrator `IHostedService`.
+
+## What it does
+
+The Microsoft hosting bridge has two extension points:
+
+- `RegisterDiagnosticChecks(...)`: registers each diagnostic check type as singleton.
+- `RegisterBackgroundServices(...)`: registers startup tasks, background services, `BackgroundServiceHostedServiceIndex`, and one orchestrator `IHostedService`.
+
+It deduplicates implementation types while preserving first-seen order.
+
+## Public surface
+
+### Registration
+
+- `IServiceCollection RegisterDiagnosticChecks(IReadOnlyList<DiagnosticCheckDescriptor>)`
+- `IServiceCollection RegisterBackgroundServices(IReadOnlyList<Type> startupTasks, IReadOnlyList<Type> backgroundServices)`
+- `IHostedService GetHostedServiceForBackgroundService<TBackgroundService>()` (manual adapter lookup for tests)
+
+### Extension points
+
+- `BackgroundServiceHostedServiceIndex` provides lookup for hosted wrapper of one background type.
+
+## Packages
+
+- `LiteBus.Runtime.Extensions.Microsoft.Hosting`
+
+## Requires
+
+- `hosting.host-manifest`
+- `hosting.generic-host-orchestrator`
+
+## Invariants
+
+- No registration occurs when both startup and background lists are empty.
+- Duplicate implementation types are skipped after first registration.
+- One orchestrator hosted service is registered for all LiteBus loops.
+
+## Non-goals
+
+- Registering framework-agnostic probes outside DI.
+- Hosting bridge for non-Microsoft DI containers.
+
+## Observability
+
+No bridge-specific metrics. Operational behavior is reflected by hosted workloads and diagnostic endpoints.
+
+## Test coverage
+
+### Covered use cases
+
+#### `MicrosoftBackgroundServiceHostingExtensionsTests.RegisterBackgroundServices_WhenImplementationTypeRepeated_ShouldRegisterSingleHostedService`
+
+- **Use case**: type deduplication in bridge registration
+- **Test kind**: Unit
+- **Description**: registers repeated background type
+- **Behavior**: inspects service descriptors
+- **Expected outcome**: one hosted service and one background implementation registration
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/MicrosoftBackgroundServiceHostingExtensionsTests.cs`
+
+#### `MicrosoftBackgroundServiceHostingExtensionsTests.RegisterBackgroundServices_WhenServicesNull_ShouldThrow`
+
+- **Use case**: null guard for service collection
+- **Test kind**: Unit
+- **Description**: invokes extension with null services
+- **Behavior**: registration call
+- **Expected outcome**: argument null exception
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/MicrosoftBackgroundServiceHostingExtensionsTests.cs`
+
+#### `MicrosoftBackgroundServiceHostingExtensionsTests.RegisterBackgroundServices_ShouldExecuteUnderlyingBackgroundService`
+
+- **Use case**: hosted bridge executes resolved LiteBus loop
+- **Test kind**: Unit
+- **Description**: builds provider with one background service through bridge
+- **Behavior**: starts and stops hosted services
+- **Expected outcome**: loop execute count increases
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/MicrosoftBackgroundServiceHostingExtensionsTests.cs`
+
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| `GetHostedServiceForBackgroundService<T>()` extension behavior in dedicated tests | Low | Index wiring is exercised indirectly by execution tests. |
+
+### Out-of-scope use cases
+
+- ASP.NET authorization and endpoint policies.
+
+## Deep docs
+
+- [Hosted services](../../Hosted-services.md)
+# Microsoft DI hosting bridge
+
+## Header
+
+- **ID**: `hosting.microsoft-hosting-bridge`
 - **Name**: Microsoft DI hosting bridge
 - **Maturity**: GA
 - **Summary**: Maps manifest startup tasks, background services, and diagnostic probes onto `IServiceCollection` and a single orchestrator `IHostedService`.

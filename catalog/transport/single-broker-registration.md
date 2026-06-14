@@ -1,79 +1,76 @@
-# transport.single-broker-registration
-
-- **ID**: `transport.single-broker-registration`
-- **Name**: Single broker registration
-- **Maturity**: GA
-- **Summary**: Enforces at most one `IMessageTransport` implementation registered per LiteBus module configuration.
-
-## What it does
-
-Each broker transport module calls `TransportModuleRegistration.EnsureTransportNotRegistered` at the start of `Build`. If `IMessageTransport` is already registered, registration throws `TransportAlreadyRegisteredException` naming the conflicting module. This guard keeps publish and consume implementations paired to one broker SDK graph per process.
-
-Dispatch and ingress extensions register the matching transport module when `IMessageConsumer` is not already present. Applications that register transport explicitly must do so before a second adapter is attempted.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `TransportModuleRegistration.EnsureTransportNotRegistered(configuration, moduleName)` | Compose-time guard |
-| `TransportAlreadyRegisteredException` | Thrown when a second transport module registers |
-| `AmqpTransportModule` | AMQP adapter module |
-| `KafkaTransportModule` | Kafka adapter module |
-| `AzureServiceBusTransportModule` | Azure Service Bus adapter module |
-| `AwsSqsTransportModule` | AWS SQS adapter module |
-| `InMemoryTransportModule` | In-memory adapter module |
-
-## Packages
-
-- `LiteBus.Transport` (guard)
-- Each `LiteBus.Transport.*` adapter module
-
-## Requires
-
-- `runtime.module-configuration` (outside this axis)
-
-## Invariants
-
-- Exactly one broker adapter per process is supported; mixing AMQP publish with Kafka consume in one host is rejected at compose time.
-- Metrics registration uses a context marker so observable metrics register once even when dispatch and ingress both touch transport.
-
-## Non-goals
-
-- Multi-broker routing within one process.
-- Dynamic hot-swap of broker adapter without rebuilding the module registry.
-- Transport kind enum or meta-package that references every broker SDK.
-
-## Observability
-
-- None specific to the registration guard.
-- The surviving broker module registers circuit breaker metrics with one `litebus.transport.broker` tag value.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.Kafka.UnitTests` |
-| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
-
-### Untested
-
-- `TransportAlreadyRegisteredException` message content naming both modules for AMQP as second registrant.
-- Duplicate registration when `IMessageConsumer` exists but `IMessageTransport` does not (partial registration edge case).
-
-### Out-of-scope
-
-- Multi-broker routing within one process.
-- Dynamic hot-swap of broker adapter without rebuilding the module registry.
-- Transport kind enum or meta-package that references every broker SDK.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (Register one transport module per process)
-- [Dependency-Graph.md](../../Dependency-Graph.md) (Granular opt-in packages)
-- [AGENTS.md](../../../AGENTS.md) (Granular opt-in packages)
+# transport.single-broker-registration
+
+- **ID**: `transport.single-broker-registration`
+- **Name**: Single broker registration
+- **Maturity**: GA
+- **Summary**: Compose-time guard that blocks registering a second transport adapter in the same module configuration.
+
+## What it does
+
+Every transport module calls `TransportModuleRegistration.EnsureTransportNotRegistered(...)` during `Build`. The guard scans dependency registrations for existing `IMessageTransport`. If present, it throws `TransportAlreadyRegisteredException`.
+
+This rule keeps publisher and consumer runtime behavior aligned to one broker SDK graph and one breaker identity in a process.
+
+## Public surface
+
+| API | Role |
+| --- | --- |
+| `TransportModuleRegistration.EnsureTransportNotRegistered(IModuleConfiguration, string)` | Duplicate registration guard |
+| `TransportAlreadyRegisteredException` | Guard failure exception |
+| `TransportAlreadyRegisteredException.ModuleName` | Module that attempted duplicate registration |
+
+## Packages
+
+- `LiteBus.Transport` (guard and exception)
+- `LiteBus.Transport.*` modules (call sites)
+
+## Requires
+
+- `runtime.module-configuration`
+- `transport.publish-consume-contracts`
+
+## Invariants
+
+- Exactly one `IMessageTransport` implementation per process.
+- Error message states duplicate module cannot replace active transport registration.
+- Metric registration stays single-tagged because only one adapter survives compose.
+
+## Non-goals
+
+- Dynamic multi-broker routing in one host.
+- Runtime broker hot swap without rebuild.
+- Meta registration API that pulls all broker adapters into one package graph.
+
+## Observability
+
+- No dedicated metrics for guard execution.
+- Indirect effect: only one broker tag value exists on shared transport metrics.
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.UnitTests` (`AzureServiceBus/`) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+
+### Untested
+
+- Explicit assertion of `TransportAlreadyRegisteredException.ModuleName` and message text.
+- Duplicate registration path where consumer is present but `IMessageTransport` registration is partial.
+
+### Out-of-scope
+
+- Multi-broker fan-out in one process.
+- Runtime adapter replacement.
+
+## Deep docs
+
+- [Architecture.md](../../Architecture.md)
+- [Dependency-Graph.md](../../Dependency-Graph.md)
+- [AGENTS.md](../../../AGENTS.md)

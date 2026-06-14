@@ -38,14 +38,40 @@ The extension registers `TransportInboxDispatchModule` with `AzureServiceBusTran
 
 ## Public surface
 
-### `InboxModuleBuilder.UseAzureServiceBusDispatch(Action<TransportInboxDispatcherOptions>, AzureServiceBusTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseAzureServiceBusDispatch(
+            options =>
+            {
+                options.DefaultDestination = "commands";
+                options.ResolveRoute = envelope => envelope.ContractName;
+            },
+            new AzureServiceBusTransportOptions
+            {
+                ConnectionString = "<namespace-connection-string>",
+                ClientId = "orders-dispatcher"
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Inbox.Dispatch.AzureServiceBus` |
-| Registers | `TransportInboxDispatchModule` + `AzureServiceBusTransportModule` |
-| `DefaultDestination` | Queue or topic name |
-| Route | Service Bus subject (contract name default) |
+| `InboxModuleBuilder.UseAzureServiceBusDispatch(Action<TransportInboxDispatcherOptions>, AzureServiceBusTransportOptions)` | Registers inbox transport dispatcher with Azure Service Bus transport module |
+| `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)` | Shared publish flow for inbox leases |
+
+`AzureServiceBusTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `ConnectionString` | required | Service Bus namespace connection |
+| `ClientId` | `null` | SDK client identifier |
+| `ConsumerErrorRetryInterval` | `00:00:05` | Base delay for consumer restart |
+| `ConsumerErrorRetryMaxInterval` | `00:01:00` | Max restart delay for repeated errors |
 
 ## Observability
 
@@ -65,20 +91,19 @@ Optional live-namespace tests in `AzureServiceBusOptionalIntegrationTests` when 
 
 ## Test coverage
 
-### `UseAzureServiceBusDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AzureServiceBus/`) (emulator) |
+| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) (optional live namespace) |
 
-### `TransportInboxDispatcher.DispatchAsync` (Service Bus)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Dispatch.AzureServiceBus.IntegrationTests` (emulator) |
-| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Inbox.Dispatch.AzureServiceBus.IntegrationTests` (optional live namespace) |
-
-**Untested:** Unreachable namespace and circuit-breaker open in Azure dispatch integration tests; dispatch failure retry scheduling with emulator only; `ITenantRoutingStrategy` for Azure.
+- Dispatch failure path with unreachable namespace in dispatch-specific suite.
+- Circuit-breaker-open behavior for inbox Azure dispatch.
+- Tenant routing strategy override coverage.
 
 ### Out-of-scope
 

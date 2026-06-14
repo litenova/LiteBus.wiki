@@ -38,12 +38,25 @@
 
 ## Public surface
 
-### `OutboxModuleBuilder.UseInMemoryDispatch(Action<TransportOutboxDispatcherOptions>? configure = null)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseInMemoryDispatch(options =>
+        {
+            options.DefaultDestination = "orders.events";
+        });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Outbox.Dispatch.InMemory` |
-| Registers | `TransportOutboxDispatchModule` + `InMemoryTransportModule` |
+| `OutboxModuleBuilder.UseInMemoryDispatch(Action<TransportOutboxDispatcherOptions>? configure = null)` | Registers outbox transport dispatcher and in-memory transport |
+| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | Defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Shared outbox publish flow over in-process channel transport |
 
 ## Observability
 
@@ -62,21 +75,20 @@
 
 ## Test coverage
 
-### `UseInMemoryDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
+| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
 
-### `TransportOutboxDispatcher.DispatchAsync` (InMemory)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-
-**Untested:** Two logical services with outbox on A and inbox ingress on B (covered in ingress suites); hook failure with `CompleteDespiteHookFailure` under InMemory publish.
+- Hook failure path with `CompleteDespiteHookFailure`.
+- Tenant routing strategy and route resolver overrides.
+- Cross-process outbox to inbox topology (adapter is in-process only).
 
 ### Out-of-scope
 

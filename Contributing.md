@@ -46,7 +46,7 @@ Match the existing style: indent summary text with four spaces after the opening
 
 ## Changelog
 
-Update `Changelog.md` under `v5.0.0` when public API or documented behavior changes. Docs-only changes that do not alter behavior do not need a changelog entry.
+Update `Changelog.md` under `## Unreleased` (or the current release section after a tag) when public API or documented behavior changes. Docs-only changes that do not alter behavior do not need a changelog entry.
 
 ## Pull request expectations
 

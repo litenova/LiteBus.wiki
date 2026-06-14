@@ -1,126 +1,112 @@
-# transport.circuit-breaker
-
-- **ID**: `transport.circuit-breaker`
-- **Name**: Transport circuit breaker
-- **Maturity**: GA
-- **Summary**: Shared consecutive-failure counter that temporarily blocks publish and connection-open paths when broker connectivity fails repeatedly.
-
-## What it does
-
-`ITransportCircuitBreaker` tracks consecutive failures against configurable threshold and break duration. When open, `ThrowIfOpen` raises `TransportCircuitBreakerOpenException` before new publish or connection attempts. Successful operations call `RecordSuccess` and reset the counter. `TransportPublishFailurePolicy` decides whether an exception counts (caller cancellation does not).
-
-Each broker module registers a singleton breaker instance. AMQP ties the breaker to `AmqpConnectionManager` publish and open paths. InMemory registers a standalone `TransportCircuitBreaker`. Breaker state feeds observable metrics tagged by broker identity.
-
-Circuit breaker scope is publish- and connection-centric. Consumer receive loops generally do not increment the breaker on handler failures; they rely on ack/requeue semantics instead.
-
-## Public surface
-
-| Type | Member | Role |
-| --- | --- | --- |
-| `ITransportCircuitBreaker` | `IsOpen` | Whether the circuit currently rejects operations |
-| `ITransportCircuitBreaker` | `FailureCount` | Consecutive failures while closed, or threshold while open |
-| `ITransportCircuitBreaker` | `ThrowIfOpen()` | Fail fast when the circuit is open |
-| `ITransportCircuitBreaker` | `RecordSuccess()` | Reset failures and close the circuit |
-| `ITransportCircuitBreaker` | `RecordFailure()` | Increment failures; open when threshold reached |
-| `TransportCircuitBreaker` | (implementation) | Default breaker used by InMemory and AMQP |
-| `TransportCircuitBreakerOptions` | `FailureThreshold` | Failures required to open (disabled when `<= 0`) |
-| `TransportCircuitBreakerOptions` | `BreakDuration` | How long the circuit stays open (disabled when zero) |
-| `TransportPublishFailurePolicy` | `ShouldRecordFailure(Exception)` | Excludes `OperationCanceledException` |
-| `TransportPublishFailurePolicy` | `RecordFailureIfApplicable(...)` | Records only when policy allows |
-| `TransportCircuitBreakerOpenException` | | Thrown from `ThrowIfOpen` |
-| `AmqpCircuitBreakerOptions` | | AMQP-specific breaker settings on `AmqpConnectionOptions` |
-
-## Packages
-
-- `LiteBus.Transport`
-- Broker modules register breaker via `TransportMetricsRegistration` and adapter-specific wiring
-
-## Requires
-
-- `transport.single-broker-registration` (one breaker identity per process)
-- `transport.metrics` for observable gauges
-
-## Invariants
-
-- Breaker is disabled when `FailureThreshold <= 0` or `BreakDuration` is zero.
-- Open state expires after break duration; the next `ThrowIfOpen` closes and resets failures.
-- v6 breaking change: AMQP-specific meter names removed; use shared `litebus.transport.circuit_breaker.*` with broker tag.
-
-## Non-goals
-
-- Per-destination or per-queue breaker partitions.
-- Consumer-side breaker on message handler exceptions.
-- Automatic broker failover to a secondary region.
-
-## Observability
-
-Circuit breaker instrumentation uses meter `LiteBus.Transport` (`LiteBusTransportTelemetry.MeterName`). Register with `AddLiteBusTransportMetrics()` or the AMQP alias `AddLiteBusAmqpMetrics()`.
-
-### Public observable gauges (consumer contract)
-
-| Instrument | Constant | Type | Value | When read |
-| --- | --- | --- | --- | --- |
-| `litebus.transport.circuit_breaker.open` | `CircuitBreakerOpenInstrumentName` | Observable gauge (`int`) | `1` open, `0` closed | `TransportObservableMetrics` scrapes `ITransportCircuitBreaker.IsOpen` |
-| `litebus.transport.circuit_breaker.failure_count` | `CircuitBreakerFailureCountInstrumentName` | Observable gauge (`long`) | Consecutive failures, or threshold while open | Scrapes `ITransportCircuitBreaker.FailureCount` |
-
-Both gauges include tag `litebus.transport.broker` (`BrokerTagName`) when `TransportBrokerIdentity` is registered:
-
-| Broker module | Tag value |
-| --- | --- |
-| `AmqpTransportModule` | `amqp` |
-| `KafkaTransportModule` | `kafka` |
-| `AwsSqsTransportModule` | `sqs` |
-| `AzureServiceBusTransportModule` | `azure_service_bus` |
-| `InMemoryTransportModule` | `inmemory` |
-
-Gauges emit no measurement when no `ITransportCircuitBreaker` is registered.
-
-### Internal counters and activity events (not public contract)
-
-`TransportCircuitBreakerTelemetry` records these on the same meter during state transitions. Names are stable in code but not exposed as public constants; treat renames as implementation detail unless promoted to `LiteBusTransportTelemetry`.
-
-| Instrument | Type | When incremented |
-| --- | --- | --- |
-| `litebus.transport.circuit_breaker.failure_recorded` | Counter | Each `RecordFailure()` while the circuit remains closed |
-| `litebus.transport.circuit_breaker.opened` | Counter | When consecutive failures reach `FailureThreshold` |
-
-When `Activity.Current` is set, the same transitions add activity events `litebus.transport.circuit_breaker.failure_recorded` (with tag `litebus.transport.circuit_breaker.failure_count`) and `litebus.transport.circuit_breaker.opened`.
-
-### Operational signals
-
-- Alert when `litebus.transport.circuit_breaker.open == 1` persists beyond one break duration (see [Hosted-services.md](../../Hosted-services.md)).
-- Rising `failure_count` before open indicates repeated publish or connection failures.
-- Dispatch integration tests assert dispatch skips publish when the breaker is open (`ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish`).
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `RecordFailure_until_threshold_ShouldOpenCircuitAndExposeFailureCount` | `LiteBus.Transport.Amqp.UnitTests` |
-| `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.Amqp.UnitTests` |
-| `GetConnectionAsync_WithUnreachableBroker_Throws` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAsync_WhenCancelled_ThrowsOperationCanceledException` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Composition.UnitTests` (AWS SQS, Kafka) |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Composition.UnitTests` (AWS SQS, Kafka) |
-
-### Untested
-
-- `litebus.transport.circuit_breaker.failure_recorded` and `litebus.transport.circuit_breaker.opened` counter increments.
-- Observable gauge scrape with `litebus.transport.broker` tag per adapter (AMQP, Azure Service Bus, InMemory).
-- `TransportPublishFailurePolicy` excluding cancellation in integration scenarios beyond AMQP publish cancel.
-- Break duration expiry and automatic half-open close via `ThrowIfOpen` on a live broker.
-- Circuit breaker open during AMQP ingress consume (publish/connection scope only).
-
-### Out-of-scope
-
-- Per-destination or per-queue breaker partitions.
-- Consumer-side breaker on message handler exceptions.
-- Automatic broker failover to a secondary region.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (OpenTelemetry metric catalog)
-- [Amqp-Transport.md](../../Amqp-Transport.md) (Operations: circuit breaker open)
-- [Hosted-services.md](../../Hosted-services.md) (alert on open > 1 minute)
+# transport.circuit-breaker
+
+- **ID**: `transport.circuit-breaker`
+- **Name**: Transport circuit breaker
+- **Maturity**: GA
+- **Summary**: Shared breaker that counts consecutive publish or connect failures and blocks new operations while open.
+
+## What it does
+
+`TransportCircuitBreaker` implements `ITransportCircuitBreaker` and is registered by transport modules. `RecordFailure` increments failure count and opens the breaker at threshold. `ThrowIfOpen` fails fast with `TransportCircuitBreakerOpenException` until break duration expires.
+
+`TransportPublishFailurePolicy` filters failures that should increment breaker state. Cancellation (`OperationCanceledException`) does not increment failures.
+
+## Public surface
+
+| Type | Member | Role |
+| --- | --- | --- |
+| `ITransportCircuitBreaker` | `IsOpen` | Open-state snapshot |
+| `ITransportCircuitBreaker` | `FailureCount` | Consecutive failure count |
+| `ITransportCircuitBreaker` | `ThrowIfOpen()` | Fail fast when circuit is open |
+| `ITransportCircuitBreaker` | `RecordFailure()` | Increment failure state |
+| `ITransportCircuitBreaker` | `RecordSuccess()` | Reset state to closed |
+| `TransportCircuitBreaker` | implementation | Default breaker |
+| `TransportCircuitBreakerOptions` | `FailureThreshold`, `BreakDuration` | Breaker tuning |
+| `TransportPublishFailurePolicy` | `ShouldRecordFailure(Exception)` | Failure classification |
+| `TransportCircuitBreakerOpenException` | exception type | Open-circuit failure |
+| `AmqpCircuitBreakerOptions` | AMQP option | AMQP-specific breaker options holder |
+
+## Packages
+
+- `LiteBus.Transport`
+- Adapter modules in `LiteBus.Transport.*`
+
+## Requires
+
+- `transport.metrics`
+- `transport.single-broker-registration`
+
+## Invariants
+
+- Breaker is disabled when `FailureThreshold <= 0` or `BreakDuration == TimeSpan.Zero`.
+- Open breaker auto-resets after break duration when checked through `ThrowIfOpen`.
+- Shared metric names remain on `LiteBusTransportTelemetry` constants.
+
+## Non-goals
+
+- Per-destination breaker partitioning.
+- Consumer handler failure budget policy.
+- Automatic secondary broker failover.
+
+## Observability
+
+### Public metrics contract
+
+| Instrument | Constant | Type | Value semantics |
+| --- | --- | --- | --- |
+| `litebus.transport.circuit_breaker.open` | `LiteBusTransportTelemetry.CircuitBreakerOpenInstrumentName` | Observable gauge (`int`) | `1` open, `0` closed |
+| `litebus.transport.circuit_breaker.failure_count` | `LiteBusTransportTelemetry.CircuitBreakerFailureCountInstrumentName` | Observable gauge (`long`) | Consecutive failures |
+
+Common meter and tag constants:
+
+| Constant | Value |
+| --- | --- |
+| `LiteBusTransportTelemetry.MeterName` | `LiteBus.Transport` |
+| `LiteBusTransportTelemetry.BrokerTagName` | `litebus.transport.broker` |
+
+Broker tag values set by module registration:
+
+| Module | Tag value |
+| --- | --- |
+| `AmqpTransportModule` | `amqp` |
+| `KafkaTransportModule` | `kafka` |
+| `AwsSqsTransportModule` | `sqs` |
+| `AzureServiceBusTransportModule` | `azure_service_bus` |
+| `InMemoryTransportModule` | `inmemory` |
+
+### Internal transition counters
+
+`TransportCircuitBreakerTelemetry` also records internal counters on the same meter:
+
+| Instrument | Type | Trigger |
+| --- | --- | --- |
+| `litebus.transport.circuit_breaker.failure_recorded` | Counter | each qualifying `RecordFailure` while closed |
+| `litebus.transport.circuit_breaker.opened` | Counter | state transition from closed to open |
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `RecordFailure_until_threshold_ShouldOpenCircuitAndExposeFailureCount` | `LiteBus.Transport.UnitTests` (`Amqp/`) |
+| `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.UnitTests` (`Amqp/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`, `Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`, `Dispatch/Outbox/AwsSqs/`) |
+
+### Untested
+
+- Counter export assertions for `failure_recorded` and `opened`.
+- Gauge scrape assertions by each broker tag value in integration hosts.
+- Break duration expiry behavior on live brokers.
+
+### Out-of-scope
+
+- Per-queue breaker instances.
+- Automatic broker failover.
+
+## Deep docs
+
+- [metrics.md](metrics.md)
+- [Architecture.md](../../Architecture.md)
+- [Amqp-Transport.md](../../Amqp-Transport.md)

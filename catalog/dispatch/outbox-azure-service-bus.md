@@ -38,12 +38,41 @@ Registers shared `TransportOutboxDispatcher` with Azure Service Bus transport. O
 
 ## Public surface
 
-### `OutboxModuleBuilder.UseAzureServiceBusDispatch(Action<TransportOutboxDispatcherOptions>, AzureServiceBusTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseAzureServiceBusDispatch(
+            options =>
+            {
+                options.DefaultDestination = "events";
+                options.ResolveRoute = envelope => envelope.Topic ?? envelope.ContractName;
+            },
+            new AzureServiceBusTransportOptions
+            {
+                ConnectionString = "<namespace-connection-string>",
+                ClientId = "billing-outbox"
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Outbox.Dispatch.AzureServiceBus` |
-| Registers | `TransportOutboxDispatchModule` + `AzureServiceBusTransportModule` |
+| `OutboxModuleBuilder.UseAzureServiceBusDispatch(Action<TransportOutboxDispatcherOptions>, AzureServiceBusTransportOptions)` | Registers outbox transport dispatcher and Azure Service Bus transport module |
+| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | Defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Publishes outbox envelope with canonical headers |
+
+`AzureServiceBusTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `ConnectionString` | required | Service Bus namespace connection |
+| `ClientId` | `null` | SDK client identifier |
+| `ConsumerErrorRetryInterval` | `00:00:05` | Base restart delay |
+| `ConsumerErrorRetryMaxInterval` | `00:01:00` | Max restart delay |
 
 ## Observability
 
@@ -61,20 +90,19 @@ Registers shared `TransportOutboxDispatcher` with Azure Service Bus transport. O
 
 ## Test coverage
 
-### `UseAzureServiceBusDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AzureServiceBus/`) (emulator) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AzureServiceBus/`) |
 
-### `TransportOutboxDispatcher.DispatchAsync` (Service Bus)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Outbox.Dispatch.AzureServiceBus.IntegrationTests` (emulator) |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.AzureServiceBus.IntegrationTests` |
-
-**Untested:** After-dispatch hook failure with `CompleteDespiteHookFailure`; unreachable namespace and circuit-breaker for outbox dispatch; Service Bus sessions or duplicate-detection configuration.
+- `CompleteDespiteHookFailure` path with after-dispatch hook failure.
+- Unreachable namespace and breaker-open dispatch behavior.
+- Session and duplicate detection interactions.
 
 ### Out-of-scope
 

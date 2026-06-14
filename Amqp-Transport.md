@@ -80,9 +80,9 @@ Handler exceptions propagate to ingress, which applies `RequeueOnFailure` throug
 
 | Scenario | Location |
 | --- | --- |
-| Publish/consume round-trip | `LiteBus.Transport.Amqp.IntegrationTests` |
-| Ingress end-to-end | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| Durable ingress matrix | `LiteBus.Composition.UnitTests` AMQP suites |
+| Publish/consume round-trip | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| Ingress end-to-end | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| PostgreSQL + AMQP reliable chain | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
 
 ## Related docs
 

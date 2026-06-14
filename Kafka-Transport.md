@@ -1,6 +1,6 @@
 # Kafka transport
 
-**Production tier: GA**
+**Production tier: GA** (transport platform and dispatch). **Kafka ingress is Beta**; see [v6 feature index](v6-Feature-Index.md).
 
 `LiteBus.Transport.Kafka` wraps Confluent.Kafka for publish and consume. Inbox and outbox adapters compose it independently; installing Kafka transport does not pull AMQP or AWS SDKs.
 
@@ -21,7 +21,7 @@ Add inbox/outbox core and storage packages as usual. See [Dependency graph](Depe
 builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
-    inbox.UsePostgreSqlStorage(connectionString);
+    inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
     inbox.UseInProcessDispatch();
 
     inbox.UseKafkaDispatch(kafka => kafka.UseOptions(new KafkaTransportOptions
@@ -80,9 +80,9 @@ Monitor consumer lag, seek retry rate, and inbox/outbox row counts. See [Product
 
 | Scenario | Location |
 | --- | --- |
-| Seek on `ReturnToQueueAsync` | `LiteBus.Transport.Kafka.UnitTests` |
-| Ingress transient failure redelivery | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` |
-| Ingress and dispatch round-trip | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests`, `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests`, `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
+| Seek on `ReturnToQueueAsync` | `LiteBus.Transport.UnitTests` |
+| Ingress transient failure redelivery | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| Ingress and dispatch round-trip | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`, `Dispatch/Inbox/Kafka/`, `Dispatch/Outbox/Kafka/`) |
 
 ## Related docs
 

@@ -15,33 +15,14 @@ Applications own state POCOs and completion rules; LiteBus does not generate sta
 
 ## Public surface
 
-### `SagaModuleBuilder.DefineState<TState>`
-
-Registers a state POCO for one stable saga definition identifier stored in durable rows. Chain inside `EnableSaga(configure => …)`.
-
-### `SagaModuleBuilder.MapContract`
-
-Maps one inbox message contract name to an existing saga definition id. Use when multiple commands share one saga instance row.
-
-### `SagaModuleBuilder.MapState<TState>`
-
-Sugar for single-contract workflows: registers state type and uses contract name as definition id. Equivalent to `DefineState<TState>(contractName)` without separate mapping.
-
-### `ISagaStateTypeRegistry.RegisterStateType<TState>`
-
-Runtime registry API (populated at module build from builder). Associates definition id with CLR state type.
-
-### `ISagaStateTypeRegistry.MapContract`
-
-Runtime contract-to-definition mapping. Contract names must match inbox contract registry entries.
-
-### `ISagaStateTypeRegistry.ResolveDefinitionId`
-
-Returns saga definition id for envelope `ContractName`, or null when unmapped (hook no-ops).
-
-### `ISagaStateTypeRegistry.ResolveStateType`
-
-Returns CLR state type for definition id, or null when unknown.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `SagaModuleBuilder.DefineState<TState>(...)` | `LiteBus.Saga` | Register stable saga definition id to CLR state type |
+| `SagaModuleBuilder.MapContract(...)` | `LiteBus.Saga` | Map one contract name to definition id |
+| `SagaModuleBuilder.MapState<TState>(...)` | `LiteBus.Saga` | Shortcut for single-contract workflow |
+| `ISagaStateTypeRegistry.RegisterStateType<TState>(...)` | `LiteBus.Saga.Abstractions` | Runtime definition-to-state registration API |
+| `ISagaStateTypeRegistry.ResolveDefinitionId(...)` | `LiteBus.Saga.Abstractions` | Resolve contract to definition id |
+| `ISagaStateTypeRegistry.ResolveStateType(...)` | `LiteBus.Saga.Abstractions` | Resolve definition id to CLR type |
 
 ## Packages
 
@@ -76,8 +57,9 @@ None at registration time. Misconfigured mappings surface at runtime as inactive
 
 ## Deep docs
 
-- [Saga — Registration](../../Saga.md)
-- [Saga — Options reference](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [inbox-integration](inbox-integration.md)
+- [correlation-and-tenancy](correlation-and-tenancy.md)
 
 ## Test coverage
 
@@ -90,7 +72,7 @@ None at registration time. Misconfigured mappings surface at runtime as inactive
 - **Description**: Direct `SagaStateTypeRegistry` with `RegisterStateType<OrderSagaState>("process-order")`.
 - **Behavior**: `ResolveDefinitionId` and `ResolveStateType` for `process-order`.
 - **Expected outcome**: Definition id `process-order`; state type `OrderSagaState`.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -99,7 +81,7 @@ None at registration time. Misconfigured mappings surface at runtime as inactive
 - **Description**: `registry.MapState<OrderSagaState>("orders.saga.advance")` in test composition.
 - **Behavior**: Correlated dispatch on mapped contract.
 - **Expected outcome**: Saga row persisted with correct definition id.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -108,7 +90,7 @@ None at registration time. Misconfigured mappings surface at runtime as inactive
 - **Description**: Workflow test support registers order workflow contract mapping.
 - **Behavior**: Two different command payloads, same correlation and definition.
 - **Expected outcome**: Single saga row advanced through both steps.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -117,7 +99,7 @@ None at registration time. Misconfigured mappings surface at runtime as inactive
 - **Description**: Sample v6 inbox module builder configuration.
 - **Behavior**: Correlated commands on registered contract.
 - **Expected outcome**: State persisted under sample definition id.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

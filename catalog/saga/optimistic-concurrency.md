@@ -15,25 +15,13 @@ Raising inbox `DispatcherConcurrency` above one increases concurrent updates to 
 
 ## Public surface
 
-### `SagaConcurrencyException`
-
-Thrown when stored version does not match `ExpectedVersion` on save or complete. Carries failing `SagaCorrelation` for logging.
-
-### `SagaSaveItem<TState>.ExpectedVersion`
-
-Version observed on load; hook supplies current scope version on save.
-
-### `SagaCompleteItem.ExpectedVersion`
-
-Version observed on load; hook supplies current scope version on complete.
-
-### Hook retry loop (`SagaProcessorHook.AfterDispatchAsync`)
-
-Up to three attempts (`MaxConcurrencyRetries = 3`). On `SagaConcurrencyException`, reloads row, re-applies dispatch shadow, retries save or complete. Propagates exception after exhaustion (inbox may retry message per inbox rules).
-
-### Store implementations
-
-`InMemorySagaStore` and `PostgreSqlSagaStore` both compare version on update. PostgreSQL uses `optimistic_lock_version` column.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `SagaConcurrencyException` | `LiteBus.Saga.Abstractions` | Signals version mismatch during save or complete |
+| `SagaSaveItem<TState>.ExpectedVersion` | `LiteBus.Saga.Abstractions` | Optimistic version used for save operation |
+| `SagaCompleteItem.ExpectedVersion` | `LiteBus.Saga.Abstractions` | Optimistic version used for completion operation |
+| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Retries up to 3 times on `SagaConcurrencyException` |
+| `InMemorySagaStore` and `PostgreSqlSagaStore` | `LiteBus.Saga`, `LiteBus.Saga.Storage.PostgreSql` | Concrete version-checking implementations |
 
 ## Packages
 
@@ -70,7 +58,9 @@ No concurrency-specific meters in v6.
 
 ## Deep docs
 
-- [Saga — Failure semantics and concurrency](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [processor-hook](processor-hook.md)
+- [store](store.md)
 
 ## Test coverage
 
@@ -83,7 +73,7 @@ No concurrency-specific meters in v6.
 - **Description**: Four parallel processors, two increment messages, handler delay gate.
 - **Behavior**: Hook retry reload/re-apply on `SagaConcurrencyException`.
 - **Expected outcome**: Final version in `[1, 2]`; single saga row; inbox statuses consistent with lost update semantics.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -92,7 +82,7 @@ No concurrency-specific meters in v6.
 - **Description**: Two-step workflow on one correlation.
 - **Behavior**: Save at version 0 then version 1.
 - **Expected outcome**: Final version 2; table column matches loaded instance.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaStoreConnectionTests.SaveAndLoad_under_load_should_not_exhaust_connection_pool`
 
@@ -101,7 +91,7 @@ No concurrency-specific meters in v6.
 - **Description**: 40 sequential load/save cycles with incrementing expected version.
 - **Behavior**: Direct store API optimistic updates.
 - **Expected outcome**: Counter 40; no `SagaConcurrencyException`.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 ### Untested use cases
 

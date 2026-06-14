@@ -43,6 +43,18 @@ This is the default inbox dispatch path for monolithic services: accept into sto
 
 ## Public surface
 
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddCommandModule(commands => { /* handlers */ });
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseInProcessDispatch();
+    });
+});
+```
+
 ### `InboxModuleBuilder.UseInProcessDispatch()`
 
 | | |
@@ -89,27 +101,25 @@ Register inbox processor metrics through `AddLiteBusInboxMetrics()`. Command-spe
 
 ## Test coverage
 
-### `CommandInboxDispatcher.DispatchAsync`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `DispatchAsync_ShouldExecuteCommandThroughMediator` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `DispatchAsync_WhenMessageIsNotACommand_ShouldThrowInvalidOperationException` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `DispatchAsync_ShouldSetIsInboxExecutionAndCopyTraceMetadata` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `DispatchAsync_WhenCancellationRequested_ShouldPassCancelledTokenToMediator` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `ProcessPendingAsync_ShouldExecuteScheduledCommandThroughPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `ProcessPendingAsync_WhenHandlerFails_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+| `DispatchAsync_ShouldExecuteCommandThroughMediator` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `DispatchAsync_WhenMessageIsNotACommand_ShouldThrowInvalidOperationException` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `DispatchAsync_ShouldSetIsInboxExecutionAndCopyTraceMetadata` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `DispatchAsync_WhenCancellationRequested_ShouldPassCancelledTokenToMediator` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `ProcessPendingAsync_ShouldExecuteScheduledCommandThroughPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `ProcessPendingAsync_WhenHandlerFails_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
 | `NestedConfiguration_ShouldAcceptAndProcessCommand` | `LiteBus.Inbox.UnitTests` |
+| `AddInboxInProcessDispatcher_ShouldRegisterCommandInboxDispatcher` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddInboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddInboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
 
-**Untested:** Pipeline behavior branching on `InboxExecutionContextKeys.IsInboxExecution` in a full application host; payload decryption via `IInboxPayloadProtector`.
+### Untested
 
-### `InboxModuleBuilder.UseInProcessDispatch()`
-
-| Test method | Project |
-| --- | --- |
-| `AddInboxInProcessDispatcher_ShouldRegisterCommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `AddInboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `AddInboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
+- Full host-level behavior that branches on `InboxExecutionContextKeys.IsInboxExecution`.
+- Payload decryption branch with `IInboxPayloadProtector`.
 
 ### Out-of-scope
 

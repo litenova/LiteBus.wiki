@@ -1,107 +1,126 @@
-# transport.aws-sqs
-
-- **ID**: `transport.aws-sqs`
-- **Name**: AWS SQS transport
-- **Maturity**: Beta
-- **Summary**: Amazon SQS publish and long-poll consume through `LiteBus.Transport.AwsSqs`.
-
-## What it does
-
-`AwsSqsTransportModule` registers `SqsPublisher` and `SqsConsumer` using the AWS SDK for .NET. `Destination` is the queue URL; SQS has no separate route dimension. Long polling is configured on `AwsSqsTransportOptions`. Failed handlers use `SqsRequeueBackoff` before delete or visibility timeout extension patterns.
-
-CI validates against LocalStack; live AWS account testing is application responsibility before critical workloads.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `AwsSqsTransportModule` | DI registration |
-| `AwsSqsTransportOptions` | Region, credentials, service URL (LocalStack), long poll wait |
-| `SqsPublisher.PublishAsync` | `SendMessage` |
-| `SqsConsumer.StartAsync` | Long-poll receive loop |
-| `SqsMessageMapper` | Message attributes and body mapping |
-| `SqsRequeueBackoff` | Visibility timeout backoff from receive count |
-| `LiteBusTransportAwsTelemetry.MeterName` | Reserved meter identity (`LiteBus.Transport.AwsSqs`) |
-
-## Packages
-
-| Package | Role |
-| --- | --- |
-| `LiteBus.Transport.AwsSqs` | Core adapter |
-
-## Requires
-
-- `transport.publish-consume-contracts`
-- `transport.single-broker-registration`
-- IAM-permitted SQS queue URL and AWS credentials or LocalStack endpoint
-
-## Invariants
-
-- One transport module per process.
-- At-least-once delivery; handlers must be idempotent.
-- Message attributes carry canonical LiteBus headers within SQS size limits.
-
-## Non-goals
-
-- SNS fan-out configuration (application composes SNS to SQS separately)
-- FIFO ordering guarantees unless application uses FIFO queues with deduplication outside LiteBus defaults
-- Cross-account queue policy automation
-
-## Observability
-
-### Tracing
-
-- `transport.publish` and `transport.consume` activities (`transport.tracing`).
-
-### Circuit breaker metrics
-
-| Item | Value |
-| --- | --- |
-| Meter | `LiteBus.Transport` |
-| Broker tag | `litebus.transport.broker="sqs"` |
-| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
-| Registration | `TransportMetricsRegistration.RegisterIfNeeded(configuration, "sqs")` |
-
-### Reserved meter
-
-`LiteBusTransportAwsTelemetry.MeterName` is a placeholder for future SQS-specific instruments beyond shared circuit breaker gauges.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `Build_ShouldRegisterTransportServices` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ToSendMessageRequest_ShouldMapBodyAndHeaders` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ToSendMessageRequest_WithBinaryBody_ShouldBase64Encode` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ToTransportMessage_WithBase64Body_ShouldDecodeBytes` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ToTransportMessage_ShouldExposeAckDelegates` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ComputeRequeueVisibilityTimeout_shouldHonorReceiveCount` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ComputePollBackoff_shouldIncreaseWithBatchFailures` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-
-### Untested
-
-- Raw `SqsPublisher` / `SqsConsumer` integration without durable dispatch or ingress.
-- Circuit breaker gauge export with `litebus.transport.broker="sqs"`.
-- Live AWS account (non-LocalStack) publish and consume.
-
-### Out-of-scope
-
-- SNS fan-out configuration.
-- FIFO ordering guarantees unless application configures FIFO outside LiteBus defaults.
-- Cross-account queue policy automation.
-
-## Deep docs
-
-- [Aws-Sqs-Transport.md](../../Aws-Sqs-Transport.md)
-- [Architecture.md](../../Architecture.md) (Transport Platform)
+# transport.aws-sqs
+
+- **ID**: `transport.aws-sqs`
+- **Name**: AWS SQS transport
+- **Maturity**: Beta
+- **Summary**: Amazon SQS adapter with long-poll consume, visibility-timeout requeue, and canonical header mapping.
+
+## What it does
+
+`AwsSqsTransportModule` composes `SqsPublisher` and `SqsConsumer` on `Amazon.SQS`. Publish targets queue URL in `Destination`; `Route` is stored as message attribute because SQS has no routing-key concept.
+
+`SqsConsumer` reads `ApproximateReceiveCount` and uses `SqsRequeueBackoff` to calculate visibility timeout when handlers call `ReturnToQueueAsync`.
+
+Beta tier note: this adapter is production-oriented but remains Beta while the project keeps broader broker soak coverage focused on AMQP.
+
+## Public surface
+
+### Registration and runtime types
+
+| API | Role |
+| --- | --- |
+| `AwsSqsTransportModule` | Registers SQS transport services |
+| `SqsPublisher.PublishAsync` | Calls `SendMessage` |
+| `SqsConsumer.StartAsync` | Runs long-poll receive loop |
+| `SqsMessageMapper` | Maps request and received message attributes |
+| `SqsRequeueBackoff` | Computes visibility timeout and poll backoff |
+| `LiteBusTransportAwsTelemetry.MeterName` | Reserved SQS meter name |
+
+### Options
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `Region` | `null` | AWS region |
+| `ServiceUrl` | `null` | LocalStack or custom endpoint |
+| `AccessKey` | `null` | Explicit credential key |
+| `SecretKey` | `null` | Explicit credential secret |
+| `LongPollWaitTimeSeconds` | `20` | Long-poll interval |
+| `VisibilityTimeoutSeconds` | `30` | Receive visibility timeout |
+| `RequeueVisibilityTimeoutSeconds` | `30` | Base requeue timeout |
+| `MaxRequeueVisibilityTimeoutSeconds` | `900` | Max requeue timeout |
+| `RequeueBackoffMultiplier` | `2.0` | Requeue timeout backoff multiplier |
+| `PollBackoffInitial` | `500ms` | Batch failure poll delay |
+| `PollBackoffMax` | `30s` | Max poll delay |
+| `PollBackoffMultiplier` | `2.0` | Poll backoff multiplier |
+
+### Ack mapping
+
+| Transport call | SQS action |
+| --- | --- |
+| `AcceptAsync` | `DeleteMessage` |
+| `DiscardAsync` | `DeleteMessage` |
+| `ReturnToQueueAsync` | `ChangeMessageVisibility` with computed timeout |
+
+## Packages
+
+- `LiteBus.Transport.AwsSqs`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- `transport.manual-acknowledgement`
+- `transport.single-broker-registration`
+- SQS queue URL and AWS credentials or LocalStack endpoint
+
+## Invariants
+
+- One transport broker adapter per process.
+- Binary body payloads are base64 encoded with `litebus-content-encoding=base64`.
+- Redelivery hint uses `ApproximateReceiveCount > 1`.
+
+## Non-goals
+
+- SNS topology management.
+- Automatic FIFO and dedup policy management.
+- Cross-account IAM and queue policy automation.
+
+## Observability
+
+### Metrics
+
+| Item | Value |
+| --- | --- |
+| Shared meter | `LiteBus.Transport` |
+| Broker tag | `litebus.transport.broker="sqs"` |
+| Shared gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
+| Reserved adapter meter | `LiteBus.Transport.AwsSqs` |
+| OpenTelemetry registration | `AddLiteBusTransportMetrics()` |
+
+### Tracing
+
+- Activity source `LiteBus.Transport`
+- Spans `transport.publish` and `transport.consume`
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `Build_ShouldRegisterTransportServices` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `ToSendMessageRequest_ShouldMapBodyAndHeaders` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `ToSendMessageRequest_WithBinaryBody_ShouldBase64Encode` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `ToTransportMessage_WithBase64Body_ShouldDecodeBytes` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `ComputeRequeueVisibilityTimeout_shouldHonorReceiveCount` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+
+### Untested
+
+- Raw SQS publisher and consumer integration without durable wrappers.
+- Gauge export assertions for broker tag `sqs`.
+- Live AWS (non-LocalStack) end-to-end broker tests in this repo.
+
+### Out-of-scope
+
+- SNS fan-out orchestration.
+- Cross-account queue policy automation.
+
+## Deep docs
+
+- [Aws-Sqs-Transport.md](../../Aws-Sqs-Transport.md)
+- [Architecture.md](../../Architecture.md)
+- [manual-acknowledgement.md](manual-acknowledgement.md)

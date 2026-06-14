@@ -15,25 +15,13 @@ The hook contract exposes three phases: `BeforeDispatchAsync`, optional `Prepare
 
 ## Public surface
 
-### `IProcessorEnvelopeHook.BeforeDispatchAsync`
-
-Runs before the axis dispatcher executes one leased envelope. Saga uses this phase to load state and begin an active scope. Default inbox hook failure policy dead-letters the envelope when this phase throws.
-
-### `IProcessorEnvelopeHook.PrepareDispatchScopeAsync`
-
-Optional re-attach point after `BeforeDispatchAsync` completes and before dispatch begins. Default implementation is a no-op. `SagaProcessorHook` re-attaches correlation-keyed scope here so ambient state survives async boundaries before the dispatcher runs.
-
-### `IProcessorEnvelopeHook.AfterDispatchAsync`
-
-Runs after dispatch succeeds and before terminal persistence while the lease is still held. Saga uses this phase to save dirty state or record completion. Hook failure here dead-letters the inbox row even when the handler succeeded.
-
-### `IProcessorEnvelope`
-
-Read-only envelope view passed to every hook phase: `MessageId`, `ContractName`, `ContractVersion`, `CorrelationId`, `CausationId`, `TenantId`. Hooks must not mutate envelope data.
-
-### Registration
-
-Register hook implementations as singletons through module `DependencyRegistry`. Processors resolve `IEnumerable<IProcessorEnvelopeHook>` and invoke hooks in DI registration order.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `IProcessorEnvelopeHook.BeforeDispatchAsync(...)` | `LiteBus.Orchestration.Abstractions` | Runs after lease and before dispatcher call |
+| `IProcessorEnvelopeHook.PrepareDispatchScopeAsync(...)` | `LiteBus.Orchestration.Abstractions` | Optional scope re-attach phase before dispatch |
+| `IProcessorEnvelopeHook.AfterDispatchAsync(...)` | `LiteBus.Orchestration.Abstractions` | Runs after dispatch and before terminal persistence |
+| `IProcessorEnvelope` | `LiteBus.Orchestration.Abstractions` | Read-only hook envelope metadata |
+| Hook registration through `DependencyRegistry` | `LiteBus.Runtime.Abstractions` | Invocation order follows DI registration order |
 
 ## Packages
 
@@ -69,8 +57,9 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 
 ## Deep docs
 
-- [Architecture — Orchestration hooks](../../Architecture.md)
-- [Saga](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [processor-hook](processor-hook.md)
+- [inbox-integration](inbox-integration.md)
 
 ## Test coverage
 
@@ -83,7 +72,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: `PipelinedInboxProcessor` with `SagaProcessorHook` registered; in-memory inbox and saga stores.
 - **Behavior**: Correlated `process-order` command accepted and processed.
 - **Expected outcome**: Saga row exists with `Step == 1` after one processor pass.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`; exercises all three hook phases indirectly.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`; exercises all three hook phases indirectly.
 
 #### `SagaProcessorHookTests.AfterDispatch_WhenDirtyAndComplete_ThrowsInvalidOperationException`
 
@@ -92,7 +81,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: Direct `SagaProcessorHook.AfterDispatchAsync` after `SetState` and `Complete` on active scope.
 - **Behavior**: Hook after-dispatch persist path.
 - **Expected outcome**: `InvalidOperationException` before store write.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -101,7 +90,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: Full `AddLiteBus` composition with `EnableSaga()` and `UsePostgreSqlSagaStorage`.
 - **Behavior**: Single correlated inbox command processed.
 - **Expected outcome**: Saga instance loaded from PostgreSQL with expected state.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -110,7 +99,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: Two-step order workflow with reserve and capture commands.
 - **Behavior**: Two processor passes on correlated accepts.
 - **Expected outcome**: Single saga row at version 2 with both flags set.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
 
@@ -119,7 +108,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: Simulated capture failure then compensation command.
 - **Behavior**: Failed dispatch leaves saga at prior version; compensation dispatch persists rollback.
 - **Expected outcome**: Saga version and flags reflect compensation without phantom partial capture state.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -128,7 +117,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: Four parallel `PipelinedInboxProcessor` instances racing on two correlated increment commands.
 - **Behavior**: Hook after-dispatch with PostgreSQL optimistic version checks.
 - **Expected outcome**: At most one version increment lost; single saga row; inbox terminals consistent with final step count.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -137,7 +126,7 @@ No dedicated meters or activity sources on `IProcessorEnvelopeHook` itself.
 - **Description**: `AddLiteBusV6` with in-memory stores from sample host.
 - **Behavior**: Two correlated accepts and two processor passes.
 - **Expected outcome**: Saga state `Step == 2`.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

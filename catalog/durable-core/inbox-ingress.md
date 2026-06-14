@@ -1,7 +1,7 @@
 # Inbox ingress
 
 **ID:** `durable-core.inbox-ingress`  
-**Maturity:** GA (AMQP, InMemory); Beta (Kafka, AWS SQS, Azure Service Bus)
+**Maturity:** GA (AMQP); Beta (Kafka, AWS SQS, Azure Service Bus); Extension (InMemory tests)
 
 ## Summary
 
@@ -18,7 +18,7 @@ Ingress extensions register a background consumer that maps `TransportMessage` t
 | Extension | Package | Maturity |
 | --- | --- | --- |
 | `UseAmqpIngress(configure, AmqpConnectionOptions)` | `LiteBus.Inbox.Ingress.Amqp` | GA |
-| `UseInMemoryIngress(configure?)` | `LiteBus.Inbox.Ingress.InMemory` | GA (tests) |
+| `UseInMemoryIngress(configure?)` | `LiteBus.Inbox.Ingress.InMemory` | Extension (tests and local development) |
 | `UseKafkaIngress(configure, KafkaTransportOptions)` | `LiteBus.Inbox.Ingress.Kafka` | Beta |
 | `UseAwsSqsIngress(configure, AwsSqsTransportOptions)` | `LiteBus.Inbox.Ingress.AwsSqs` | Beta |
 | `UseAzureServiceBusIngress(configure, AzureServiceBusTransportOptions)` | `LiteBus.Inbox.Ingress.AzureServiceBus` | Beta |
@@ -135,6 +135,12 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+
 ### Covered use cases
 
 #### `TransportInboxIngressHandlerTests.AcceptAsync_ShouldWriteEnvelopeToInboxStore`
@@ -144,7 +150,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Core accept path through ingress handler
 - **Behavior**: **`AcceptAsync`** on mapped transport message
 - **Expected outcome**: Envelope row in store
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `TransportInboxIngressHandlerTests.AcceptAsync_WhenBrokerRedelivers_ShouldNotCreateDuplicateRows`
 
@@ -153,7 +159,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Broker redelivery simulation
 - **Behavior**: Two accepts with same broker message id
 - **Expected outcome**: Single row in store
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `TransportInboxIngressHandlerTests.AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow`
 
@@ -162,7 +168,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Size guard on ingress handler
 - **Behavior**: Accept with oversized body
 - **Expected outcome**: Exception before store write
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `AmqpInboxIngressHandlerTests.AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders`
 
@@ -171,7 +177,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: AMQP adapter handler path
 - **Behavior**: AMQP **`AcceptAsync`** with contract and metadata headers
 - **Expected outcome**: Row in store with mapped metadata
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`)
 
 #### `AmqpInboxIngressHandlerTests.AcceptAsync_WhenContractHeaderMissing_ShouldThrow`
 
@@ -180,7 +186,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Contract validation at ingress edge
 - **Behavior**: Accept without contract header
 - **Expected outcome**: Exception; no store write
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`)
 
 #### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted`
 
@@ -189,7 +195,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: **`TrustApplicationHeaders`** enabled
 - **Behavior**: **`ToInboxAcceptMetadata`** with app headers
 - **Expected outcome**: Tenant and idempotency from headers
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow`
 
@@ -198,7 +204,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: **`RequireStableIdentity`** default behavior
 - **Behavior**: Mapper on message without broker delivery id
 - **Expected outcome**: Exception
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `IngressAckPolicyTests.ShouldRequeue_WhenRequeueOnFailureTrueAndDiscardException_ShouldReturnFalse`
 
@@ -207,7 +213,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Ack policy poison classification (Theory)
 - **Behavior**: **`ShouldRequeue`** with discard exception type
 - **Expected outcome**: Discard (no requeue)
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `IngressAckPolicyTests.ShouldRequeue_WhenRequeueOnFailureTrueAndTransientIOException_ShouldReturnTrue`
 
@@ -216,7 +222,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Ack policy transient classification
 - **Behavior**: **`ShouldRequeue`** with transient **`IOException`**
 - **Expected outcome**: Requeue
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `AmqpInboxIngressEndToEndTests.PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`
 
@@ -225,7 +231,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Full AMQP ingress loop
 - **Behavior**: Publish through broker into ingress module
 - **Expected outcome**: Command executed end-to-end
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`)
 
 #### `AmqpInboxIngressFailureTests.UnknownContract_ShouldNackWithoutRequeueAndSkipStore`
 
@@ -234,7 +240,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Poison message handling for unknown contract
 - **Behavior**: Publish with unregistered contract name
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`)
 
 #### `AmqpInboxIngressFailureTests.InvalidJson_ShouldNackWithoutRequeueAndSkipStore`
 
@@ -243,7 +249,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Poison message handling for invalid payload
 - **Behavior**: Publish invalid JSON body
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`)
 
 #### `AmqpInboxIngressBatchIntegrationTests.EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages`
 
@@ -252,7 +258,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Batch ingress at prefetch threshold
 - **Behavior**: **`EnableBatchAccept`** with multiple deliveries
 - **Expected outcome**: All messages accepted in batch flush
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`)
 
 #### `InMemoryInboxIngressModuleIntegrationTests.UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand`
 
@@ -261,7 +267,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: In-memory broker ingress module
 - **Behavior**: Full module wiring with in-memory transport
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `KafkaInboxIngressEndToEndIntegrationTests.PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`
 
@@ -270,7 +276,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Kafka ingress end-to-end
 - **Behavior**: Publish through Kafka into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`)
 
 #### `AwsSqsInboxIngressEndToEndIntegrationTests.PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`
 
@@ -279,7 +285,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: AWS SQS ingress end-to-end
 - **Behavior**: Publish through SQS into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`)
 
 #### `AzureServiceBusInboxIngressEndToEndIntegrationTests.PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`
 
@@ -288,7 +294,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Azure Service Bus ingress end-to-end
 - **Behavior**: Publish through Service Bus into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`)
 
 #### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept`
 
@@ -297,7 +303,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: **`RequeueOnFailure`** with simulated transient store failure
 - **Behavior**: Ingress consumer retry loop
 - **Expected outcome**: Row eventually accepted
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite`
 
@@ -306,7 +312,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Requeue disabled poison path
 - **Behavior**: Invalid delivery with **`RequeueOnFailure`** false
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `InMemoryIngressHeaderEdgeCaseIntegrationTests.MissingContractName_ShouldDiscardWithoutStoreWrite`
 
@@ -315,7 +321,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Header edge case on in-memory ingress
 - **Behavior**: Delivery without contract header
 - **Expected outcome**: Discarded; no row
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `KafkaInboxIngressFailureIntegrationTests.UnknownContract_ShouldNotWriteToStore`
 
@@ -324,7 +330,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Kafka failure path for unknown contract
 - **Behavior**: Publish with unregistered contract
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.Composition.UnitTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`)
 
 #### `AmqpInboxIngressModuleRegistrationTests.UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler`
 
@@ -333,7 +339,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Module registration wiring
 - **Behavior**: **`UseAmqpIngress`** on inbox builder
 - **Expected outcome**: Ingress handler registered
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`)
 
 #### `PostgreSqlModuleRegistrationTests.DisableIngressConsumer_ShouldNotRegisterIngressHostedService`
 
@@ -342,7 +348,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Opt-out flag on module registration
 - **Behavior**: Build module with ingress consumer disabled
 - **Expected outcome**: No ingress hosted service in manifest
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 ### Untested use cases
 

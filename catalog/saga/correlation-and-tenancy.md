@@ -7,34 +7,23 @@
 
 ## What it does
 
-`SagaCorrelation` identifies one saga instance in durable storage. `CorrelationId` typically matches the inbox envelope trace correlation so related commands converge on one row. `SagaDefinitionId` partitions workflows when multiple message contracts share state. `TenantId` scopes rows in multi-tenant hosts and is part of the storage primary key when present.
+`SagaCorrelation` identifies one saga instance in storage. `CorrelationId` comes from inbox trace metadata, `SagaDefinitionId` comes from state registration, and `TenantId` comes from inbox tenant metadata when present.
 
-`SagaProcessorHook` builds correlation from `IProcessorEnvelope.CorrelationId`, resolved saga definition id, and envelope `TenantId`. Accept paths supply correlation through `InboxAcceptMetadata.Trace` (for example `MessageTrace.Correlated`) and optional `InboxAcceptMetadata.Tenant`.
-
-Messages without correlation dispatch normally but skip saga scope (`ISagaContext.IsActive` is false).
+`SagaProcessorHook` builds correlation from `IProcessorEnvelope` and state registry mappings. If correlation is missing, saga no-ops and dispatch continues without an active `ISagaContext`.
 
 ## Public surface
 
-### `SagaCorrelation`
-
-Value object with `CorrelationId`, `SagaDefinitionId`, and optional `TenantId`. Passed to `ISagaStore` operations and exposed on `ISagaContext.Correlation` when active.
-
-### Inbox accept: `InboxAcceptMetadata.Trace`
-
-Supply `MessageTrace.Correlated(correlationId)` so envelope correlation flows to saga hook. Required for saga participation.
-
-### Inbox accept: `InboxAcceptMetadata.Tenant`
-
-Optional tenant scope on accept. Must match on subsequent correlated accepts for the same workflow row when using tenant-isolated storage.
-
-### Internal: `SagaCorrelationKey.BuildStorageKey`
-
-Constructs store dictionary or SQL primary key from correlation fields. Shared by in-memory and PostgreSQL stores.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `SagaCorrelation` | `LiteBus.Saga.Abstractions` | Correlation value object (`CorrelationId`, `SagaDefinitionId`, `TenantId`) |
+| `InboxAcceptMetadata.Trace` | `LiteBus.Inbox.Abstractions` | Entry point for correlated trace (`MessageTrace.Correlated(...)`) |
+| `InboxAcceptMetadata.Tenant` | `LiteBus.Inbox.Abstractions` | Optional tenant scope that joins saga storage key |
+| `SagaCorrelationKey.BuildStorageKey(...)` | `LiteBus.Saga` | Internal normalization for in-memory and PostgreSQL key shape |
 
 ## Packages
 
 - `LiteBus.Saga.Abstractions`
-- `LiteBus.Saga` (key construction)
+- `LiteBus.Saga`
 
 ## Requires
 
@@ -44,14 +33,14 @@ Constructs store dictionary or SQL primary key from correlation fields. Shared b
 ## Invariants
 
 - Empty or whitespace correlation id disables saga for that dispatch.
-- Tenant id on accept metadata must match tenant id on subsequent correlated accepts for the same workflow row.
-- Completed saga instances ignore further correlated scope activation.
+- Tenant id must match across related commands to target one row.
+- Completed saga rows do not reactivate handler context for mutation.
 
 ## Non-goals
 
-- Does not generate correlation ids (application or accept path supplies them).
-- Does not enforce causation chains (`CausationId` on envelope is not part of saga primary key).
-- Does not isolate tenants without explicit tenant metadata on envelopes.
+- No automatic correlation id generation.
+- No causation-chain enforcement in saga key shape.
+- No tenant isolation unless tenant metadata is supplied.
 
 ## Observability
 
@@ -65,7 +54,9 @@ None specific to correlation construction.
 
 ## Deep docs
 
-- [Saga — Correlation and tenancy](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [Roadmap](../../Roadmap.md)
+- [store](store.md)
 
 ## Test coverage
 
@@ -78,7 +69,7 @@ None specific to correlation construction.
 - **Description**: Accept with `MessageTrace.Correlated("order-42")`.
 - **Behavior**: Single dispatch; correlation matches store load key.
 - **Expected outcome**: Row keyed by `order-42` and `process-order` definition.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -87,7 +78,7 @@ None specific to correlation construction.
 - **Description**: Correlation id `order-9001` on accept.
 - **Behavior**: Load by `SagaCorrelation` after dispatch.
 - **Expected outcome**: Matching PostgreSQL row.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -96,7 +87,7 @@ None specific to correlation construction.
 - **Description**: Random correlation reused across reserve and capture accepts.
 - **Behavior**: Hook rebuilds same correlation on each dispatch.
 - **Expected outcome**: Single row; version 2.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -105,7 +96,7 @@ None specific to correlation construction.
 - **Description**: Fixed correlation id on two accepts.
 - **Behavior**: Shared correlation across two processor passes.
 - **Expected outcome**: `Step == 2` on one instance.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

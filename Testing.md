@@ -115,15 +115,19 @@ Optional live Azure tests additionally require `LITEBUS_TEST_AZURE_SERVICEBUS_CO
 
 ### Ingress coverage matrix
 
+Same legend and rows as [Integration tests — ingress matrix](Integration-Tests.md#coverage-matrix-ingress). Summary:
+
 | Scenario | InMemory | Kafka | AWS | Azure | AMQP |
 |----------|:--------:|:-----:|:---:|:-----:|:----:|
 | Happy-path E2E | yes | yes | yes | yes | yes |
 | Unknown contract | yes | yes | yes | yes | yes |
 | Invalid JSON | yes | yes | yes | yes | yes |
 | Store full | yes | yes | yes | yes | yes |
-| Duplicate MessageId | yes | yes | yes | — | yes (PG+AMQP) |
-| Header edge cases | yes | — | — | — | unit |
-| Requeue on/off | yes | — | yes | — | — |
+| Duplicate MessageId | yes | — | yes | — | partial |
+| Header edge cases | yes | — | partial | — | partial |
+| Requeue on/off | yes | partial | yes | partial | partial |
+
+**partial** = subset of scenarios or covered in another project; see [Integration tests](Integration-Tests.md) for definitions.
 
 ### Dispatch coverage matrix
 

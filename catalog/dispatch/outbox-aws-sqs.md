@@ -38,12 +38,32 @@ Registers `TransportOutboxDispatchModule` with `AwsSqsTransportModule`. Processo
 
 ## Public surface
 
-### `OutboxModuleBuilder.UseAwsSqsDispatch(Action<TransportOutboxDispatcherOptions>, AwsSqsTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseAwsSqsDispatch(
+            options =>
+            {
+                options.DefaultDestination = "https://sqs.us-east-1.amazonaws.com/111122223333/events";
+                options.ResolveRoute = envelope => envelope.Topic ?? envelope.ContractName;
+            },
+            new AwsSqsTransportOptions
+            {
+                Region = "us-east-1",
+                LongPollWaitTimeSeconds = 20
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Outbox.Dispatch.AwsSqs` |
-| Registers | `TransportOutboxDispatchModule` + `AwsSqsTransportModule` |
+| `OutboxModuleBuilder.UseAwsSqsDispatch(Action<TransportOutboxDispatcherOptions>, AwsSqsTransportOptions)` | Registers outbox transport dispatcher and SQS transport module |
+| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | Defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Shared outbox publish logic |
 
 ## Observability
 
@@ -61,22 +81,21 @@ Registers `TransportOutboxDispatchModule` with `AwsSqsTransportModule`. Processo
 
 ## Test coverage
 
-### `UseAwsSqsDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
 
-### `TransportOutboxDispatcher.DispatchAsync` (SQS)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
-
-**Untested:** Crash after successful SQS publish before terminal persist (InMemory outbox covers at-least-once persist skip); SNS fan-out.
+- Crash after successful SQS publish but before terminal persist.
+- After-dispatch hook failure branch with `CompleteDespiteHookFailure`.
+- SNS fan-out behavior, which is outside current SQS dispatcher package scope.
 
 ### Out-of-scope
 

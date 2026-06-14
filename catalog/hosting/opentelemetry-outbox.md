@@ -5,6 +5,102 @@
 - **ID**: `hosting.opentelemetry-outbox`
 - **Name**: Outbox OpenTelemetry registration
 - **Maturity**: GA
+- **Summary**: Registers outbox activity source and meter names on OpenTelemetry builder pipelines.
+
+## What it does
+
+`LiteBus.Outbox.Extensions.OpenTelemetry` exposes registration helpers:
+
+- `AddLiteBusOutboxInstrumentation()` for tracing
+- `AddLiteBusOutboxMetrics()` for metrics
+
+These methods subscribe to public constants from `LiteBusOutboxTelemetry`.
+
+## Public surface
+
+### Registration
+
+- `TracerProviderBuilder AddLiteBusOutboxInstrumentation(this TracerProviderBuilder builder)`
+- `MeterProviderBuilder AddLiteBusOutboxMetrics(this MeterProviderBuilder builder)`
+
+### Consumer contracts
+
+- `LiteBusOutboxTelemetry.ActivitySourceName`
+- `LiteBusOutboxTelemetry.MeterName`
+
+## Packages
+
+- `LiteBus.Outbox.Extensions.OpenTelemetry`
+
+## Requires
+
+- OpenTelemetry SDK builder pipeline in the application host
+
+## Invariants
+
+- Extension methods validate null builders.
+- Meter and activity source names are stable contract values.
+
+## Non-goals
+
+- Exporter registration and configuration.
+
+## Observability
+
+Registers outbox source/meter only. Instrument emission happens in outbox runtime package.
+
+## Test coverage
+
+### Covered use cases
+
+#### `LiteBusOutboxOpenTelemetryIntegrationTests.TelemetryConstants_ShouldExposeStableConsumerContractNames`
+
+- **Use case**: stable outbox telemetry constant names
+- **Test kind**: Integration
+- **Description**: checks public outbox telemetry constants
+- **Behavior**: reads `ActivitySourceName` and `MeterName`
+- **Expected outcome**: values match expected constants
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/OpenTelemetry/LiteBusOutboxOpenTelemetryIntegrationTests.cs`
+
+#### `LiteBusOutboxOpenTelemetryIntegrationTests.AddLiteBusOutboxInstrumentation_ShouldSubscribePublicActivitySourceName`
+
+- **Use case**: tracing registration scope for outbox source
+- **Test kind**: Integration
+- **Description**: builds tracer provider with outbox instrumentation
+- **Behavior**: starts activity from outbox and unrelated source
+- **Expected outcome**: outbox activity is captured, unrelated is ignored
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/OpenTelemetry/LiteBusOutboxOpenTelemetryIntegrationTests.cs`
+
+#### `LiteBusOutboxOpenTelemetryIntegrationTests.AddLiteBusOutboxMetrics_ShouldSubscribePublicMeterName`
+
+- **Use case**: outbox meter registration scope
+- **Test kind**: Integration
+- **Description**: builds meter provider with outbox metrics extension
+- **Behavior**: emits one counter from outbox meter
+- **Expected outcome**: listener observes outbox meter
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/OpenTelemetry/LiteBusOutboxOpenTelemetryIntegrationTests.cs`
+
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| End-to-end exporter payload format for outbox telemetry | Low | Export pipeline is app-owned. |
+
+### Out-of-scope use cases
+
+- Managed dashboard packaging.
+
+## Deep docs
+
+- [Hosted services](../../Hosted-services.md)
+- [Architecture](../../Architecture.md)
+# Outbox OpenTelemetry registration
+
+## Header
+
+- **ID**: `hosting.opentelemetry-outbox`
+- **Name**: Outbox OpenTelemetry registration
+- **Maturity**: GA
 - **Summary**: Registers LiteBus outbox trace sources and metrics meters with OpenTelemetry .NET SDK builders.
 
 ## What it does

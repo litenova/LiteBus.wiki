@@ -163,6 +163,13 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `PipelinedOutboxProcessorTests.PipelinedProcessor_WithConcurrencyOne_ShouldPublishAllMessages`
@@ -253,7 +260,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: `ValidatePayloadBeforeDispatch` gate
 - **Behavior**: Dispatch with invalid serialized payload
 - **Expected outcome**: Exception before publish; no broker message
-- **Remarks**: `LiteBus.Outbox.Dispatch.UnitTests`
+- **Remarks**: `LiteBus.Outbox.UnitTests` (`Dispatch/`)
 
 #### `TransportOutboxDispatcherTests.DispatchAsync_when_validate_payload_disabled_should_publish_without_deserializing`
 
@@ -262,7 +269,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: Fast path without validation
 - **Behavior**: Dispatch with validation disabled
 - **Expected outcome**: Broker publish without deserialize step
-- **Remarks**: `LiteBus.Outbox.Dispatch.UnitTests`
+- **Remarks**: `LiteBus.Outbox.UnitTests` (`Dispatch/`)
 
 #### `InMemoryOutboxAtLeastOnceIntegrationTests.ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry`
 
@@ -271,7 +278,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: At-least-once publication window
 - **Behavior**: Simulated persist skip after broker ack
 - **Expected outcome**: Second publish on retry
-- **Remarks**: `LiteBus.Outbox.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`)
 
 #### `OutboxProcessorCorrectnessTests.PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_published`
 
@@ -289,7 +296,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: Real PostgreSQL store E2E
 - **Behavior**: Enqueue then processor pass
 - **Expected outcome**: Published row in database
-- **Remarks**: `LiteBus.Outbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `EfCoreOutboxProcessorEndToEndTests.ProcessPendingAsync_ShouldPublishEventThroughEfCoreStore`
 
@@ -307,7 +314,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: AMQP outbox dispatch
 - **Behavior**: Process pending through AMQP dispatcher
 - **Expected outcome**: Message arrives on AMQP queue
-- **Remarks**: `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`)
 
 #### `InProcessOutboxDispatcherTests.ProcessPendingAsync_ShouldPublishThroughInProcessOutboxDispatcherAndMarkPublished`
 
@@ -316,7 +323,7 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **Description**: In-process outbox dispatcher
 - **Behavior**: `ProcessPendingAsync` with in-process dispatcher
 - **Expected outcome**: Event handler invoked; published status
-- **Remarks**: `LiteBus.Outbox.Dispatch.UnitTests`
+- **Remarks**: `LiteBus.Outbox.UnitTests` (`Dispatch/`)
 
 #### `OutboxProcessorLoopErrorTelemetryTests.ExecuteAsync_when_processor_throws_should_increment_loop_errors_counter`
 

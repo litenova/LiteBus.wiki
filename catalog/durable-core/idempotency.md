@@ -113,6 +113,15 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Enterprise.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `InboxTests.AcceptAsync_WhenIdempotencyKeyMatchesExisting_ShouldReturnExistingReceipt`
@@ -167,7 +176,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: Ingress handler with broker-scoped idempotency key
 - **Behavior**: Two accept calls simulating redelivery with same broker message id
 - **Expected outcome**: Single row in store
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `InMemoryIngressIdempotencyIntegrationTests.DuplicateMessageId_ShouldCreateSingleInboxRow`
 
@@ -176,7 +185,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: Full ingress module with in-memory transport
 - **Behavior**: Publish same delivery twice through ingress
 - **Expected outcome**: Single inbox row
-- **Remarks**: `LiteBus.Inbox.Ingress.InMemory.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `InMemoryIngressIdempotencyIntegrationTests.DuplicateMessageId_ShouldCreateSingleInboxRow` (Kafka broker)
 
@@ -185,7 +194,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: In-memory ingress path exercises the same accept deduplication as broker ingress
 - **Behavior**: Duplicate publish with stable message id
 - **Expected outcome**: Single inbox row
-- **Remarks**: `LiteBus.Inbox.Ingress.InMemory.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`)
 
 #### `AwsSqsIngressIdempotencyIntegrationTests.DuplicateMessageId_ShouldCreateSingleInboxRow`
 
@@ -194,7 +203,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: AWS SQS ingress path
 - **Behavior**: Duplicate delivery with same broker id
 - **Expected outcome**: Single inbox row
-- **Remarks**: `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`)
 
 #### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_ShouldDefaultToBrokerScopedIdempotency`
 
@@ -203,7 +212,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: Mapper with default **`RequireStableIdentity`**
 - **Behavior**: **`ToInboxAcceptMetadata`** on transport message
 - **Expected outcome**: **`Idempotency.Keyed`** with pattern `ingress:{destination}:{id}`
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `EfCoreInboxSaveChangesInterceptorAbortTests.SaveChangesAsync_WhenDuplicateIdempotencyKeyConflicts_ShouldAbortTransaction`
 
@@ -239,7 +248,7 @@ No dedicated idempotency meter. Duplicate accepts are success paths, not errors.
 - **Description**: PostgreSQL store plus ingress redelivery simulation
 - **Behavior**: Duplicate broker delivery through accept dedup then processor pass
 - **Expected outcome**: Handler invoked once
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 ### Untested use cases
 

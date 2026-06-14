@@ -5,11 +5,19 @@
 - **Maturity**: Beta
 - **Summary**: Consumes Azure Service Bus queues or subscriptions and accepts messages into the inbox.
 
-## What it does
+## Purpose and scope
 
 `UseAzureServiceBusIngress` registers `AzureServiceBusInboxIngressModule`. The module maps `AzureServiceBusInboxIngressOptions` into shared transport ingress options, bootstraps `AzureServiceBusTransportModule` when no consumer exists, and registers the shared handler and consumer loop.
 
 Failed store writes can abandon messages for retry when `RequeueOnFailure` is true (Service Bus retry semantics via transport adapter).
+
+## Beta rationale
+
+Service Bus ingress is Beta because ingress flow is stable but matrix depth is narrower than AMQP:
+
+- Duplicate MessageId and full header edge-case matrices are missing in emulator ingress tests.
+- Requeue-off poison drain matrix is not covered.
+- Broker option surface is intentionally narrower than AMQP.
 
 ## Public surface
 
@@ -33,6 +41,18 @@ inbox.UseAzureServiceBusIngress(ingress =>
 | `AzureServiceBusInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without processor loop |
 | `AzureServiceBusInboxIngressModule` | Child module |
 
+## Azure options and parity vs AMQP
+
+| Capability | Azure Service Bus ingress | AMQP ingress |
+| --- | --- | --- |
+| Destination required | `Destination` required | `QueueName` required |
+| Connection required | `Connection` required | `Connection` required |
+| Prefetch setting | yes | yes |
+| `RequeueOnFailure` toggle | yes (default true) | yes (default true) |
+| `TrustApplicationHeaders` exposure on broker options | no | yes |
+| Batch accept knobs on broker options | no | yes |
+| Declare destination knobs | no | yes |
+
 ## Packages
 
 - `LiteBus.Inbox.Ingress.AzureServiceBus`
@@ -50,6 +70,7 @@ inbox.UseAzureServiceBusIngress(ingress =>
 - `Destination` and `Connection` are required at compose time.
 - LiteBus contract headers are required on the wire payload.
 - Beta tier per v6 feature index; treat broker edge cases as application-tested.
+- Identity and idempotency default to broker-scoped values (`RequireStableIdentity=true`, `TrustApplicationHeaders=false`).
 
 ## Non-goals
 
@@ -79,24 +100,36 @@ Meter `LiteBus.Inbox` via `AddLiteBusInboxMetrics()`.
 
 EventId 3002, 3003, 3004 from `TransportInboxIngressLogMessages` on shared consumer.
 
+## Identity, idempotency, and trusted headers
+
+Service Bus ingress uses shared mapper defaults:
+
+| Setting | Default | Result |
+| --- | --- | --- |
+| `RequireStableIdentity` | true | Missing broker id fails closed |
+| `TrustApplicationHeaders` | false | App idempotency and tenant headers are ignored |
+| Broker-scoped idempotency key | `ingress:{destination}:{brokerMessageId}` | Stable duplicate absorption when delivery id is stable |
+
 ## Test coverage
 
 ### Covered
 
 | Test method | Project |
 | --- | --- |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
 
 ### Untested
 
 - Header edge cases (missing contract name, wrong version, invalid message id) on Service Bus emulator.
 - `RequeueOnFailure = false` poison message drain.
 - Prefetch and lock duration tuning under load.
+- Duplicate MessageId idempotency matrix for ingress on emulator.
+- Ack-failed-after-accept metric assertion in emulator suite.
 
 ### Out-of-scope
 

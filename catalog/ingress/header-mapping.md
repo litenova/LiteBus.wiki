@@ -5,7 +5,7 @@
 - **Maturity**: GA
 - **Summary**: Translates LiteBus transport headers and broker delivery ids into `InboxAcceptMetadata` on each accept.
 
-## What it does
+## Purpose and scope
 
 `TransportInboxIngressMapper` builds `InboxAcceptMetadata` from `TransportMessage` headers and properties:
 
@@ -19,6 +19,16 @@
 
 Contract headers are validated separately: name required, version must be a positive integer.
 
+## Mapping order
+
+1. Read contract headers (`litebus-contract-name`, `litebus-contract-version`) and validate.
+2. Resolve identity and idempotency from trusted app headers or broker delivery id.
+3. Resolve visibility from relative delay first, then absolute visible-after.
+4. Resolve trace metadata from correlation, causation, and trace-context.
+5. Resolve tenant scope only when trusted headers are enabled.
+
+Relative visibility delay takes precedence over absolute visible-after when both are present.
+
 ## Public surface
 
 Internal mapper used by `TransportInboxIngressHandler`. Policy flags on `TransportInboxIngressMappingOptions` (from `TransportInboxIngressOptions`):
@@ -29,6 +39,24 @@ Internal mapper used by `TransportInboxIngressHandler`. Policy flags on `Transpo
 | `TrustApplicationHeaders` | `false` | Honor app idempotency, tenant, and message id headers |
 
 Canonical wire header names on `TransportHeaders` (`LiteBus.Transport.Abstractions`): `litebus-contract-name`, `litebus-contract-version`, `litebus-message-id`, `litebus-idempotency-key`, `litebus-visible-after`, `litebus-visible-after-delay`, `litebus-tenant-id`, `litebus-causation-id`, `litebus-trace-context`, `correlation-id`.
+
+## Identity and idempotency defaults
+
+| Setting | Identity default | Idempotency default | Operational effect |
+| --- | --- | --- | --- |
+| `RequireStableIdentity=true`, `TrustApplicationHeaders=false` | Broker delivery id (or deterministic GUID from broker id string) | `ingress:{destination}:{brokerMessageId}` | Stable duplicate absorption on redelivery |
+| `RequireStableIdentity=true`, `TrustApplicationHeaders=true` | `litebus-message-id` when valid GUID, else broker id | `litebus-idempotency-key` when present, else broker-scoped key | Upstream can control dedup key and identity |
+| `RequireStableIdentity=false`, broker id missing | Generated identity | `Idempotency.None` | No broker-scoped dedup on retry |
+
+## Broker notes
+
+Every ingress adapter uses this same mapper. Broker pages differ in test coverage depth, not in mapping rules:
+
+- AMQP: richest mapping validation via unit tests and AMQP ingress integration tests.
+- Kafka: no dedicated header edge-case matrix in broker Docker tests.
+- AWS SQS: partial header edge-case matrix in broker Docker tests.
+- Azure Service Bus: header edge-case matrix not yet covered in emulator ingress tests.
+- InMemory: full edge-case matrix used as cross-broker reference behavior.
 
 ## Packages
 
@@ -64,27 +92,29 @@ Contract header validation (missing name, non-positive version) throws before ma
 
 | Test method | Project |
 | --- | --- |
-| `ToInboxAcceptMetadata_ShouldRoundTripDispatchHeaders` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_ShouldMapVisibleAfterDelayHeader` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_ShouldDefaultToBrokerScopedIdempotency` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `AcceptAsync_WhenMessageIdHeaderInvalid_ShouldLeaveInboxIdUnset` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
-| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
-| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Composition.UnitTests` (Kafka, AWS) |
-| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `ToInboxAcceptMetadata_ShouldRoundTripDispatchHeaders` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_ShouldMapVisibleAfterDelayHeader` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_ShouldDefaultToBrokerScopedIdempotency` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `AcceptAsync_WhenMessageIdHeaderInvalid_ShouldLeaveInboxIdUnset` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |
+| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |
+| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/Kafka/`, `Ingress/AwsSqs/`) |
+| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`, `Ingress/AwsSqs/`) |
+| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 
 ### Untested
 
 - `litebus-trace-context` distributed variant through a live broker round trip.
 - Correlation and causation headers asserted on persisted envelope fields in integration tests (mapper unit tests cover mapping only).
 - Azure Service Bus header edge cases on the wire.
+- Missing contract version and wrong CLR shape matrix in AWS and AMQP broker suites (covered in InMemory matrix).
+- Kafka broker suite assertions for header edge cases beyond unknown contract and invalid JSON.
 
 ### Out-of-scope
 

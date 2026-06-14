@@ -1,26 +1,42 @@
 # Dispatch axis capability catalog
 
-Dispatch adapters turn a leased durable envelope into a side effect. Inbox processors call `IInboxDispatcher.DispatchAsync`; outbox processors call `IOutboxDispatcher.DispatchAsync`. The processor records success or failure from thrown exceptions and store state transitions.
+Dispatch adapters turn a leased durable envelope into a side effect. Inbox processors call `IInboxDispatcher.DispatchAsync`; outbox processors call `IOutboxDispatcher.DispatchAsync`. The processor persists outcome state after dispatch returns or throws.
 
-Dispatch sits between the durable core (accept/enqueue, lease, retry, dead-letter) and execution targets (in-process mediators or broker transports). Storage and ingress are separate axes; dispatch does not accept new messages or persist terminal outcomes.
+The dispatch axis sits between durable processing and execution targets. It never accepts new messages, never owns store schema, and never decides retry budgets. Those responsibilities belong to ingress, storage, and durable core capabilities.
 
-## How dispatch fits LiteBus
+## Axis overview
 
 ```text
-Inbox store (leased envelope)
+Inbox storage lease
   -> PipelinedInboxProcessor
   -> IInboxDispatcher
-     -> In-process: ICommandMediator.SendAsync
-     -> Transport: IMessageTransport.PublishAsync (AMQP, Kafka, SQS, Azure Service Bus, InMemory)
+     -> in-process command mediator
+     -> transport publish (AMQP, Azure Service Bus, AWS SQS, Kafka, InMemory)
 
-Outbox store (leased envelope)
+Outbox storage lease
   -> PipelinedOutboxProcessor
   -> IOutboxDispatcher
-     -> In-process: IEventMediator.PublishAsync
-     -> Transport: IMessageTransport.PublishAsync with contract headers
+     -> in-process event mediator
+     -> transport publish with canonical headers
 ```
 
 Register exactly one dispatcher per inbox or outbox module. Processor background services fail at startup when no dispatcher is registered (LB1014 at compile time when the pattern is detectable).
+
+## Dependency diagram
+
+```text
+dispatch.registration
+  -> dispatch.processor-coupling
+  -> dispatch.transport-core
+     -> dispatch.transport-envelope-mapping
+     -> dispatch.inbox.amqp / dispatch.outbox.amqp
+     -> dispatch.inbox.azure-service-bus / dispatch.outbox.azure-service-bus
+     -> dispatch.inbox.aws-sqs / dispatch.outbox.aws-sqs
+     -> dispatch.inbox.kafka / dispatch.outbox.kafka
+     -> dispatch.inbox.inmemory / dispatch.outbox.inmemory
+  -> dispatch.inbox.in-process
+  -> dispatch.outbox.in-process
+```
 
 ## Capability index
 
@@ -47,21 +63,32 @@ Register exactly one dispatcher per inbox or outbox module. Processor background
 
 Each capability page includes:
 
-- **Public surface** — registration extensions, dispatcher methods, and options with package and behavior notes
-- **Observability** — activity sources, meters, instrument names, tags, and when signals emit
-- **Test coverage** — grouped by public method; tables list test method and project
+- **Header**: ID, Name, Maturity, Summary
+- **What it does**: behavior and deployment patterns
+- **Public surface**: registration extensions, options tables, key methods
+- **Packages / Requires / Invariants / Non-goals**
+- **Observability**: activity names, meter names, instrument names, tags
+- **Test coverage**: Covered, Untested, Out-of-scope
+- **Deep docs**: long-form docs and integration test matrix links
 
-Primary test projects:
+Primary test projects referenced across capability pages:
 
-- `tests/LiteBus.Inbox.Dispatch.*.IntegrationTests` and `tests/LiteBus.Outbox.Dispatch.*.IntegrationTests` (per-broker dispatch)
-- `tests/LiteBus.Inbox.Ingress.*.IntegrationTests` (per-broker ingress)
-- `tests/LiteBus.Composition.UnitTests` (registration matrix without live brokers)
+| Project | Folders | Role |
+| --- | --- | --- |
+| `LiteBus.Durable.IntegrationTests` | `Dispatch/Inbox/*`, `Dispatch/Outbox/*`, `Registration/` | Broker dispatch end-to-end and registration matrix |
+| `LiteBus.Inbox.UnitTests` | `Dispatch/`, `Dispatch/InProcess/` | Inbox dispatcher and mapper unit coverage |
+| `LiteBus.Outbox.UnitTests` | `Dispatch/`, `Dispatch/InProcess/` | Outbox dispatcher and mapper unit coverage |
+| `LiteBus.Storage.IntegrationTests` | `PostgreSql/` | Durable chain behavior through PostgreSQL storage |
 
 ## Related docs
 
 - [Architecture: Dispatch axis](../../Architecture.md#dispatch-axis)
 - [Inbox: Dispatch extensions](../../Inbox.md#dispatch-use-extensions)
 - [Outbox: Dispatch extensions](../../Outbox.md#dispatch-use-extensions)
+- [AMQP transport guide](../../Amqp-Transport.md)
+- [Azure Service Bus transport guide](../../Azure-Service-Bus-Transport.md)
+- [AWS SQS transport guide](../../Aws-Sqs-Transport.md)
+- [Kafka transport guide](../../Kafka-Transport.md)
 - [Dependency graph: Dispatch packages](../../Dependency-Graph.md)
 - [Integration tests: Dispatch matrix](../../Integration-Tests.md)
 - [v6 feature index: Dispatch row](../../v6-Feature-Index.md)

@@ -1,218 +1,118 @@
 # transport.kafka
 
-
-
 - **ID**: `transport.kafka`
-
 - **Name**: Kafka transport
-
 - **Maturity**: GA
-
-- **Summary**: Apache Kafka publish and consume via Confluent.Kafka with manual offset commit and seek-on-failure retry.
-
-
+- **Summary**: Kafka adapter built on `Confluent.Kafka` with manual offset commit and seek-based redelivery.
 
 ## What it does
 
+`KafkaTransportModule` registers `KafkaPublisher` and `KafkaConsumer` behind transport contracts. Publish maps `Destination` to topic and `Route` to record key. Consume disables auto-commit and only commits on `AcceptAsync`.
 
-
-`KafkaTransportModule` registers `KafkaPublisher` and `KafkaConsumer` as transport contracts. Publish maps `Destination` to topic and `Route` to record key. Consume uses a configurable consumer group, manual commit, and seek-backoff when handlers call `ReturnToQueueAsync`. Offset advances only after `AcceptAsync` commits.
-
-
-
-Kafka has no queue-style visibility timeout. Uncommitted offsets redeliver after consumer restart or partition rebalance. Applications pair Kafka ingress with inbox idempotency keys and idempotent handlers.
-
-
+When handlers call `ReturnToQueueAsync`, the adapter seeks to the consumed offset and applies configurable exponential backoff via `KafkaSeekBackoff`.
 
 ## Public surface
 
+### Registration and runtime types
 
-
-| Type | Role |
-
+| API | Role |
 | --- | --- |
+| `KafkaTransportModule` | Registers Kafka publisher and consumer |
+| `KafkaPublisher.PublishAsync` | Produces one Kafka record |
+| `KafkaConsumer.StartAsync` | Runs consume loop with manual commit |
+| `KafkaMessageMapper` | Maps `TransportPublishRequest` and consumed records |
+| `KafkaSeekBackoff` | Tracks per-offset retry delay |
+| `LiteBusTransportKafkaTelemetry.MeterName` | Reserved Kafka meter name |
 
-| `KafkaTransportModule` | Module registration |
+### Options
 
-| `KafkaTransportOptions` | Bootstrap servers, consumer group, seek backoff tuning |
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `BootstrapServers` | required | Kafka bootstrap server list |
+| `ClientId` | `null` | Producer and consumer client id |
+| `ConsumerGroupId` | `litebus-transport` | Kafka consumer group |
+| `MessageTimeoutMs` | `null` | Producer message timeout |
+| `SeekFailureBackoffInitial` | `250ms` | Initial seek retry delay |
+| `SeekFailureBackoffMax` | `30s` | Max seek retry delay |
+| `SeekFailureBackoffMultiplier` | `2.0` | Exponential backoff multiplier |
 
-| `KafkaPublisher.PublishAsync` | Produce records |
+### Ack mapping
 
-| `KafkaConsumer.StartAsync` | Consume loop with manual commit |
-
-| `KafkaMessageMapper` | Record to `TransportMessage` mapping |
-
-| `KafkaSeekBackoff` | Per-offset failure delay before redelivery |
-
-
+| Transport call | Kafka action |
+| --- | --- |
+| `AcceptAsync` | Commit consumed offset |
+| `DiscardAsync` | Commit consumed offset |
+| `ReturnToQueueAsync` | Seek to consumed offset (do not commit) |
 
 ## Packages
 
-
-
 - `LiteBus.Transport.Kafka`
-
-- SDK: `Confluent.Kafka`
-
-
 
 ## Requires
 
-
-
 - `transport.publish-consume-contracts`
-
 - `transport.manual-acknowledgement`
-
 - `transport.single-broker-registration`
-
-
 
 ## Invariants
 
-
-
-- Manual offset commit; no auto-commit on consume.
-
-- Seek-on-failure rewinds to failed offset before next read.
-
-- Default consumer group id: `litebus-transport` (override for production).
-
-- Ordering is per partition only.
-
-
+- Consumer auto-commit is disabled.
+- Offset progression happens only through explicit ack delegates.
+- Ordering guarantee is partition-scoped, not topic-scoped.
 
 ## Non-goals
 
-
-
-- Kafka transactions for exactly-once publish
-
-- Automatic topic creation in production (topics must exist or be created by ops)
-
-- In-session infinite retry without seek backoff cap
-
-
+- Exactly-once transaction support.
+- Topic provisioning and ACL management.
+- Multi-broker compose in one process.
 
 ## Observability
 
+### Metrics
 
+| Item | Value |
+| --- | --- |
+| Shared meter | `LiteBus.Transport` |
+| Broker tag | `litebus.transport.broker="kafka"` |
+| Shared gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
+| Reserved adapter meter | `LiteBus.Transport.Kafka` (`LiteBusTransportKafkaTelemetry.MeterName`) |
+| OpenTelemetry registration | `AddLiteBusTransportMetrics()` |
 
 ### Tracing
 
-
-
-- `transport.publish` and `transport.consume` activities (`transport.tracing`).
-
-
-
-### Circuit breaker metrics
-
-
-
-| Item | Value |
-
-| --- | --- |
-
-| Meter | `LiteBus.Transport` |
-
-| Broker tag | `litebus.transport.broker="kafka"` |
-
-| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
-
-
-
-### Reserved meter
-
-
-
-`LiteBusTransportKafkaTelemetry.MeterName` (`LiteBus.Transport.Kafka`) is a placeholder for future Kafka-specific instruments. Circuit breaker uses the shared transport meter today.
-
-
-
-### Application-owned
-
-
-
-- Consumer lag monitoring is not emitted by LiteBus transport.
-
-
+- Activity source `LiteBus.Transport` with spans `transport.publish` and `transport.consume`.
+- Consume spans include destination, key, message id, and correlation id when present.
 
 ## Test coverage
 
-
-
 ### Covered
 
-
-
 | Test method | Project |
-
 | --- | --- |
-
-| `Build_ShouldRegisterTransportServices` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `ToKafkaMessage_ShouldMapKeyBodyAndHeaders` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `ToTransportMessage_ShouldExposeCommitDelegate` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `ToTransportMessage_ReturnToQueueAsync_ShouldSeekToConsumedOffset` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `ToTransportMessage_DiscardAsync_ShouldNotSeek` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `RecordSeek_repeatedFailures_ShouldIncreaseBackoff` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `IsRedelivery_afterSeek_ShouldBeTrueUntilCommit` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `RecordCommit_afterSeek_ShouldResetBackoff` | `LiteBus.Transport.Kafka.UnitTests` |
-
-| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests` |
-
-| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` |
-
-| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` |
-
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-
-
+| `Build_ShouldRegisterTransportServices` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `ToKafkaMessage_ShouldMapKeyBodyAndHeaders` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `ToTransportMessage_ShouldExposeCommitDelegate` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `ToTransportMessage_ReturnToQueueAsync_ShouldSeekToConsumedOffset` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `RecordSeek_repeatedFailures_ShouldIncreaseBackoff` | `LiteBus.Transport.UnitTests` (`Kafka/`) |
+| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
 
 ### Untested
 
-
-
-- `KafkaPublisher` and `KafkaConsumer` integration against a live broker without durable dispatch/ingress wrapper.
-
-- Circuit breaker gauge scrape with `litebus.transport.broker="kafka"`.
-
-- `transport.publish` / `transport.consume` span tags on Kafka paths.
-
-
+- Raw `KafkaPublisher` and `KafkaConsumer` against a live broker outside durable wrappers.
+- Exported gauge assertions for broker tag `kafka`.
+- Trace assertions for `transport.publish` and `transport.consume` on Kafka paths.
 
 ### Out-of-scope
 
-
-
-- Kafka transactions for exactly-once publish.
-
-- Automatic topic creation in production.
-
-- In-session infinite retry without seek backoff cap.
-
-
+- Exactly-once Kafka transactions.
+- Automatic topic creation policy for production.
 
 ## Deep docs
 
-
-
 - [Kafka-Transport.md](../../Kafka-Transport.md)
-
-- [Architecture.md](../../Architecture.md) (Kafka at-least-once semantics)
-
+- [Architecture.md](../../Architecture.md)
+- [manual-acknowledgement.md](manual-acknowledgement.md)

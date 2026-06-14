@@ -70,8 +70,8 @@ MediatR has no inbox or outbox. Common LiteBus replacements:
 | --- | --- |
 | Retry failed handler in memory | Inbox processor with lease, retry, and dead-letter storage |
 | Publish after `SaveChanges` | EF Core transactional outbox plus `ITransactionalOutbox` |
-| Defer work to background thread | `IInboxScheduler.ScheduleAfterAsync` or `VisibleAfter` on accept options |
-| Idempotent webhook handling | `IInbox.AcceptAsync` with `IdempotencyKey` |
+| Defer work to background thread | `MessageVisibility` on `InboxAcceptMetadata` (for example `VisibleAfter`) |
+| Idempotent webhook handling | `IInbox.AcceptAsync` with `InboxAcceptMetadata.Idempotency` |
 
 ## Hosting and operations
 

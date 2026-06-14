@@ -5,11 +5,27 @@
 - **Maturity**: GA
 - **Summary**: Maps one `TransportMessage` delivery into `IInbox.AcceptAsync` or `AcceptBatchAsync`.
 
-## What it does
+## Purpose and scope
 
 `TransportInboxIngressHandler` is the broker-neutral accept path. For each delivery it validates body size and optional authorization, reads contract name and version from LiteBus transport headers, resolves the CLR type through `IContractReader`, deserializes the JSON body, maps headers to `InboxAcceptMetadata`, and calls `IInbox.AcceptAsync(InboxAcceptItem)`.
 
 Batch mode delegates to `IInbox.AcceptBatchAsync` after building an `InboxAcceptItem` per message. Header mapping failures wrap `TransportHeaderMappingException` as `InboxIngressException`.
+
+## Accept pipeline
+
+```mermaid
+flowchart TD
+  M[TransportMessage] --> L{Body size within MaxMessageBytes?}
+  L -- no --> E1[Throw InboxIngressException]
+  L -- yes --> A{AuthorizeDeliveryAsync configured?}
+  A -- yes --> AU[Invoke authorization callback]
+  A -- no --> H[Read required contract headers]
+  AU --> H
+  H --> C[Resolve contract type from IContractReader]
+  C --> D[Deserialize body with IMessageSerializer]
+  D --> X[Map metadata with TransportInboxIngressMapper]
+  X --> I[Call IInbox Accept]
+```
 
 ## Public surface
 
@@ -20,6 +36,17 @@ Batch mode delegates to `IInbox.AcceptBatchAsync` after building an `InboxAccept
 | `AmqpInboxIngressHandler.AcceptAsync(TransportMessage, CancellationToken)` | AMQP-shaped manual or test accept (delegates to inner handler) |
 | `TransportInboxIngressMapper` | Internal; maps wire headers to `InboxAcceptMetadata` |
 | `TransportInboxIngressMappingOptions` | `RequireStableIdentity`, `TrustApplicationHeaders` mapping policy |
+
+## Validation behavior
+
+| Check | Failure type | Policy impact |
+| --- | --- | --- |
+| Missing `litebus-contract-name` | `InboxIngressException` (wrapped mapping exception) | Non-requeue class by default policy |
+| Invalid or non-positive `litebus-contract-version` | `InboxIngressException` (wrapped mapping exception) | Non-requeue class by default policy |
+| Body exceeds `MaxMessageBytes` | `InboxIngressException` | Non-requeue class by default policy |
+| Unknown registered contract | `MessageContractNotRegisteredException` | Non-requeue class by default policy |
+| Invalid JSON payload | `JsonException` | Non-requeue class by default policy |
+| Authorization callback throws | Callback exception type | Requeue or discard based on `IngressAckPolicy` |
 
 ## Packages
 
@@ -40,6 +67,7 @@ Batch mode delegates to `IInbox.AcceptBatchAsync` after building an `InboxAccept
 - Accept commits through the singleton inbox writer unless the host replaces store behavior.
 - Deserialization uses UTF-8 body text from `TransportMessage.Body`.
 - Consume tracing starts a transport activity per delivery via `TransportTracing.StartConsumeActivity`.
+- Handler does not perform broker ack, ack remains owned by the consumer loop.
 
 ## Non-goals
 
@@ -71,32 +99,33 @@ Mapping and contract validation failures throw before accept; the consumer logs 
 
 | Test method | Project |
 | --- | --- |
-| `AcceptAsync_ShouldWriteEnvelopeToInboxStore` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `AcceptAsync_WhenBrokerRedelivers_ShouldNotCreateDuplicateRows` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `AcceptBatchAsync_WithSingleMessage_ShouldWriteEnvelopeToInboxStore` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenContractHeaderMissing_ShouldThrow` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenContractVersionIsInvalid_ShouldThrow` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenContractVersionIsZero_ShouldThrow` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenMessageIsNull_ShouldThrow` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_ShouldConvertByteArrayAndMemoryHeaders` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenMessageIdHeaderInvalid_ShouldLeaveInboxIdUnset` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+| `AcceptAsync_ShouldWriteEnvelopeToInboxStore` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `AcceptAsync_WhenBrokerRedelivers_ShouldNotCreateDuplicateRows` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `AcceptBatchAsync_WithSingleMessage_ShouldWriteEnvelopeToInboxStore` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenContractHeaderMissing_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenContractVersionIsInvalid_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenContractVersionIsZero_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenMessageIsNull_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_ShouldConvertByteArrayAndMemoryHeaders` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenMessageIdHeaderInvalid_ShouldLeaveInboxIdUnset` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
 
 ### Untested
 
 - `AuthorizeDeliveryAsync` rejection before accept.
 - `TransportHeaderMappingException` surfaced through the full consumer loop on live brokers.
 - Multi-message `AcceptBatchAsync` through the handler alone (batch path exercised via consumer and AMQP integration).
+- Header edge-case matrices on Kafka and Azure broker integration suites (InMemory suite carries the full matrix).
 
 ### Out-of-scope
 

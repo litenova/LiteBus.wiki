@@ -1,4 +1,6 @@
-### Start here `GA`
+Production tiers (GA, Beta, Extension) are defined on [Home](Home.md).
+
+### Start here
 
 * [Home](Home.md)
 * [v6 feature index](v6-Feature-Index.md)
@@ -7,7 +9,7 @@
 * [Getting started](Getting-Started.md)
 * [Cheat sheet](LiteBus-Cheat-Sheet.md)
 
-### Core concepts `GA`
+### Core concepts
 
 * [Command module](Command-Module.md)
 * [Query module](Query-Module.md)
@@ -15,7 +17,7 @@
 * [The handler pipeline](The-Handler-Pipeline.md)
 * [Execution context](Execution-Context.md)
 
-### Handler composition `GA`
+### Handler composition
 
 * [Handler priority](Handler-Priority.md)
 * [Handler filtering](Handler-Filtering.md)
@@ -23,7 +25,7 @@
 * [Generic messages and handlers](Generic-Messages-and-Handlers.md)
 * [Open generic handlers](Open-Generic-Handlers.md)
 
-### Reliable messaging `GA`
+### Reliable messaging
 
 * [Reliable messaging](Reliable-Messaging.md)
 * [Reliable messaging semantics](Reliable-Messaging-Semantics.md)
@@ -35,33 +37,33 @@
 * [Inbox EF Core storage](Inbox-EntityFrameworkCore-Storage.md)
 * [Outbox EF Core storage](Outbox-EntityFrameworkCore-Storage.md)
 
-### Transport `GA` / `Beta`
+### Transport
 
-* [AMQP transport](Amqp-Transport.md) `GA`
-* [Inbox AMQP](Inbox-Amqp.md) `GA`
-* [Outbox AMQP dispatch](Outbox-Amqp-Dispatch.md) `GA`
-* [Inbox AMQP ingress](Inbox-Amqp-Ingress.md) `GA`
-* [Kafka transport](Kafka-Transport.md) `GA`
-* [AWS SQS transport](Aws-Sqs-Transport.md) `Beta`
-* [Azure Service Bus transport](Azure-Service-Bus-Transport.md) `Beta`
+* [AMQP transport](Amqp-Transport.md)
+* [Inbox AMQP](Inbox-Amqp.md)
+* [Outbox AMQP dispatch](Outbox-Amqp-Dispatch.md)
+* [Inbox AMQP ingress](Inbox-Amqp-Ingress.md)
+* [Kafka transport](Kafka-Transport.md)
+* [AWS SQS transport](Aws-Sqs-Transport.md)
+* [Azure Service Bus transport](Azure-Service-Bus-Transport.md)
 
-### Hosting and operations `GA`
+### Hosting and operations
 
 * [Hosted services](Hosted-services.md)
 * [Custom stores and dispatchers](Custom-Stores-and-Dispatchers.md)
 * [Analyzers](Analyzers.md)
-* [Operations and management](Operations-and-Management.md) `GA`
-* [Diagnostics and health](Diagnostics-and-Health.md) `GA`
-* [Security and tenancy](Security-and-Tenancy.md) `GA`
-* [Production runbook](Production-Runbook.md) `GA`
+* [Operations and management](Operations-and-Management.md)
+* [Diagnostics and health](Diagnostics-and-Health.md)
+* [Security and tenancy](Security-and-Tenancy.md)
+* [Production runbook](Production-Runbook.md)
 
-### Testing `GA`
+### Testing
 
 * [Testing](Testing.md)
 * [Testing LiteBus](Testing-LiteBus.md)
 * [Integration tests](Integration-Tests.md)
 
-### Internals and extending `GA`
+### Internals and extending
 
 * [Architecture](Architecture.md)
 * [API design reference](API-Design.md)
@@ -70,7 +72,7 @@
 * [Extensibility](Extensibility.md)
 * [Architecture decisions](Architecture-Decisions.md)
 
-### Extension `Extension`
+### Extension
 
 * [Saga](Saga.md)
 
@@ -83,7 +85,7 @@
 * [Troubleshooting](Troubleshooting.md)
 * [Cookbook and scenarios](Cookbook-and-Scenarios.md)
 * [Migration guides](Migration-Guides.md)
-  * [v6 migration (greenfield)](Migration-Guide-v6.md)
+  * [v6 migration](Migration-Guide-v6.md)
   * [v5 migration (historical)](Migration-Guide-v5.md)
   * [v4 migration (historical)](Migration-Guide-v4.md)
 * [Migrating from MediatR](Migrating-from-MediatR.md)

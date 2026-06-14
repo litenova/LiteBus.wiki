@@ -1,111 +1,62 @@
-# Composite modules
-
-## Header
+# runtime.composite-modules
 
 - **ID**: `runtime.composite-modules`
-- **Name**: Composite parent/child modules
+- **Name**: Composite parent and child modules
 - **Maturity**: GA
-- **Summary**: Parent modules declare child modules at registration time; children inherit ordered placement in the build graph.
+- **Summary**: Allows parent modules to declare child modules during registration through `ICompositeModule`.
 
 ## What it does
 
-`ICompositeModule` extends `IModule` with `DeclareChildren(Action<IModule> registerChild)`. When the registry receives a composite module, it invokes `DeclareChildren` during `Register()` before adding the parent to the ordered list. Each child is registered recursively (including nested composites). The parent's user-facing builder action must run inside `DeclareChildren` so storage, dispatch, and ingress adapters are known before any `Build()` call.
-
-Inbox, outbox, and similar feature modules use this pattern: the parent registers core services in `Build()` while children (storage, dispatch, ingress) validate a parent context marker as their first `Build()` step.
+When `ModuleRegistry.Register` receives an `ICompositeModule`, it calls `DeclareChildren(Action<IModule>)` and registers each child immediately. This keeps parent-owned module graphs deterministic.
 
 ## Public surface
 
-### Consumer contracts
-
-- **`ICompositeModule`**: Implement on parent feature modules. Override `DeclareChildren` to register child adapter modules.
-
-### Invocation
-
-- **`ICompositeModule.DeclareChildren(Action<IModule> registerChild)`**: Invoked synchronously during `IModuleRegistry.Register(parent)`.
-
-### Registration
-
-Parent builder extensions (`UsePostgreSqlStorage`, `UseAmqpDispatch`, and similar on inbox/outbox builders) call `registerChild` inside `DeclareChildren`.
-
-### Extension points
-
-Nested composites: a child may itself implement `ICompositeModule` for deeper adapter trees.
+| API | Role |
+| --- | --- |
+| `ICompositeModule` | Parent-child module contract |
+| `DeclareChildren(Action<IModule>)` | Child declaration callback |
 
 ## Packages
 
 - `LiteBus.Runtime.Abstractions`
-- Feature modules implementing the pattern: `LiteBus.Inbox`, `LiteBus.Outbox`, and adapter packages (layer 4)
+- `LiteBus.Runtime`
 
 ## Requires
 
-- [runtime.module-registry](module-registry.md)
-- [runtime.modules](modules.md)
+- `runtime.modules`
+- `runtime.module-registry`
 
 ## Invariants
 
-- Child modules are inserted depth-first immediately after registration of the parent begins, before topological sort.
-- Duplicate child module types follow the same duplicate-type guard as top-level registration.
-- Sub-modules must check for a parent context marker (for example `InboxCoreRegisteredMarker`) as the first operation in `Build()` to prevent orphan adapter registration.
-- v6 removed flat top-level storage/dispatch registrars; adapters compose only through parent builders.
+- Children are declared during registration, not build.
+- Duplicate child type registration fails.
 
 ## Non-goals
 
-- Does not auto-discover adapter packages. Callers must invoke explicit `Use*` extensions on the parent builder.
-- Does not merge child DI graphs into the parent assembly; each child remains a separate `IModule` type.
-- Does not bypass `IRequires` ordering for modules outside the composite tree.
+- Runtime dynamic child discovery.
 
 ## Observability
 
-No dedicated meters or activities at the composite contract level.
-
-**Alternatives**
-
-- Orphan adapter registration fails at child `Build()` with `LiteBusConfigurationException` when parent context marker is absent.
-
-## Deep docs
-
-- [Architecture](../../Architecture.md) (module composition)
-- AGENTS.md (composite module pattern)
+No direct telemetry. Duplicate paths fail fast at compose time.
 
 ## Test coverage
 
-### Covered
+### Covered use cases
 
 #### `CompositeModuleRegistryTests.Register_CompositeModule_ShouldExpandChildrenImmediatelyAfterParent`
-
-- **Use case**: Composite parent expands children during `Register()` before topological sort.
 - **Test kind**: Unit
-- **Description**: Parent module declaring two children in `DeclareChildren`.
-- **Behavior**: `IModuleRegistry.Register(composite)`.
-- **Expected outcome**: Children present in flattened registration list.
-- **Remarks**: `LiteBus.Runtime.UnitTests`
-
-#### `CompositeModuleRegistryTests.Register_SameModuleTypeTwice_ShouldThrowConfigurationException`
-
-- **Use case**: Duplicate child module type within composite tree is rejected.
-- **Test kind**: Unit
-- **Description**: `DeclareChildren` registers same child type twice.
-- **Behavior**: `Register`.
-- **Expected outcome**: `LiteBusConfigurationException`.
-- **Remarks**: `LiteBus.Runtime.UnitTests`
+- **Expected outcome**: children inserted after parent
 
 #### `CompositeModuleRegistryTests.Register_CompositeChildAlsoRegisteredAtTopLevel_ShouldThrowConfigurationException`
-
-- **Use case**: Child cannot register both under composite and at top level.
 - **Test kind**: Unit
-- **Description**: Child expanded by composite also registered directly.
-- **Behavior**: Second top-level `Register`.
-- **Expected outcome**: `LiteBusConfigurationException`.
-- **Remarks**: `LiteBus.Runtime.UnitTests`
+- **Expected outcome**: duplicate child path is rejected
 
 ### Untested use cases
 
-| Use case | Supported? | Gap | Suggested test kind | Priority |
-| --- | --- | --- | --- | --- |
-| Nested composite modules more than two levels deep | Yes | Only single-level composite tested | Unit | Medium |
-| `DeclareChildren` throws mid-registration | Yes | Partial child list rollback not tested | Unit | Low |
+| Use case | Priority | Notes |
+| --- | --- | --- |
+| Deep nested composite chains | Low | Recursive path exists but not stress-tested |
 
 ### Out-of-scope use cases
 
-- Inbox/outbox parent context marker validation (`InboxCompositeModuleTests`, `OutboxCompositeModuleTests`; durable-core axis).
-- Feature-specific `Use*` builder extensions (durable-core and storage axes).
+- Post-startup child module insertion.

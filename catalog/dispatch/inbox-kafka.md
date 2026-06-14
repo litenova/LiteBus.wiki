@@ -40,14 +40,43 @@ Pair Kafka dispatch with inbox idempotency and idempotent handlers. Kafka has no
 
 ## Public surface
 
-### `InboxModuleBuilder.UseKafkaDispatch(Action<TransportInboxDispatcherOptions>, KafkaTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseKafkaDispatch(
+            options =>
+            {
+                options.DefaultDestination = "orders.commands";
+                options.ResolveRoute = envelope => envelope.ContractName;
+            },
+            new KafkaTransportOptions
+            {
+                BootstrapServers = "localhost:9092",
+                ClientId = "orders-inbox-dispatch"
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Inbox.Dispatch.Kafka` |
-| Registers | `TransportInboxDispatchModule` + `KafkaTransportModule` |
-| `DefaultDestination` | Kafka topic name |
-| Route | Record key (contract name default) |
+| `InboxModuleBuilder.UseKafkaDispatch(Action<TransportInboxDispatcherOptions>, KafkaTransportOptions)` | Registers inbox transport dispatcher and Kafka transport module |
+| `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)` | Publishes inbox lease payload and headers to Kafka |
+
+`KafkaTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `BootstrapServers` | required | Kafka bootstrap server list |
+| `ClientId` | `null` | Producer and consumer client id |
+| `ConsumerGroupId` | `litebus-transport` | Group id for transport consumer side |
+| `MessageTimeoutMs` | `null` | Producer local message timeout override |
+| `SeekFailureBackoffInitial` | `00:00:00.250` | Initial seek retry delay |
+| `SeekFailureBackoffMax` | `00:00:30` | Max seek retry delay |
+| `SeekFailureBackoffMultiplier` | `2.0` | Seek retry multiplier |
 
 ## Observability
 
@@ -66,19 +95,18 @@ Register Kafka metrics through `LiteBus.Transport.Kafka.Extensions.OpenTelemetry
 
 ## Test coverage
 
-### `UseKafkaDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` (Kafka Theory case) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) (Kafka Theory case) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Kafka/`) |
 
-### `TransportInboxDispatcher.DispatchAsync` (Kafka broker)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests` |
-
-**Untested:** Inbox dispatch failure when bootstrap servers are unreachable (outbox failure suite exists; inbox mirror absent); custom `ResolveRoute` record keys; Kafka transactions.
+- Inbox dispatch failure on unreachable brokers.
+- Route override and tenant route strategy coverage.
+- Kafka transaction usage, which is not part of current dispatcher contracts.
 
 ### Out-of-scope
 

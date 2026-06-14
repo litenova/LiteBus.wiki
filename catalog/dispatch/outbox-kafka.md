@@ -38,14 +38,33 @@ Registers `TransportOutboxDispatchModule` with `KafkaTransportModule`. Outbox pr
 
 ## Public surface
 
-### `OutboxModuleBuilder.UseKafkaDispatch(Action<TransportOutboxDispatcherOptions>, KafkaTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseKafkaDispatch(
+            options =>
+            {
+                options.DefaultDestination = "orders.events";
+            },
+            new KafkaTransportOptions
+            {
+                BootstrapServers = "localhost:9092",
+                ClientId = "orders-outbox-dispatch"
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Outbox.Dispatch.Kafka` |
-| Registers | `TransportOutboxDispatchModule` + `KafkaTransportModule` |
+| `OutboxModuleBuilder.UseKafkaDispatch(Action<TransportOutboxDispatcherOptions>, KafkaTransportOptions)` | Registers outbox transport dispatcher and Kafka transport module |
+| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | Defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Publishes outbox payload and headers to Kafka |
 
-Route resolution: envelope `Topic` → `ResolveRoute` → contract name (record key).
+Route resolution: tenant strategy, then envelope `Topic`, then resolver, then contract name.
 
 ## Observability
 
@@ -65,22 +84,21 @@ Failure paths increment circuit breaker when broker is unreachable (`KafkaDispat
 
 ## Test coverage
 
-### `UseKafkaDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` (Kafka Theory case) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) (Kafka Theory case) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
 
-### `TransportOutboxDispatcher.DispatchAsync` (Kafka broker)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` |
-
-**Untested:** After-dispatch hook failure with default `CompleteDespiteHookFailure`; Kafka idempotent producer as exactly-once guarantee.
+- After-dispatch hook failure path with `CompleteDespiteHookFailure`.
+- Tenant route strategy branch and custom resolver branch.
+- Idempotent producer settings as an exactly-once guarantee, which is outside dispatch guarantees.
 
 ### Out-of-scope
 

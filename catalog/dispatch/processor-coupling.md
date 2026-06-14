@@ -1,7 +1,5 @@
 # Processor pipeline coupling
 
-## Header
-
 - **ID**: `dispatch.processor-coupling`
 - **Name**: Processor pipeline coupling
 - **Maturity**: GA
@@ -45,6 +43,14 @@ Hook failure policies differ by dispatcher type. Transport outbox dispatch defau
 - Does not return handler results to the original accept/enqueue caller.
 
 ## Public surface
+
+```csharp
+inbox.EnableInboxProcessor(options =>
+{
+    options.DispatcherConcurrency = 4;
+    options.LeaseHeartbeatInterval = TimeSpan.FromSeconds(10);
+});
+```
 
 ### `IInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)`
 
@@ -112,7 +118,7 @@ No separate OpenTelemetry meter on `IInboxDispatcher` implementations; all dispa
 
 ## Test coverage
 
-### `IInboxDispatcher.DispatchAsync` (processor-driven)
+### Covered
 
 | Test method | Project |
 | --- | --- |
@@ -123,21 +129,18 @@ No separate OpenTelemetry meter on `IInboxDispatcher` implementations; all dispa
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_completed` | `LiteBus.Inbox.UnitTests` |
 | `PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_completed` | `LiteBus.Inbox.UnitTests` |
 | `PipelinedProcessor_when_lease_renewal_fails_should_cancel_dispatch` | `LiteBus.Inbox.UnitTests` |
-| `ProcessPendingAsync_when_after_dispatch_hook_fails_should_dead_letter_from_processing` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `ProcessPendingAsync_parallel_workers_should_produce_single_terminal_state_per_message` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-
-**Untested:** Per-message scoped `DbContext` isolation with real EF Core in dispatch integration tests.
-
-### `IOutboxDispatcher.DispatchAsync` (processor-driven)
-
-| Test method | Project |
-| --- | --- |
+| `ProcessPendingAsync_when_after_dispatch_hook_fails_should_dead_letter_from_processing` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `ProcessPendingAsync_parallel_workers_should_produce_single_terminal_state_per_message` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_not_redispatch` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_published` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_published` | `LiteBus.Outbox.UnitTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Composition.UnitTests` |
+| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
 
-**Untested:** `HonorShutdownTokenOnPersist` duplicate-dispatch trade-off under broker dispatch; graceful host shutdown mid-dispatch with real background service drain.
+### Untested
+
+- Per-message scoped `DbContext` isolation verification in dispatch integration suites.
+- `HonorShutdownTokenOnPersist` behavior under broker-backed dispatchers.
+- Graceful shutdown behavior with real host drain during active dispatch.
 
 ### Out-of-scope
 

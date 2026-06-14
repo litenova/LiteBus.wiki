@@ -15,21 +15,13 @@ On `AfterDispatchAsync`, if the handler marked state dirty, the hook saves with 
 
 ## Public surface
 
-### `SagaProcessorHook.BeforeDispatchAsync`
-
-Resets execution context. No-ops when correlation is missing, contract is unmapped, or state type is unknown. Loads existing row from `ISagaStore`; completed instances reset scope without activation. New instances start with default-activated state at version 0.
-
-### `SagaProcessorHook.PrepareDispatchScopeAsync`
-
-Calls `SagaExecutionContext.TryAttach` for the envelope correlation so scope survives between hook phases and dispatcher entry.
-
-### `SagaProcessorHook.AfterDispatchAsync`
-
-Re-attaches scope, then persists dirty state via `SaveAsync` or completion via `CompleteAsync`. Retries up to three times on `SagaConcurrencyException` by reloading and re-applying dispatch shadow. Resets context in `finally`. Throws `InvalidOperationException` when both dirty and complete flags are set.
-
-### Registration
-
-Registered automatically when `InboxModuleBuilder.EnableSaga()` runs. Requires `ISagaStore`, `ISagaStateTypeRegistry`, `IMessageSerializer`, and singleton `SagaExecutionContext`.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `SagaProcessorHook.BeforeDispatchAsync(...)` | `LiteBus.Saga` | Resolve mapping, build correlation, load state, begin scope |
+| `SagaProcessorHook.PrepareDispatchScopeAsync(...)` | `LiteBus.Saga` | Re-attach scope before dispatcher runs |
+| `SagaProcessorHook.AfterDispatchAsync(...)` | `LiteBus.Saga` | Save dirty state or complete saga with retry-on-conflict |
+| `MaxConcurrencyRetries` | `LiteBus.Saga` | Retry bound set to 3 attempts |
+| Registration via `EnableSaga()` | `LiteBus.Saga.InboxIntegration` | Adds hook as `IProcessorEnvelopeHook` singleton |
 
 ## Packages
 
@@ -72,8 +64,9 @@ No dedicated saga hook meters or activity sources in v6.
 
 ## Deep docs
 
-- [Saga — Failure semantics and concurrency](../../Saga.md)
-- [Saga — Durability model](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [optimistic-concurrency](optimistic-concurrency.md)
+- [store](store.md)
 
 ## Test coverage
 
@@ -86,7 +79,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: Direct hook invocation after `BeforeDispatchAsync` with both `SetState` and `Complete` on active scope.
 - **Behavior**: `AfterDispatchAsync` persist guard.
 - **Expected outcome**: `InvalidOperationException`; no store write.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaProcessorHookTests.ProcessPendingAsync_PersistsSagaStateAfterSuccessfulDispatch`
 
@@ -95,7 +88,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: End-to-end inbox processor pass with `SagaProcessorHook` and in-memory stores.
 - **Behavior**: Handler increments saga step via `ISagaContext`.
 - **Expected outcome**: Store row with `Step == 1`.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -104,7 +97,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: `EnableSaga` + `UsePostgreSqlSagaStorage` composition.
 - **Behavior**: Single correlated command through full hook pipeline.
 - **Expected outcome**: PostgreSQL saga row with expected state snapshot.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -113,7 +106,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: Reserve then capture workflow commands sharing correlation id.
 - **Behavior**: Two processor passes; hook reloads version 1 state before second dispatch.
 - **Expected outcome**: Version 2 row; both workflow flags true; single physical row.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
 
@@ -122,7 +115,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: Failure gate on capture step; later compensate command.
 - **Behavior**: Failed capture leaves saga at version 1; compensation reloads and saves rollback state.
 - **Expected outcome**: `Compensated == true`; inventory released; capture inbox row failed.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -131,7 +124,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: Four processors, two correlated increment messages, delayed handler.
 - **Behavior**: Hook reload/re-apply shadow on `SagaConcurrencyException`.
 - **Expected outcome**: Final version in `[1, 2]`; single saga row; consistent inbox terminal mix.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -140,7 +133,7 @@ No dedicated saga hook meters or activity sources in v6.
 - **Description**: `AddLiteBusV6` smoke with sample saga handlers.
 - **Behavior**: Two accepts, two processor passes.
 - **Expected outcome**: `Step == 2` on loaded instance.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

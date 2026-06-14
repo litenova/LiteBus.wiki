@@ -5,6 +5,123 @@
 
 ## Summary
 
+Map aggregate-level domain events to integration events and enqueue them through transactional outbox writes inside the same unit of work as domain persistence.
+
+## What it does
+
+The pattern collects domain events from changed aggregates during command handling, transforms them into integration contracts, and enqueues through `ITransactionalOutbox` before transaction commit. This keeps domain state and durable event records consistent under crash or rollback conditions.
+
+## Public surface
+
+### Consumer contracts
+
+- **Application-level domain event interfaces** such as `IDomainEvent` and aggregate event buffers (`IHasDomainEvents`) are application-owned.
+- **`ITransactionalOutbox` / `ITransactionalOutbox<TContext>`**: Durable event enqueue API inside command unit-of-work boundaries.
+- **`OutboxEnqueueItem<TEvent>`** and `OutboxEnqueueMetadata`: Integration event payload plus durable metadata.
+
+### Invocation
+
+- Collect domain events from aggregate roots near commit boundaries.
+- Map domain events to integration contracts.
+- Enqueue mapped integration events through transactional outbox writer.
+- Commit once through `SaveChangesAsync` or explicit transaction commit.
+
+### Registration
+
+- Register outbox module with storage and dispatch.
+- Register contract names and versions for integration event types.
+- Configure transactional outbox path (EF or PostgreSQL ambient/manual binding).
+
+### Configuration
+
+- Publication routing uses `OutboxEnqueueMetadata.Target`.
+- Trace and tenant metadata can be propagated from command context onto enqueue metadata.
+- Idempotency metadata can deduplicate repeated unit-of-work retries.
+
+### Extension points
+
+- Application-specific domain event collectors and mappers.
+- Command pre/post handlers can own begin/commit orchestration for UoW lifecycle.
+- Custom outbox dispatchers can shape publish behavior without changing UoW semantics.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Outbox.Abstractions` | Transactional outbox API, enqueue contracts |
+| `LiteBus.Outbox` | Outbox orchestration and processor path |
+| `LiteBus.Outbox.Storage.*` | Durable outbox storage backends |
+| Application project | Domain event contracts and mapping logic |
+
+## Requires
+
+- Transactional outbox writer in command handling flow.
+- Domain transaction boundary owned by application unit of work.
+- Contract registration for mapped integration event types.
+
+## Invariants
+
+- `IOutbox` is not a substitute for transactional writes inside a command UoW.
+- Domain events are application concepts; LiteBus stores mapped integration contracts.
+- Processor publication remains asynchronous and at-least-once.
+
+## Non-goals
+
+- Built-in aggregate event collection framework.
+- Automatic domain-event-to-integration-event mapping generation.
+- Synchronous publish in the request transaction.
+
+## Observability
+
+Observability follows outbox enqueue and processor signals; no dedicated "domain event" meter exists.
+
+### Enqueue and processor signals
+
+- **Metrics**: `litebus.outbox.queue.depth`, `litebus.outbox.processor.published`, `failed`, `dead_lettered`
+- **When useful**: Validate mapping and enqueue throughput, plus downstream publication health
+
+### Unit-of-work failures
+
+- **Kind**: Transaction rollback exceptions
+- **When emitted**: Domain or enqueue persistence conflicts before commit
+
+## Deep docs
+
+- [Domain events and unit of work](../../Domain-Events-and-Unit-of-Work.md)
+- [Transactional messaging writes](../../Transactional-Messaging-Writes.md)
+- [Outbox](../../Outbox.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Durable.IntegrationTests`
+
+### Covered use cases
+
+- Transactional outbox enqueue succeeds in the same commit boundary as domain writes.
+- Outbox processor later publishes stored events through configured dispatcher.
+- Failure scenarios preserve atomic rollback behavior for transactional writes.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Full sample with explicit domain-event collector and mapper class | Yes | Pattern is documented but not represented as one canonical sample fixture | Integration | Medium |
+
+### Out-of-scope use cases
+
+- Automatic domain event extraction from all ORMs without application code.
+# Domain events and unit of work
+
+**ID:** `durable-core.domain-events-unit-of-work`  
+**Maturity:** GA
+
+## Summary
+
 Collect domain facts on aggregates during command handling, then map and enqueue integration events at the transaction boundary so publication aligns with persisted state.
 
 ## What it does

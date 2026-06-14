@@ -43,6 +43,18 @@ Use this path when integration events should fan out to local handlers only (sam
 
 ## Public surface
 
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddEventModule(events => { /* handlers */ });
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseInProcessDispatch();
+    });
+});
+```
+
 ### `OutboxModuleBuilder.UseInProcessDispatch()`
 
 | | |
@@ -90,26 +102,24 @@ Register outbox processor metrics through `AddLiteBusOutboxMetrics()`.
 
 ## Test coverage
 
-### `EventOutboxDispatcher.DispatchAsync`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishThroughInProcessOutboxDispatcherAndMarkPublished` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `InProcessOutboxDispatcher_ShouldPublishPocoEvent` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `InProcessOutboxDispatcher_ShouldCopyTraceMetadataIntoMediationSettings` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEventThroughPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `ProcessPendingAsync_WhenDispatcherFails_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishThroughInProcessOutboxDispatcherAndMarkPublished` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `InProcessOutboxDispatcher_ShouldPublishPocoEvent` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `InProcessOutboxDispatcher_ShouldCopyTraceMetadataIntoMediationSettings` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `ProcessPendingAsync_ShouldPublishEventThroughPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `ProcessPendingAsync_WhenDispatcherFails_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_published` | `LiteBus.Outbox.UnitTests` |
+| `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
 
-**Untested:** Explicit assertion that non-LiteBus failures wrap in `LiteBusDispatchException`; EF Core outbox adapter E2E in dispatch test projects.
+### Untested
 
-### `OutboxModuleBuilder.UseInProcessDispatch()`
-
-| Test method | Project |
-| --- | --- |
-| `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
+- Explicit assertion for non-LiteBus failure wrapping into `LiteBusDispatchException`.
+- EF Core outbox adapter end-to-end coverage in dispatch suites.
 
 ### Out-of-scope
 

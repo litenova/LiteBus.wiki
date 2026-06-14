@@ -1,110 +1,69 @@
-# Runtime and messaging platform catalog
+# Runtime capability catalog
 
-This axis documents the container-neutral foundation LiteBus builds on: module composition, dependency registration, the message registry, contract mapping for persisted payloads, and the core mediation engine. Semantic mediators (commands, queries, events) sit on top of these capabilities and are cataloged separately under [mediator](../mediator/README.md).
+LiteBus runtime capabilities define the compose-time module graph and the in-process messaging engine used by mediator, durable, transport, and hosting axes. This axis sits in layers 0 through 2 and stays container-neutral and host-neutral by design.
 
-**Maturity legend**
+## Axis scope
 
-| Tier | Meaning |
-| --- | --- |
-| GA | Production-ready; stable public contract |
-| Beta | Shipped; exercise in non-critical paths first |
-| Extension | Optional package on top of runtime capabilities |
-| Planned | Documented on [Roadmap](../../Roadmap.md); not shipped |
+- Module composition contracts (`IModule`, `IModuleRegistry`, `IModuleConfiguration`)
+- Dependency registration abstraction (`IDependencyRegistry`)
+- Shared messaging foundations (`MessageModule`, message and contract registries)
+- Core mediation engine (descriptor resolution, strategy execution, scoped dispatch)
+- Durable metadata mapping and payload handling primitives (serialization, trace metadata, payload encryption hook)
 
-## Document template
+## Packages
 
-Each capability file uses three primary sections:
-
-| Section | Content |
-| --- | --- |
-| **Public surface** | Consumer contracts, invocation APIs, registration, configuration, and extension points (replaces legacy Entry APIs tables) |
-| **Observability** | Per-instrument detail when present, or explicit none with alternatives |
-| **Test coverage** | One block per test method (`Use case`, `Test kind`, `Description`, `Behavior`, `Expected outcome`, `Remarks`), plus **Untested** and **Out-of-scope** tables |
-
-## Layer placement
-
-| Layer | Packages | Role |
+| Package | Layer | Role |
 | --- | --- | --- |
-| 0 | `LiteBus.Runtime.Abstractions` | `IModule`, `IModuleRegistry`, `IDependencyRegistry`, manifest registration hooks |
-| 1 | `LiteBus.Messaging.Abstractions` | Handler contracts, mediation requests, contract registry interfaces, trace value objects |
-| 2 | `LiteBus.Runtime`, `LiteBus.Messaging` | Default registry, mediator, serializer, contract registry implementations |
+| `LiteBus.Runtime.Abstractions` | 0 | Module, registry, dependency, and runtime exception contracts |
+| `LiteBus.Runtime` | 2 | Default module registry, module configuration, dependency registry, builder |
+| `LiteBus.Messaging.Abstractions` | 1 | Messaging contracts, descriptors, mediation requests, durable metadata value objects |
+| `LiteBus.Messaging` | 2 | Message module, mediator engine, registries, serializer, metadata mapper |
 
-Hosting adapters (`AddLiteBus`, generic host orchestrator, health checks) belong to the [hosting](../hosting/README.md) axis. They consume the module graph produced here.
+## Capabilities (18)
 
-## How the pieces connect
+| ID | Name | Maturity | Package(s) |
+| --- | --- | --- | --- |
+| [runtime.modules](modules.md) | Module contract | GA | `LiteBus.Runtime.Abstractions` |
+| [runtime.module-registry](module-registry.md) | Module registry and build order | GA | `LiteBus.Runtime` |
+| [runtime.module-dependencies](module-dependencies.md) | Module dependency ordering | GA | `LiteBus.Runtime`, `LiteBus.Runtime.Abstractions` |
+| [runtime.module-configuration](module-configuration.md) | Module configuration and shared context | GA | `LiteBus.Runtime` |
+| [runtime.composite-modules](composite-modules.md) | Composite parent and child modules | GA | `LiteBus.Runtime`, `LiteBus.Runtime.Abstractions` |
+| [runtime.litebus-builder](litebus-builder.md) | Composition builder surface | GA | `LiteBus.Runtime` |
+| [runtime.dependency-registry](dependency-registry.md) | Container-neutral dependency registry | GA | `LiteBus.Runtime` |
+| [runtime.message-module](message-module.md) | Foundational messaging module | GA | `LiteBus.Messaging` |
+| [runtime.message-registry](message-registry.md) | Message and handler type registry | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
+| [runtime.contract-registry](contract-registry.md) | Message contract registry | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
+| [runtime.message-mediator](message-mediator.md) | Core message mediator | GA | `LiteBus.Messaging` |
+| [runtime.mediation-strategies](mediation-strategies.md) | Pluggable mediation strategies | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
+| [runtime.handler-descriptors](handler-descriptors.md) | Handler descriptor model | GA | `LiteBus.Messaging.Abstractions` |
+| [runtime.message-resolution](message-resolution.md) | Message resolve strategies | GA | `LiteBus.Messaging` |
+| [runtime.dispatch-scopes](dispatch-scopes.md) | Per-mediation DI scopes | GA | `LiteBus.Messaging` |
+| [runtime.message-serialization](message-serialization.md) | Message serialization | GA | `LiteBus.Messaging` |
+| [runtime.payload-protection](payload-protection.md) | Payload encryption hook | GA | `LiteBus.Messaging`, `LiteBus.Messaging.Abstractions` |
+| [runtime.trace-metadata](trace-metadata.md) | Trace metadata and propagation | GA | `LiteBus.Messaging.Abstractions`, `LiteBus.Messaging` |
+
+## Runtime and messaging flow
 
 ```text
-AddLiteBus callback (hosting)
-  -> ILiteBusBuilder.Modules.Register(IModule...)
-  -> IModuleRegistry.BuildOrder()  [topological sort, freeze]
-  -> each IModule.Build(IModuleConfiguration)
-       -> IDependencyRegistry.Register(DependencyDescriptor)
-       -> GetOrCreateContext<IMessageRegistry>()
-       -> RegisterStartupTask / RegisterBackgroundService / RegisterDiagnosticCheck
-  -> DI adapter translates descriptors into Microsoft DI or Autofac
+AddLiteBus(...)
+  -> modules register in IModuleRegistry
+  -> BuildOrder() computes topological order and freezes registry
+  -> each module Build(IModuleConfiguration) runs in order
+  -> MessageModule creates IMessageRegistry and IMessageContractRegistry contexts
+  -> mediator resolves message descriptor and handlers from scoped provider
+  -> strategy executes pre/main/post/error pipeline
 ```
 
-`MessageModule` is the foundational messaging module. Command, query, event, inbox, and outbox modules depend on it through `IRequires<MessageModule>` or implicit registration helpers.
+## Test sources
 
-## Capability index
-
-| ID | Name | Maturity | Summary |
-| --- | --- | --- | --- |
-| [runtime.modules](modules.md) | Module contract (`IModule`) | GA | Compose-time registration hook for every LiteBus feature |
-| [runtime.module-registry](module-registry.md) | Module registry and build order | GA | Collect modules, expand composites, topological sort, freeze |
-| [runtime.module-configuration](module-configuration.md) | Module configuration and shared context | GA | Dependency registry, context bag, manifest registration hooks |
-| [runtime.module-dependencies](module-dependencies.md) | Module dependency ordering (`IRequires`) | GA | Marker interfaces declare module prerequisites |
-| [runtime.composite-modules](composite-modules.md) | Composite parent/child modules | GA | Parent modules declare child modules at registration time |
-| [runtime.dependency-registry](dependency-registry.md) | Container-neutral dependency registry | GA | Collect and validate `DependencyDescriptor` entries |
-| [runtime.litebus-builder](litebus-builder.md) | Composition builder surface | GA | `ILiteBusBuilder` for modules and deferred contracts |
-| [runtime.message-module](message-module.md) | Foundational messaging module | GA | Bootstraps registry, contracts, serializer, mediator |
-| [runtime.message-registry](message-registry.md) | Message and handler type registry | GA | Compose-time message and handler type registration |
-| [runtime.handler-descriptors](handler-descriptors.md) | Handler descriptor model | GA | Metadata for pipeline stage, priority, and tags |
-| [runtime.contract-registry](contract-registry.md) | Message contract registry | GA | Stable contract name and version for persisted payloads |
-| [runtime.message-mediator](message-mediator.md) | Core message mediator | GA | Shared execution engine behind semantic mediators |
-| [runtime.mediation-strategies](mediation-strategies.md) | Pluggable mediation strategies | GA | Single-handler and stream execution strategies |
-| [runtime.message-resolution](message-resolution.md) | Message resolve strategies | GA | Polymorphic and assignable-type descriptor lookup |
-| [runtime.message-serialization](message-serialization.md) | Message serialization | GA | JSON serialization for envelope payloads |
-| [runtime.payload-protection](payload-protection.md) | Payload encryption at rest | GA | Optional encrypt/decrypt wrapper for stored bodies |
-| [runtime.trace-metadata](trace-metadata.md) | Trace metadata and propagation | GA | Correlation, causation, and W3C trace context helpers |
-| [runtime.dispatch-scopes](dispatch-scopes.md) | Per-mediation DI scopes | GA | Isolated scoped services per mediation call |
-
-**Capability count:** 18
-
-## Test projects
-
-Primary unit coverage for this axis (referenced in capability Test coverage sections):
-
-| Project | Scope |
+| Area | Primary test projects |
 | --- | --- |
-| `tests/LiteBus.Runtime.UnitTests` | Module graph, dependency registry, builder, manifest collection, DI adapter translation |
-| `tests/LiteBus.MessageModule.UnitTests` | Message registry, mediator, resolve strategies, contracts, pipeline correctness |
-| `tests/LiteBus.Messaging.Abstractions.UnitTests` | Durable messaging value objects (`MessageTrace`, `MessageContractReference`, identity, visibility) |
+| Module contracts, registry ordering, dependency registry, builder, module configuration | `LiteBus.Runtime.UnitTests` |
+| Messaging registry, mediator behavior, resolution strategy, open generics, context propagation | `LiteBus.Mediator.UnitTests` |
 
-Cross-axis tests (inbox envelope factories, payload encryption integration, processor trace context) are cited under **Out-of-scope** where they exercise runtime types but live in other test projects.
+## Cross-axis links
 
-## Coverage gaps
-
-Known limitations for this axis. Some items appear on [Roadmap](../../Roadmap.md); others are intentional boundaries.
-
-| Gap | Notes |
-| --- | --- |
-| No process-wide message registry | v6 requires compose-time registration per host; runtime handler discovery is not supported for production patterns. |
-| No hot reload of modules or handlers | After `BuildOrder()`, the module graph is frozen; adding handlers requires restart and recompose. |
-| Open generic contracts rejected | Each closed generic message shape needs an explicit contract registration. |
-| No built-in payload compression | Only optional encryption via `IPayloadEncryptor`; compression is deferred. |
-| Encryption key rotation not built-in | Applications own re-encryption and multi-key decrypt strategies. |
-| Trace helpers do not export telemetry | W3C propagation and item keys exist; OpenTelemetry registration belongs to hosting and `*.Extensions.OpenTelemetry` packages. |
-| No automatic handler assembly scan by default | Assemblies must opt in through `RegisterFromAssembly` on module builders. |
-| No version-aware handler resolution in default strategy | Contract versioning covers storage identity, not automatic handler selection by version. |
-| No isolated `IMessageSerializer` unit tests in runtime projects | Serialization round-trip covered in durable-core tests only. |
-| Manifest execution not in this axis | `IModuleConfiguration` collects startup tasks, background services, and diagnostic descriptors; the generic host orchestrator runs them under [hosting](../hosting/README.md). |
-| `AddLiteBus` and DI adapters not documented here | Microsoft DI and Autofac translation lives in the hosting axis even though modules register through this layer. |
-| Semantic mediation settings | Command/query/event `*Settings` types and mediators are cataloged under [mediator](../mediator/README.md), not here. |
-| Multi-bus named instances | One LiteBus graph per `AddLiteBus` call; named bus instances are roadmap/deferred. |
-
-## Deep docs
-
-- [Architecture](../../Architecture.md) (startup model, contracts, registry lifecycle)
-- [Extensibility](../../Extensibility.md) (custom modules and strategies)
-- [Dependency graph](../../Dependency-Graph.md) (package layers and edges)
+- Runtime module ordering in this axis: [runtime.module-registry](module-registry.md)
+- Host manifest bridge of the same ordering output: [hosting.module-registry](../hosting/module-registry.md)
+- Architecture context: [Architecture](../../Architecture.md)
+- Extensibility guidance: [Extensibility](../../Extensibility.md)

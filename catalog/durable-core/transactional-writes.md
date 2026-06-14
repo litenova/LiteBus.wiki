@@ -1,3 +1,127 @@
+# Transactional inbox and outbox writes
+
+**ID:** `durable-core.transactional-writes`  
+**Maturity:** GA
+
+## Summary
+
+Join durable inbox and outbox writes to the caller-owned database transaction so domain changes and messaging rows commit or roll back together.
+
+## What it does
+
+LiteBus exposes transactional writer interfaces that append inbox or outbox rows without committing independently. EF Core uses transactional wrappers and save-changes interceptors. PostgreSQL uses ambient transaction participation or explicit store binding. Processors still execute with singleton auto-commit stores.
+
+## Public surface
+
+### Consumer contracts
+
+- **`ITransactionalInbox` / `ITransactionalOutbox`**: Transaction-bound writers for non-EF database paths.
+- **`ITransactionalInbox<TContext>` / `ITransactionalOutbox<TContext>`**: EF Core transaction-bound writers tied to a `DbContext`.
+- **`StoreBoundTransactionalInbox` / `StoreBoundTransactionalOutbox`**: Explicit wrappers over transaction-scoped stores.
+- **`IPostgreSqlTransactionProvider`**: Scoped ambient transaction provider for PostgreSQL integrations.
+- **`TransactionalWriteMode`**: `RequireActiveTransaction` or `AllowImmediateCommit` fallback behavior.
+
+### Invocation
+
+- Use transactional writers inside command handlers that also persist domain state.
+- Call `AcceptAsync` or `EnqueueAsync` on transactional writers before `SaveChangesAsync` or explicit transaction commit.
+- For explicit binding, create transactional stores with `CreateTransactionalStore(connection, transaction)`.
+
+### Registration
+
+- EF Core: `UseEntityFrameworkCoreStorage(...)` plus save-changes interceptor registration.
+- PostgreSQL ambient mode: `EnableAmbientTransactionProvider()` on storage options and scoped `IPostgreSqlTransactionProvider`.
+- Manual bind: resolve store registrations, bind connection and transaction explicitly, then use store-bound transactional writers.
+
+### Configuration
+
+- `TransactionalWriteMode.RequireActiveTransaction` (default) throws when no ambient transaction exists.
+- `TransactionalWriteMode.AllowImmediateCommit` falls back to singleton auto-commit path, intended for development or tests.
+- Use one shared `NpgsqlDataSource` when inbox and outbox share one database.
+
+### Extension points
+
+- Custom stores implement `ITransactionalInboxStore` and `ITransactionalOutboxStore`.
+- Applications own transaction lifecycle and commit boundaries.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Inbox.Abstractions` | Transactional inbox contracts |
+| `LiteBus.Outbox.Abstractions` | Transactional outbox contracts |
+| `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF transactional inbox implementation |
+| `LiteBus.Outbox.Storage.EntityFrameworkCore` | EF transactional outbox implementation |
+| `LiteBus.Inbox.Storage.PostgreSql` | PostgreSQL transactional inbox participants |
+| `LiteBus.Outbox.Storage.PostgreSql` | PostgreSQL transactional outbox participants |
+| `LiteBus.Storage.PostgreSql` | Ambient provider and `TransactionalWriteMode` |
+
+## Requires
+
+- Active caller transaction for `RequireActiveTransaction` mode.
+- Matching storage adapter registration for selected path (EF or PostgreSQL).
+- Contract registrations for accepted or enqueued message types.
+
+## Invariants
+
+- LiteBus does not open or commit application domain transactions.
+- Processors never use transactional writer interfaces.
+- EF duplicate key conflicts fail `SaveChanges` and roll back the full unit of work.
+- Non-transactional `IInbox` and `IOutbox` remain immediate-commit writer APIs.
+
+## Non-goals
+
+- Distributed transactions across database and external brokers.
+- Automatic transaction creation in command handlers.
+- Cross-database atomic writes between unrelated stores.
+
+## Observability
+
+No dedicated transactional-writer meter exists. Operational signals come from write exceptions and processor backlog.
+
+### Transaction-bound write failures
+
+- **Kind**: Exception + transaction rollback
+- **When emitted**: Missing ambient transaction, duplicate constraints, serialization failures
+- **Operational note**: Alert on repeated transactional writer failures in command paths
+
+### Downstream durability health
+
+- **Kind**: `litebus.inbox.queue.depth` and `litebus.outbox.queue.depth`
+- **When useful**: Confirms accepted transactional rows appear for processor leasing after commit
+
+## Deep docs
+
+- [Transactional messaging writes](../../Transactional-Messaging-Writes.md)
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+
+### Covered use cases
+
+- EF transactional inbox and outbox writes commit with `DbContext.SaveChangesAsync`.
+- PostgreSQL ambient transaction provider enlists writes in the active transaction.
+- Manual transactional store binding persists rows on caller-provided connection and transaction.
+- Duplicate idempotency conflicts abort transactional commits.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Cross-ORM shared transaction smoke test in one fixture | Yes | Paths are tested independently per stack | Integration | Low |
+
+### Out-of-scope use cases
+
+- Atomic broker publish and database commit in one two-phase transaction.
 # Transactional inbox/outbox writes
 
 **ID:** `durable-core.transactional-writes`  

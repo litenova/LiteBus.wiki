@@ -30,7 +30,7 @@ LiteBus keeps domain-specific names instead of one generic "store" verb:
 | --- | --- | --- |
 | Accept | `IInbox.AcceptAsync` | Store a command-shaped message for later **execution** by the inbox processor. |
 | Enqueue | `IOutbox.EnqueueAsync` | Store an event-shaped message for later **publication** by the outbox processor. |
-| Schedule | `IInboxScheduler.ScheduleAfterAsync` / `IOutboxScheduler.ScheduleAfterAsync` | Accept or enqueue with a future `VisibleAfter` timestamp. |
+| Schedule | `MessageVisibility` on `InboxAcceptMetadata` / `OutboxEnqueueMetadata` | Accept or enqueue with a future `VisibleAfter` timestamp. |
 
 | Term | Definition |
 | --- | --- |

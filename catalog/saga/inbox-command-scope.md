@@ -15,13 +15,11 @@ The pre-handler reads correlation id, contract name, and tenant id from `Ambient
 
 ## Public surface
 
-### `SagaInboxCommandScopePreHandler.PreHandleAsync`
-
-Global command pre-handler (registered on all commands). No-ops when: ambient execution context is missing, execution is not inbox-marked, correlation or contract name is absent, or contract is unmapped. Otherwise calls `TryAttach` with tenant-aware `SagaCorrelation`. Does not load state from store (hook already loaded in `BeforeDispatchAsync`).
-
-### Registration
-
-Registered automatically by `EnableSaga()` through `SagaInboxCommandScopeModule`. Requires `MessageModule` and `SagaExecutionContext` singleton from `SagaModule`.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `SagaInboxCommandScopePreHandler.PreHandleAsync(...)` | `LiteBus.Saga.InboxIntegration` | Re-attaches active saga scope in nested command mediation scope |
+| `SagaInboxCommandScopeModule` | `LiteBus.Saga.InboxIntegration` | Registers pre-handler and message-registry entry |
+| `InboxModuleBuilder.EnableSaga(...)` | `LiteBus.Saga.InboxIntegration` | Entry point that wires command-scope module |
 
 ## Packages
 
@@ -56,8 +54,9 @@ None on the pre-handler itself.
 
 ## Deep docs
 
-- [Saga — Failure semantics and concurrency](../../Saga.md)
-- [Architecture — Saga orchestration](../../Architecture.md)
+- [Architecture](../../Architecture.md)
+- [processor-hook](processor-hook.md)
+- [inbox-integration](inbox-integration.md)
 
 ## Test coverage
 
@@ -70,7 +69,7 @@ None on the pre-handler itself.
 - **Description**: Full processor path with `SagaInboxCommandScopeModule` equivalent wiring via manual hook registration; handler uses `ISagaContext`.
 - **Behavior**: In-process dispatch with ambient inbox execution context.
 - **Expected outcome**: State persisted after handler mutation.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`; pre-handler registered when using `EnableSaga()` in integration tests.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`; pre-handler registration validated in integration and composition tests.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -79,7 +78,7 @@ None on the pre-handler itself.
 - **Description**: `EnableSaga()` registers pre-handler module automatically.
 - **Behavior**: Handler receives active context during inbox command mediation.
 - **Expected outcome**: PostgreSQL saga row updated.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -88,7 +87,7 @@ None on the pre-handler itself.
 - **Description**: Sample v6 `EnableSaga()` wiring.
 - **Behavior**: Two correlated commands through in-process dispatch.
 - **Expected outcome**: Saga step advanced to 2.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

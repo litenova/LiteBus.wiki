@@ -1,7 +1,5 @@
 # Dispatcher registration
 
-## Header
-
 - **ID**: `dispatch.registration`
 - **Name**: Dispatcher registration
 - **Maturity**: GA
@@ -40,6 +38,25 @@ Calling more than one dispatcher registration method on the same builder throws 
 - Does not provide a unified `UseTransportDispatch(TransportKind, ...)` meta-API; each broker is a separate package.
 
 ## Public surface
+
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseInProcessDispatch();
+    });
+
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseKafkaDispatch(
+            options => options.DefaultDestination = "events",
+            new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+    });
+});
+```
 
 ### `InboxModuleBuilder.RegisterDispatcher(IInboxDispatcherModule)`
 
@@ -116,48 +133,28 @@ Register inbox/outbox meters through `AddLiteBusInboxMetrics()` / `AddLiteBusOut
 
 ## Test coverage
 
-### `InboxModuleBuilder.UseInProcessDispatch()`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `AddInboxInProcessDispatcher_ShouldRegisterCommandInboxDispatcher` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `AddInboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
-| `AddInboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Inbox.Dispatch.InProcess.UnitTests` |
+| `AddInboxInProcessDispatcher_ShouldRegisterCommandInboxDispatcher` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddInboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddInboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Dispatch/InProcess/`) |
 | `AddInboxModule_WithNestedStorageAndDispatcher_ShouldResolveInboxServices` | `LiteBus.Inbox.UnitTests` |
-
-**Untested:** Autofac `AddLiteBus` registration parity.
-
-### `OutboxModuleBuilder.UseInProcessDispatch()`
-
-| Test method | Project |
-| --- | --- |
-| `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-| `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.Dispatch.InProcess.UnitTests` |
-
-### Inbox broker `Use*Dispatch(...)`
-
-| Test method | Project | Broker case |
-| --- | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
-| `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.Dispatch.AwsSqs.UnitTests` | AWS SQS public API surface |
-
-**Untested:** Duplicate `IInboxDispatcher` registration in the dependency registry when bypassing builder guards.
-
-### Outbox broker `Use*Dispatch(...)`
-
-| Test method | Project | Broker case |
-| --- | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
-| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | AMQP module wiring |
-
-### `RegisterDispatcher` / LB1014
-
-| Test method | Project |
-| --- | --- |
+| `AddOutboxInProcessDispatcher_ShouldRegisterInProcessOutboxDispatcher` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddOutboxInProcessDispatcher_WhenCalledTwice_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `AddOutboxInProcessDispatcher_WhenAnotherDispatcherRegistered_ShouldThrow` | `LiteBus.Outbox.UnitTests` (`Dispatch/InProcess/`) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
+| `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.UnitTests` (`Dispatch/AwsSqs/`) | AWS SQS public API surface |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
+| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) | AMQP module wiring |
 | `ProcessorBackgroundService_WhenDispatcherMissing_ShouldThrowOnBuild` | `LiteBus.Inbox.UnitTests` |
 
-**Untested:** LB1014 analyzer diagnostic (covered in `LiteBus.Analyzers.Tests`, not dispatch test projects).
+### Untested
+
+- Autofac `AddLiteBus` registration parity.
+- Duplicate `IInboxDispatcher` or `IOutboxDispatcher` via low-level registry bypasses.
+- LB1014 analyzer behavior in dispatch test projects (covered in analyzers unit tests).
 
 ### Out-of-scope
 

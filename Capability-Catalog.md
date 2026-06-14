@@ -310,15 +310,15 @@ One row per capability. Packages list primary install targets; transitive abstra
 
 | ID | Name | Axis | Maturity | Summary | Packages | Deep doc |
 | --- | --- | --- | --- | --- | --- | --- |
-| `transport.amqp-adapter` | AMQP (RabbitMQ) adapter | transport | GA | RabbitMQ publish and consume with manual ack | `LiteBus.Transport.Amqp` | [amqp-adapter.md](catalog/transport/amqp-adapter.md) |
-| `transport.aws-sqs-adapter` | AWS SQS adapter | transport | Beta | SQS publish and long-poll consume | `LiteBus.Transport.AwsSqs` | [aws-sqs-adapter.md](catalog/transport/aws-sqs-adapter.md) |
-| `transport.azure-service-bus-adapter` | Azure Service Bus adapter | transport | Beta | Service Bus publish and peek-lock consume | `LiteBus.Transport.AzureServiceBus` | [azure-service-bus-adapter.md](catalog/transport/azure-service-bus-adapter.md) |
+| `transport.amqp-adapter` | AMQP (RabbitMQ) adapter | transport | GA | RabbitMQ publish and consume with manual ack | `LiteBus.Transport.Amqp` | [amqp.md](catalog/transport/amqp.md) |
+| `transport.aws-sqs-adapter` | AWS SQS adapter | transport | Beta | SQS publish and long-poll consume | `LiteBus.Transport.AwsSqs` | [aws-sqs.md](catalog/transport/aws-sqs.md) |
+| `transport.azure-service-bus-adapter` | Azure Service Bus adapter | transport | Beta | Service Bus publish and peek-lock consume | `LiteBus.Transport.AzureServiceBus` | [azure-service-bus.md](catalog/transport/azure-service-bus.md) |
 | `transport.canonical-headers` | Canonical wire headers | transport | GA | Stable header names for contract, idempotency, trace | `LiteBus.Transport.Abstractions` | [canonical-headers.md](catalog/transport/canonical-headers.md) |
 | `transport.circuit-breaker` | Transport circuit breaker | transport | GA | Fail-fast publish when broker is unhealthy | `LiteBus.Transport` | [circuit-breaker.md](catalog/transport/circuit-breaker.md) |
 | `transport.consumer-handler-invoker` | Consumer handler invoker | transport | GA | Deserialize and invoke handlers without inbox ingress | `LiteBus.Transport` | [consumer-handler-invoker.md](catalog/transport/consumer-handler-invoker.md) |
 | `transport.envelope-header-mapping` | Envelope-to-header mapping | transport | GA | Map durable metadata to wire headers on publish | `LiteBus.Transport` | [envelope-header-mapping.md](catalog/transport/envelope-header-mapping.md) |
-| `transport.inmemory-adapter` | In-memory adapter | transport | GA | Channel-based in-process broker for tests | `LiteBus.Transport.InMemory` | [inmemory-adapter.md](catalog/transport/inmemory-adapter.md) |
-| `transport.kafka-adapter` | Kafka adapter | transport | GA | Kafka produce and consume via Confluent client | `LiteBus.Transport.Kafka` | [kafka-adapter.md](catalog/transport/kafka-adapter.md) |
+| `transport.inmemory-adapter` | In-memory adapter | transport | GA | Channel-based in-process broker for tests | `LiteBus.Transport.InMemory` | [inmemory.md](catalog/transport/inmemory.md) |
+| `transport.kafka-adapter` | Kafka adapter | transport | GA | Kafka produce and consume via Confluent client | `LiteBus.Transport.Kafka` | [kafka.md](catalog/transport/kafka.md) |
 | `transport.manual-acknowledgement` | Manual acknowledgement model | transport | GA | Explicit accept, requeue, and discard on consume | `LiteBus.Transport.Abstractions` | [manual-acknowledgement.md](catalog/transport/manual-acknowledgement.md) |
 | `transport.metrics` | Circuit breaker metrics | transport | GA | OpenTelemetry gauges for breaker state | `LiteBus.Transport` | [metrics.md](catalog/transport/metrics.md) |
 | `transport.publish-consume-contracts` | Publish and consume contracts | transport | GA | `IMessageTransport` and `IMessageConsumer` surface | `LiteBus.Transport.Abstractions` | [publish-consume-contracts.md](catalog/transport/publish-consume-contracts.md) |
@@ -465,13 +465,13 @@ Each capability file ends with **Test coverage**:
 | Mediator | [catalog/mediator/README.md](catalog/mediator/README.md) | `CommandModule`, `QueryModule`, `EventModule`, `MessageModule` unit tests |
 | Durable core | [catalog/durable-core/README.md](catalog/durable-core/README.md) | `LiteBus.Inbox*`, `LiteBus.Outbox*` unit and integration tests |
 | Storage | [catalog/storage/README.md](catalog/storage/README.md) | `LiteBus.Storage.*`, `*.Storage.*` unit and PostgreSQL integration tests |
-| Dispatch | [catalog/dispatch/README.md](catalog/dispatch/README.md) | `*.Dispatch.*.IntegrationTests`, `LiteBus.Composition.UnitTests` |
-| Ingress | [catalog/ingress/README.md](catalog/ingress/README.md) | `Inbox.Ingress.*.IntegrationTests` |
+| Dispatch | [catalog/dispatch/README.md](catalog/dispatch/README.md) | `LiteBus.Durable.IntegrationTests`, `LiteBus.Runtime.UnitTests` |
+| Ingress | [catalog/ingress/README.md](catalog/ingress/README.md) | `LiteBus.Durable.IntegrationTests` (`Ingress/`) |
 | Transport | [catalog/transport/README.md](catalog/transport/README.md) | `LiteBus.Transport.*`, `LiteBus.Transport.IntegrationTesting` |
 | Hosting | [catalog/hosting/README.md](catalog/hosting/README.md) | `Runtime`, `Extensions`, OpenTelemetry integration tests |
-| Saga | [catalog/saga/README.md](catalog/saga/README.md) | `Saga.UnitTests`, `Saga.Storage.PostgreSql`, composition tests |
+| Saga | [catalog/saga/README.md](catalog/saga/README.md) | `LiteBus.Saga.UnitTests`, `LiteBus.Saga.Storage.PostgreSql.UnitTests`, `LiteBus.Storage.IntegrationTests`, `LiteBus.Runtime.UnitTests` |
 | Runtime | [catalog/runtime/README.md](catalog/runtime/README.md) | `LiteBus.Runtime*`, `Messaging` unit tests |
-| Analyzers | [catalog/analyzers/README.md](catalog/analyzers/README.md) | `LiteBus.Analyzers.Tests` (LB1001–LB1017) |
+| Analyzers | [catalog/analyzers/README.md](catalog/analyzers/README.md) | `LiteBus.Analyzers.UnitTests` (LB1001–LB1017) |
 
 ---
 

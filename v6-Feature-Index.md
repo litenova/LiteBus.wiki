@@ -1,8 +1,8 @@
 # v6 feature index
 
-Quick map from capability to documentation and primary packages. For install commands, see [Home](Home.md). For the full cross-axis inventory (not limited to v6), see [Capability catalog](Capability-Catalog.md).
+Quick map from capability to documentation and primary packages. For install commands, see [Home](Home.md). For the full cross-axis inventory, see [Capability catalog](Capability-Catalog.md).
 
-## Mediator (GA)
+## Mediator
 
 | Capability | Doc | Packages |
 | --- | --- | --- |
@@ -10,9 +10,9 @@ Quick map from capability to documentation and primary packages. For install com
 | Queries | [Query module](Query-Module.md) | `LiteBus.Queries`, `*.Extensions.Microsoft.DependencyInjection` |
 | Events | [Event module](Event-Module.md) | `LiteBus.Events`, `*.Extensions.Microsoft.DependencyInjection` |
 | Handler pipeline | [The handler pipeline](The-Handler-Pipeline.md) | Core mediator packages |
-| Execution context | [Execution context](Execution-Context.md) | `LiteBus.Runtime` |
+| Execution context | [Execution context](Execution-Context.md) | `LiteBus.Messaging.Abstractions` |
 
-## Durable messaging core (GA)
+## Durable messaging core
 
 | Capability | Doc | Writer API |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ Quick map from capability to documentation and primary packages. For install com
 | Atomic domain + durable writes | [Transactional messaging writes](Transactional-Messaging-Writes.md) | `ITransactionalInbox` / `ITransactionalOutbox` |
 | Domain events → outbox | [Domain events and unit of work](Domain-Events-and-Unit-of-Work.md) | `OutboxEnqueueMetadata` |
 
-## Storage (GA)
+## Storage
 
 | Store | Inbox package | Outbox package |
 | --- | --- | --- |
@@ -32,7 +32,9 @@ Quick map from capability to documentation and primary packages. For install com
 
 Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 
-## Dispatch (GA in-process; broker adapters documented)
+## Dispatch
+
+Broker dispatch adapters ship for every transport package. Tiers match [Home](Home.md): AMQP and Kafka dispatch are GA; AWS SQS and Azure Service Bus dispatch are GA glue over Beta transport packages.
 
 | Path | Inbox | Outbox |
 | --- | --- | --- |
@@ -43,7 +45,7 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 | Kafka | `*.Dispatch.Kafka` | `*.Dispatch.Kafka` |
 | InMemory | `*.Dispatch.InMemory` | `*.Dispatch.InMemory` |
 
-## Ingress (GA AMQP; Kafka, AWS SQS, and Azure Service Bus Beta)
+## Ingress
 
 | Broker | Tier | Package |
 | --- | --- | --- |
@@ -53,15 +55,15 @@ Shared PostgreSQL primitives: `LiteBus.Storage.PostgreSql`.
 | Kafka | Beta | `LiteBus.Inbox.Ingress.Kafka` |
 | InMemory | GA (testing) | `LiteBus.Inbox.Ingress.InMemory` |
 
-Transport platform: `LiteBus.Transport.*`.
+Transport platform: `LiteBus.Transport.*`. Kafka transport is GA; AWS SQS and Azure Service Bus transport are Beta.
 
-## Hosting and operations (GA)
+## Hosting and operations
 
 | Capability | Doc | Registration |
 | --- | --- | --- |
 | Manifest (startup, background, diagnostics) | [Hosted services](Hosted-services.md) | `IModuleConfiguration` |
-| Management HTTP | [Hosted services](Hosted-services.md) | `LiteBus.Extensions.AspNetCore` |
-| Health checks | [Hosted services](Hosted-services.md) | `LiteBus.Extensions.Diagnostics.HealthChecks` |
+| Management HTTP | [Operations and management](Operations-and-Management.md) | `LiteBus.Extensions.AspNetCore` |
+| Health checks | [Diagnostics and health](Diagnostics-and-Health.md) | `LiteBus.Extensions.Diagnostics.HealthChecks` |
 | OpenTelemetry | [Architecture](Architecture.md) | `*.Extensions.OpenTelemetry` per axis |
 
 ## Saga (Extension)

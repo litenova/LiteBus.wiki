@@ -5,11 +5,38 @@
 - **Maturity**: GA
 - **Summary**: Decides whether a failed delivery returns to the broker queue or is discarded after inbox accept errors.
 
-## What it does
+## Purpose and scope
 
-`IngressAckPolicy.ShouldRequeue` centralizes requeue decisions for `TransportInboxIngressConsumer`. When `RequeueOnFailure` is false, all failures discard. When true, transient failures requeue unless the root exception matches a non-requeue type.
+`IngressAckPolicy` is the shared decision point used by `TransportInboxIngressConsumer` after a handler or store failure. It decides if the consumer calls `ReturnToQueueAsync` or `DiscardAsync`.
 
-Non-requeue exception types (poison or configuration errors):
+This page covers classification semantics only. Broker-specific dead-letter routing is outside ingress.
+
+## Public surface
+
+| API | Role |
+| --- | --- |
+| `IngressAckPolicy.ShouldRequeue(Exception, bool requeueOnFailure)` | Classify failure for requeue vs discard |
+| `IngressAckPolicy.UnwrapException(Exception)` | Unwrap reflection wrappers before classification |
+| `TransportInboxIngressOptions.RequeueOnFailure` | Broker-level toggle (when false, all failures discard) |
+
+## Classification rules
+
+### Step 1: apply global switch
+
+When `RequeueOnFailure` is `false`, every failure path discards.
+
+### Step 2: unwrap outer exception wrappers
+
+`IngressAckPolicy.UnwrapException` removes:
+
+- `TargetInvocationException`
+- `AggregateException` with one inner exception
+
+This keeps policy behavior stable when handlers are invoked through reflection boundaries.
+
+### Step 3: match terminal (non-requeue) exception families
+
+These types are always treated as poison or configuration errors and discard when requeue is enabled:
 
 - `MessageContractNotRegisteredException`
 - `InboxDispatchException`
@@ -20,17 +47,7 @@ Non-requeue exception types (poison or configuration errors):
 - `FormatException`
 - `JsonException`
 
-Reflection wrappers (`TargetInvocationException`, single-inner `AggregateException`) unwrap before classification.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `IngressAckPolicy.ShouldRequeue(Exception, bool requeueOnFailure)` | Classify failure for requeue vs discard |
-| `IngressAckPolicy.UnwrapException(Exception)` | Unwrap reflection wrappers before classification |
-| `TransportInboxIngressOptions.RequeueOnFailure` | Broker-level toggle (when false, all failures discard) |
-
-Non-requeue exception types (poison or configuration): `MessageContractNotRegisteredException`, `InboxDispatchException`, `InboxIngressException`, `InboxStorageException`, `InvalidOperationException`, `ArgumentException`, `FormatException`, `JsonException`. `TargetInvocationException` and single-inner `AggregateException` unwrap before classification.
+Any other exception type requeues when `RequeueOnFailure` is `true`.
 
 ## Packages
 
@@ -46,6 +63,18 @@ Non-requeue exception types (poison or configuration): `MessageContractNotRegist
 - Successful accept always attempts ack; ack failure is handled separately (requeue for idempotent retry).
 - Policy applies to authorization callback failures the same as store failures.
 - `RequeueOnFailure = false` drains poison messages instead of infinite requeue loops.
+
+## Broker behavior notes
+
+`IngressAckPolicy` itself is broker-neutral. Broker adapters differ in how `ReturnToQueueAsync` and `DiscardAsync` map to native semantics:
+
+| Broker | Requeue path | Discard path |
+| --- | --- | --- |
+| AMQP | Nack with requeue | Nack or reject without requeue |
+| Kafka | Offset left uncommitted and redelivered | Offset committed without store write |
+| AWS SQS | Message returned by visibility timeout / explicit retry path | Message deleted without store write |
+| Azure Service Bus | Message abandoned for redelivery | Message completed or dead-letter flow owned by transport setup |
+| InMemory | Re-enqueue in channel | Drop from in-memory queue |
 
 ## Non-goals
 
@@ -71,26 +100,29 @@ Consumer logs and broker telemetry reflect discard vs requeue; `ingress.ack_fail
 
 | Test method | Project |
 | --- | --- |
-| `ShouldRequeue_WhenRequeueOnFailureTrueAndDiscardException_ShouldReturnFalse` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ShouldRequeue_WhenRequeueOnFailureTrueAndTransientIOException_ShouldReturnTrue` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ShouldRequeue_WhenRequeueOnFailureFalse_ShouldReturnFalseForTransientFailure` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Composition.UnitTests` (Kafka, Azure, AWS) |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Composition.UnitTests` (Kafka, Azure, AWS) |
-| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `ShouldRequeue_WhenRequeueOnFailureTrueAndDiscardException_ShouldReturnFalse` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ShouldRequeue_WhenRequeueOnFailureTrueAndTransientIOException_ShouldReturnTrue` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ShouldRequeue_WhenRequeueOnFailureFalse_ShouldReturnFalseForTransientFailure` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`) |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`) |
+| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 
 ### Untested
 
 - `TargetInvocationException` and single-inner `AggregateException` unwrapping in integration scenarios.
 - Every non-requeue exception type listed in policy (`InboxDispatchException`, `InboxStorageException`, and similar) exercised on a live broker.
+- Kafka explicit requeue-off drain behavior.
+- Azure Service Bus explicit requeue-off drain behavior.
+- AMQP explicit requeue-off poison drain behavior (called out in ingress matrix).
 
 ### Out-of-scope
 

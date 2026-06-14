@@ -35,6 +35,14 @@ inbox.UseAmqpIngress(ingress =>
 | `AmqpInboxIngressHandler` | Manual or test accept wrapper |
 | `AmqpInboxIngressModule` | Child module registered via `RegisterIngress` |
 
+### AMQP baseline role
+
+AMQP ingress is the current reference adapter for ingress capability depth:
+
+- Full broker option exposure (`TrustApplicationHeaders`, destination declaration, batch accept).
+- Full unit coverage for AMQP handler mapping surfaces.
+- Broadest broker integration matrix across happy path, failure paths, and batch acceptance.
+
 ## Packages
 
 - `LiteBus.Inbox.Ingress.Amqp`
@@ -93,29 +101,30 @@ EventId 3002 (loop restart), 3003 (batch flush failed), 3004 (ack failed after a
 
 | Test method | Project |
 | --- | --- |
-| `UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `UseAmqpIngress_WithConnectionOptions_ShouldBootstrapAmqpTransport` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `EnableBatchAccept_BeforePrefetchThreshold_ShouldFlushAfterBatchMaxWait` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxToInbox_ShouldPublishProcessAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
+| `UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `UseAmqpIngress_WithConnectionOptions_ShouldBootstrapAmqpTransport` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `AcceptAsync_ShouldDeserializeAndWriteToInboxWithMappedHeaders` | `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`) |
+| `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `EnableBatchAccept_BeforePrefetchThreshold_ShouldFlushAfterBatchMaxWait` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `OutboxToInbox_ShouldPublishProcessAndDispatchCommand` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.IntegrationTests` (`PostgreSql/`) |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
 
 ### Untested
 
 - LavinMQ-specific failure modes beyond the single end-to-end happy path.
 - Queue declaration with `DeclareDestination` and `DurableDestination` against a live broker.
-- AMQP circuit breaker open during ingress consume (`litebus.amqp.circuit_breaker.open`).
+- AMQP circuit breaker open during ingress consume (`litebus.transport.circuit_breaker.open` with broker tag `amqp`).
+- `RequeueOnFailure = false` poison drain on RabbitMQ (covered for InMemory and AWS SQS ingress).
 
 ### Out-of-scope
 

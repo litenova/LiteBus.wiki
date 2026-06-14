@@ -1,7 +1,5 @@
 # Outbox AMQP dispatch
 
-## Header
-
 - **ID**: `dispatch.outbox.amqp`
 - **Name**: Outbox AMQP dispatch
 - **Maturity**: GA
@@ -40,17 +38,62 @@ Route resolution prefers envelope `Topic`, then custom resolver, then contract n
 
 ## Public surface
 
-### `OutboxModuleBuilder.UseAmqpDispatch(Action<TransportOutboxDispatcherOptions>, AmqpConnectionOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddOutboxModule(outbox =>
+    {
+        outbox.EnableOutboxProcessor();
+        outbox.UseAmqpDispatch(
+            options =>
+            {
+                options.DefaultDestination = "events.exchange";
+                options.ResolveRoute = envelope => envelope.Topic ?? envelope.ContractName;
+                options.Persistent = true;
+            },
+            new AmqpConnectionOptions
+            {
+                HostName = "localhost",
+                Port = 5672,
+                UserName = "guest",
+                Password = "guest"
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Outbox.Dispatch.Amqp` |
-| Registers | `TransportOutboxDispatchModule` + `AmqpTransportModule` |
-| `DefaultHookFailurePolicy` | `CompleteDespiteHookFailure` on transport outbox module |
+| `OutboxModuleBuilder.UseAmqpDispatch(Action<TransportOutboxDispatcherOptions>, AmqpConnectionOptions)` | Registers outbox transport dispatcher and AMQP transport |
+| `TransportOutboxDispatchModule.DefaultHookFailurePolicy` | Defaults to `CompleteDespiteHookFailure` |
+| `TransportOutboxDispatcher.DispatchAsync(OutboxEnvelope, CancellationToken)` | Publishes outbox envelope to broker with canonical headers |
 
-### `TransportOutboxDispatcherOptions`
+`TransportOutboxDispatcherOptions`:
 
-Same shape as inbox transport options; outbox route resolution also reads `OutboxEnvelope.Topic` before `ResolveRoute` and contract name.
+| Property | Default | Role |
+| --- | --- | --- |
+| `DefaultDestination` | `""` | Exchange name |
+| `ContentType` | `application/json` | Outgoing MIME content type |
+| `Persistent` | `true` | Durable message flag |
+| `Mandatory` | `false` | Fail publish when unroutable |
+| `ResolveRoute` | `null` | Route selector after topic fallback |
+| `ValidatePayloadBeforeDispatch` | `false` | Deserialize payload before publish for validation |
+
+Outbox route order is tenant strategy, then envelope `Topic`, then `ResolveRoute`, then contract name.
+
+`AmqpConnectionOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `Uri` | `null` | Full AMQP URI, overrides host/port/credentials when set |
+| `HostName` | `localhost` | Broker host |
+| `Port` | `5672` | Broker port |
+| `VirtualHost` | `/` | AMQP virtual host |
+| `UserName` / `Password` | `guest` / `guest` | Broker credentials |
+| `ClientProvidedName` | `null` | Connection name shown in broker UI |
+| `AutomaticRecoveryEnabled` | `true` | Enables reconnect |
+| `NetworkRecoveryInterval` | `00:00:05` | Delay between reconnect attempts |
+| `CircuitBreaker` | configured object | Publish and connection breaker thresholds |
 
 ## Observability
 
@@ -69,22 +112,21 @@ Same shape as inbox transport options; outbox route resolution also reads `Outbo
 
 ## Test coverage
 
-### `UseAmqpDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoutingKey` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopePublished` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
 
-### `TransportOutboxDispatcher.DispatchAsync` (AMQP broker)
+### Untested
 
-| Test method | Project | Fixture |
-| --- | --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | RabbitMQ and LavinMQ subclasses |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoutingKey` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | Abstract base |
-| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopePublished` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | PostgreSQL + RabbitMQ |
-
-**Untested:** After-dispatch hook failure with `CompleteDespiteHookFailure` under live AMQP; unreachable broker and circuit-breaker in dispatch projects; cross-service outbox-to-inbox chain (`PostgreSqlReliableMessagingEndToEndTests` spans axes).
+- After-dispatch hook failure path with `CompleteDespiteHookFailure` under live AMQP.
+- Outbox dispatch failure and circuit breaker behavior for AMQP dispatch projects.
+- Route override via tenant strategy in AMQP-specific coverage.
 
 ### Out-of-scope
 

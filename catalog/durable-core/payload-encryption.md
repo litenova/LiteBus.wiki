@@ -5,6 +5,118 @@
 
 ## Summary
 
+Encrypt serialized inbox and outbox payload bodies before persistence, while leaving contract metadata readable for routing and diagnostics.
+
+## What it does
+
+When configured, writers call an encryptor before storing payload text. Dispatch and processor paths decrypt payload text before deserialization. Inbox and outbox use axis-specific protector interfaces so each can use separate keys or providers.
+
+## Public surface
+
+### Consumer contracts
+
+- **`IPayloadEncryptor`**: Core abstraction with `EncryptAsync` and `DecryptAsync`.
+- **`IInboxPayloadProtector`** and **`IOutboxPayloadProtector`**: Axis-specific wrappers over `IPayloadEncryptor`.
+- **`InboxModuleBuilder.UsePayloadEncryption(IPayloadEncryptor)`**
+- **`OutboxModuleBuilder.UsePayloadEncryption(IPayloadEncryptor)`**
+
+### Invocation
+
+- Encryption is transparent after registration.
+- Accept/enqueue and transactional writer paths call encryption automatically before store append.
+- Processor and dispatcher paths decrypt automatically before message deserialization.
+
+### Registration
+
+- Register encryption separately on inbox and outbox builders.
+- You can use the same encryptor instance for both axes, or independent implementations per axis.
+
+### Configuration
+
+- Key management and algorithm choice are application-owned.
+- Contract fields (name and version) remain plaintext by design.
+- Payload validation behavior for outbox transport dispatch remains controlled by dispatcher options (`ValidatePayloadBeforeDispatch`).
+
+### Extension points
+
+- Custom encryptor implementations can integrate KMS, HSM, envelope encryption, or key rotation.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Messaging.Abstractions` | `IPayloadEncryptor` |
+| `LiteBus.Inbox.Abstractions` | `IInboxPayloadProtector`, builder registration |
+| `LiteBus.Outbox.Abstractions` | `IOutboxPayloadProtector`, builder registration |
+| `LiteBus.Inbox`, `LiteBus.Outbox` | Writer and processor integration with payload protection |
+
+## Requires
+
+- Encryptor registration on each axis where payload protection is needed.
+- Compatible decrypt behavior for all stored payloads, including historical rows.
+
+## Invariants
+
+- Contract name and version are not encrypted.
+- Encryption is applied before store write and decryption before deserialize.
+- Inbox and outbox can use different protector registrations.
+
+## Non-goals
+
+- Built-in key vault or key rotation policy.
+- Field-level selective payload encryption.
+- Encryption of all envelope metadata columns.
+
+## Observability
+
+No payload-encryption-specific metric exists.
+
+### Failure signals
+
+- **Kind**: Exceptions and logs on encryption/decryption failures.
+- **When emitted**: Writer encrypt path failures, processor decrypt path failures.
+- **Operational note**: Treat repeated decrypt failures as data/key mismatch incidents.
+
+### Indirect processor impact
+
+- `failed` and `dead_lettered` counters can rise when payload decrypt or deserialize fails during processing.
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+- [Architecture](../../Architecture.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+
+### Covered use cases
+
+- Builder-level payload encryption registration per axis.
+- Encrypt-on-write and decrypt-on-dispatch behavior through inbox and outbox pipelines.
+- Failure handling paths when payload cannot be decrypted.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Online key rotation with mixed historical and new ciphertext | Application-owned pattern | No canonical end-to-end fixture in durable-core tests | Integration | Medium |
+
+### Out-of-scope use cases
+
+- Vendor-specific key lifecycle orchestration.
+# Payload encryption at rest
+
+**ID:** `durable-core.payload-encryption`  
+**Maturity:** GA
+
+## Summary
+
 Encrypt serialized message payloads at rest while keeping contract name and version plaintext for dispatch and diagnostics.
 
 ## What it does

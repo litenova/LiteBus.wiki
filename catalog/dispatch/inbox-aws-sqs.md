@@ -40,15 +40,46 @@ Remote workers typically consume via SQS inbox ingress or custom consumers that 
 
 ## Public surface
 
-### `InboxModuleBuilder.UseAwsSqsDispatch(Action<TransportInboxDispatcherOptions>, AwsSqsTransportOptions)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseAwsSqsDispatch(
+            options =>
+            {
+                options.DefaultDestination = "https://sqs.us-east-1.amazonaws.com/111122223333/orders";
+            },
+            new AwsSqsTransportOptions
+            {
+                Region = "us-east-1",
+                LongPollWaitTimeSeconds = 20
+            });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Inbox.Dispatch.AwsSqs` |
-| Registers | `TransportInboxDispatchModule` + `AwsSqsTransportModule` |
-| `DefaultDestination` | SQS queue URL |
+| `InboxModuleBuilder.UseAwsSqsDispatch(Action<TransportInboxDispatcherOptions>, AwsSqsTransportOptions)` | Registers inbox transport dispatcher with SQS transport |
+| `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)` | Shared dispatch publish path |
 
-Public API visibility verified by unit test on the extension type.
+`AwsSqsTransportOptions`:
+
+| Property | Default | Role |
+| --- | --- | --- |
+| `Region` | `null` | AWS region |
+| `ServiceUrl` | `null` | LocalStack or custom endpoint |
+| `AccessKey` / `SecretKey` | `null` / `null` | Explicit credentials |
+| `LongPollWaitTimeSeconds` | `20` | Consumer long poll wait |
+| `VisibilityTimeoutSeconds` | `30` | Consumer visibility timeout |
+| `RequeueVisibilityTimeoutSeconds` | `30` | Base requeue timeout |
+| `MaxRequeueVisibilityTimeoutSeconds` | `900` | Max requeue timeout |
+| `RequeueBackoffMultiplier` | `2.0` | Requeue backoff multiplier |
+| `PollBackoffInitial` | `00:00:00.500` | Initial poll retry delay |
+| `PollBackoffMax` | `00:00:30` | Max poll retry delay |
+| `PollBackoffMultiplier` | `2.0` | Poll retry multiplier |
 
 ## Observability
 
@@ -67,20 +98,19 @@ SQS message attributes carry LiteBus headers mapped from envelope metadata.
 
 ## Test coverage
 
-### `UseAwsSqsDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.Dispatch.AwsSqs.UnitTests` |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.UnitTests` (`Dispatch/AwsSqs/`) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AwsSqs/`) (LocalStack) |
 
-### `TransportInboxDispatcher.DispatchAsync` (SQS)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Inbox.Dispatch.AwsSqs.IntegrationTests` (LocalStack) |
-
-**Untested:** Inbox dispatch failure when queue URL or credentials are invalid (outbox `AwsSqsDispatchFailureIntegrationTests` covers outbox only); FIFO deduplication; custom `ResolveRoute`.
+- Inbox dispatch failure for invalid queue URL or credentials.
+- FIFO queue constraints and deduplication behavior.
+- Route override branches through resolver and tenant strategy.
 
 ### Out-of-scope
 

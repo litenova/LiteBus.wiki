@@ -1,37 +1,35 @@
 # Inbox ingress capability catalog
 
-Inbox ingress consumes messages from external brokers (or in-memory channels in tests) and accepts them into the durable inbox store through `IInbox.AcceptAsync`. Ingress is the **intake** hop: broker delivery to persisted `InboxEnvelope`. Execution happens later when the inbox processor leases the envelope and dispatches through `IInboxDispatcher`.
+Inbox ingress is the durable intake edge for commands. It receives broker deliveries, maps headers to inbox metadata, and writes `InboxEnvelope` rows through `IInbox.AcceptAsync` or `IInbox.AcceptBatchAsync`.
 
-Ingress does not run command handlers, return handler results, or replace outbox publish. Pair ingress with inbox storage, a dispatch adapter, and `EnableInboxProcessor` for end-to-end durable command intake.
+Ingress does not execute handlers. Handler execution starts later in the inbox processor.
 
-## How it fits LiteBus
+## Axis flow
 
-```text
-External publisher
-  -> broker queue / topic / channel
-  -> IMessageConsumer subscription (transport layer)
-  -> TransportInboxIngressConsumer (IBackgroundService)
-  -> TransportInboxIngressHandler.AcceptAsync
-  -> IInbox.AcceptAsync(InboxAcceptItem)
-  -> inbox store row
-  -> (later) PipelinedInboxProcessor -> IInboxDispatcher
+```mermaid
+flowchart LR
+  P[Publisher] --> B[Broker destination]
+  B --> C[IMessageConsumer]
+  C --> L[TransportInboxIngressConsumer]
+  L --> H[TransportInboxIngressHandler]
+  H --> I[IInbox Accept]
+  I --> S[(Inbox store)]
+  S --> PR[PipelinedInboxProcessor]
+  PR --> D[IInboxDispatcher]
 ```
-
-Broker adapters register as **inbox child modules** through `Use*Ingress` on `InboxModuleBuilder`. Shared accept, mapping, acknowledgement, and batch logic lives in `LiteBus.Inbox.Ingress`.
 
 ## Packages
 
 | Package | Layer | Role |
 | --- | --- | --- |
-| `LiteBus.Inbox.Ingress` | 4 | Shared handler, consumer, mapper, ack policy, telemetry |
-| `LiteBus.Inbox.Ingress.Amqp` | 4 | `UseAmqpIngress` (GA) |
-| `LiteBus.Inbox.Ingress.Kafka` | 4 | `UseKafkaIngress` (Beta) |
-| `LiteBus.Inbox.Ingress.AzureServiceBus` | 4 | `UseAzureServiceBusIngress` (Beta) |
-| `LiteBus.Inbox.Ingress.AwsSqs` | 4 | `UseAwsSqsIngress` (Beta) |
-| `LiteBus.Inbox.Ingress.InMemory` | 4 | `UseInMemoryIngress` (GA, testing) |
-| `LiteBus.Transport.*` | 2 | Broker consume primitives (`IMessageConsumer`) |
+| `LiteBus.Inbox.Ingress` | 4 | Shared handler, consumer loop, mapper, ack policy, telemetry |
+| `LiteBus.Inbox.Ingress.Amqp` | 4 | RabbitMQ and LavinMQ ingress adapter |
+| `LiteBus.Inbox.Ingress.Kafka` | 4 | Kafka ingress adapter |
+| `LiteBus.Inbox.Ingress.AzureServiceBus` | 4 | Service Bus ingress adapter |
+| `LiteBus.Inbox.Ingress.AwsSqs` | 4 | SQS ingress adapter |
+| `LiteBus.Inbox.Ingress.InMemory` | 4 | In-process ingress adapter for fast tests and local dev |
 
-## Capabilities
+## Capability pages
 
 | ID | Name | Maturity |
 | --- | --- | --- |
@@ -50,57 +48,51 @@ Broker adapters register as **inbox child modules** through `Use*Ingress` on `In
 | [ingress.aws-sqs](aws-sqs.md) | AWS SQS inbox ingress | Beta |
 | [ingress.inmemory](inmemory.md) | In-memory inbox ingress | GA |
 
-## Capability page template
+## Maturity and rationale
 
-Each file under this folder follows the same shape:
+| Broker | Maturity | Why this tier | Main current gaps |
+| --- | --- | --- | --- |
+| AMQP | GA | Most complete option surface and deepest ingress matrix coverage | Requeue-off poison drain still untested on RabbitMQ/LavinMQ |
+| Kafka | Beta | End-to-end and failure paths exist, but option parity is intentionally smaller | No dedicated requeue-off matrix, no dedicated duplicate MessageId matrix, no explicit ack-failed metric assertion |
+| AWS SQS | Beta | Strong ingress matrix, including requeue on/off and idempotency paths | Ack-failed metric assertion and FIFO-specific semantics are not covered |
+| Azure Service Bus | Beta | End-to-end and failure coverage on emulator, plus requeue-enabled path | No duplicate MessageId matrix, no requeue-off matrix, limited header edge-case matrix |
+| InMemory | GA (test adapter) | Fast deterministic matrix for shared ingress semantics | Not a cross-process transport, no broker-native edge semantics |
 
-| Section | Content |
-| --- | --- |
-| **Public surface** | Registration extensions, handler and consumer types, options records, and stable telemetry constants consumers reference |
-| **Observability** | Inbox meter instruments, transport consume activities, circuit breaker gauges when transport is bootstrapped, and structured log event IDs with trigger conditions |
-| **Test coverage** | **Covered** (one row per test method and project), **Untested** gaps, **Out-of-scope** limits |
+## Broker parity quick view
 
-## Test coverage
+| Behavior | AMQP | Kafka | AWS SQS | Azure Service Bus | InMemory |
+| --- | --- | --- | --- | --- | --- |
+| Default `RequeueOnFailure` | true | true | true | true | true |
+| Exposes `TrustApplicationHeaders` on broker options | yes | no | no | no | no |
+| Exposes batch accept options on broker options | yes | no | no | no | no |
+| Broker declaration options on ingress options | yes | no | no | no | no |
+| Cross-broker identity and idempotency defaults | broker-scoped | broker-scoped | broker-scoped | broker-scoped | broker-scoped |
 
-Primary test projects referenced across capability pages:
+## Test executor summary
 
-| Project | Role |
-| --- | --- |
-| `LiteBus.Inbox.Ingress.UnitTests` | Shared handler, consumer, mapper, ack policy |
-| `LiteBus.Inbox.Ingress.Amqp.UnitTests` | AMQP module registration and handler |
-| `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` | RabbitMQ and LavinMQ end-to-end, batch, failure |
-| `LiteBus.Inbox.Ingress.Kafka.IntegrationTests` | Redpanda/Kafka ingress E2E and failure scenarios |
-| `LiteBus.Inbox.Dispatch.Kafka.IntegrationTests` | Kafka inbox dispatch wire tests |
-| `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` | Kafka outbox dispatch and failure scenarios |
-| `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | Cross-broker ingress behavior (idempotency, headers, requeue) without Docker |
-| `LiteBus.Storage.PostgreSql.IntegrationTests` | PostgreSQL plus AMQP ingress registration and E2E |
-| `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | Manual handler accept through in-memory transport |
+| Executor | Folder scope | What it proves for ingress |
+| --- | --- | --- |
+| `LiteBus.Inbox.UnitTests` | `Ingress/`, `Ingress/Amqp/` | Mapper, handler, consumer, ack policy, AMQP registration and AMQP handler mapping |
+| `LiteBus.Durable.IntegrationTests` | `Ingress/<Broker>/`, `Registration/` | Broker end-to-end intake, failure handling, selected idempotency and requeue behavior, registration smoke |
+| `LiteBus.Storage.IntegrationTests` | `PostgreSql/` | AMQP ingress with PostgreSQL backing store and duplicate broker delivery idempotency |
 
-### Axis out-of-scope
+Coverage gaps described in broker pages follow the ingress matrix in [Integration tests](../../Integration-Tests.md).
 
-Honest limits of ingress in v6. These are not bugs; they are intentional boundaries or roadmap items.
+## What ingress does not cover
 
 | Limit | Notes |
 | --- | --- |
-| HTTP or webhook ingress | No shipped adapter; application controllers call `IInbox.AcceptAsync` directly. |
-| Outbox or event ingress | Ingress accepts commands into inbox only; events use outbox enqueue and dispatch. |
-| Unified `UseTransportIngress` API | Each broker is a separate opt-in package by design. |
-| Transactional accept at broker edge | `ITransactionalInbox` is for handler-scoped writes, not broker consume plus SQL in one transaction. |
-| Exactly-once end-to-end | At-least-once intake with idempotent accept; handler side effects remain application-owned. |
-| Built-in broker connectivity health probes | Ingress registers background work only; `IDiagnosticCheck` is hosting axis. |
-| Ingress-side contract migration | Deserializes registered contract version on the wire; evolution is durable-core concern. |
-| Dedicated ingress distributed tracing activities | Transport consume activities exist; ingress-specific activities are roadmap. |
-| Per-broker ingress dashboards | Shared instrument names only; alert recipes are application-owned. |
+| Event ingress | Ingress writes commands to inbox. Event publishing stays in outbox dispatch. |
+| Exactly-once side effects | Intake is at-least-once with idempotent accept. Handler side effects still need application idempotency where required. |
+| Broker health probes | Ingress registers background work. Health probes live in hosting and diagnostics modules. |
+| One generic `UseTransportIngress` | Broker adapters stay split by package to avoid pulling every SDK into every app. |
 
 ## Deep docs
 
-- [Inbox](../../Inbox.md) (Ingress section)
-- [Inbox AMQP ingress](../../Inbox-Amqp-Ingress.md)
+- [Inbox](../../Inbox.md)
+- [Integration tests](../../Integration-Tests.md)
 - [AMQP transport](../../Amqp-Transport.md)
 - [Kafka transport](../../Kafka-Transport.md)
 - [Azure Service Bus transport](../../Azure-Service-Bus-Transport.md)
 - [AWS SQS transport](../../Aws-Sqs-Transport.md)
 - [Reliable messaging semantics](../../Reliable-Messaging-Semantics.md)
-- [Hosted services](../../Hosted-services.md)
-- [v6 feature index](../../v6-Feature-Index.md)
-- [Roadmap — ingress adapters](../../Roadmap.md)

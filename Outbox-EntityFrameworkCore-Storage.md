@@ -1,6 +1,6 @@
 # Outbox Entity Framework Core storage
 
-`LiteBus.Outbox.Storage.EntityFrameworkCore` provides `EfCoreOutboxStore`, which implements `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateStore` on a single `DbContext`.
+`LiteBus.Outbox.Storage.EntityFrameworkCore` provides `EfCoreOutboxStore`, which implements `IOutboxStore`, `IOutboxLeaseStore`, and `IOutboxStateWriter` on a single `DbContext`.
 
 For EF transactional enqueue (`ITransactionalOutbox<TContext>`), see [Transactional messaging writes](Transactional-Messaging-Writes.md).
 
@@ -13,9 +13,9 @@ For Npgsql outbox storage and shared PostgreSQL schema helpers, see [PostgreSQL 
 ## Registration
 
 ```csharp
-builder.Services.AddLiteBus(registry =>
+builder.Services.AddLiteBus(builder =>
 {
-    registry.AddOutboxModule(outbox =>
+    builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
         outbox.UseEntityFrameworkCoreStorage(options => options.UseDbContext<AppDbContext>());

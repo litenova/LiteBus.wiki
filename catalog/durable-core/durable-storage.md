@@ -143,6 +143,16 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.Storage.InMemory.UnitTests`
+- `LiteBus.Outbox.Storage.InMemory.UnitTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.UnitTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.UnitTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `InboxStoreContractTests` (all `[Fact]` methods)
@@ -206,7 +216,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: Schema bootstrap for inbox tables
 - **Behavior**: **`EnsureAsync`** twice
 - **Expected outcome**: Tables created once; second call succeeds without error
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlOutboxSchemaTests.EnsureAsync_ShouldCreateSchemaAndBeIdempotent`
 
@@ -215,7 +225,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: Schema bootstrap for outbox tables
 - **Behavior**: **`EnsureAsync`** twice
 - **Expected outcome**: Idempotent DDL
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlSchemaDriftTests.InboxValidateAsync_WhenRequiredColumnMissing_ShouldThrowWithMissingColumns`
 
@@ -224,7 +234,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: Schema drift detection for inbox
 - **Behavior**: **`ValidateAsync`** against incomplete schema
 - **Expected outcome**: Actionable drift error with missing column names
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlSchemaDriftTests.OutboxValidateAsync_WhenRequiredColumnMissing_ShouldThrowWithMissingColumns`
 
@@ -233,7 +243,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: Schema drift detection for outbox
 - **Behavior**: **`ValidateAsync`** against incomplete schema
 - **Expected outcome**: Missing columns reported
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlSchemaHostingTests.InboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup`
 
@@ -242,7 +252,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: **`EnsureSchemaCreationOnStartup()`** startup task
 - **Behavior**: Host run with schema initializer enabled
 - **Expected outcome**: Schema present after startup
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `InboxEntityFrameworkCoreModelTests.GetModelBuilderConfiguration_ShouldMapVersion1Columns`
 
@@ -278,7 +288,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: PostgreSQL module registration
 - **Behavior**: **`UsePostgreSqlStorage`** on inbox builder
 - **Expected outcome**: Writer + lease + state interfaces available
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlModuleRegistrationTests.SharedDataSource_inbox_and_outbox_modules_should_resolve_same_instance`
 
@@ -287,7 +297,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: **`UseDataSource(NpgsqlDataSource)`** shared configuration
 - **Behavior**: Both modules register with same data source
 - **Expected outcome**: Same singleton pool instance
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlInboxWorkSignalNotifyTests.WaitForWorkOrDelayAsync_when_row_inserted_should_wake_before_poll_timeout`
 
@@ -296,7 +306,7 @@ Register storage inside **`AddInboxModule(...)`** / **`AddOutboxModule(...)`** b
 - **Description**: Work signal NOTIFY path
 - **Behavior**: Insert row while processor waits
 - **Expected outcome**: Early wake before poll timeout
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `EfCoreOutboxStoreParityTests.LeasePendingAsync_FiltersByTenantId`
 

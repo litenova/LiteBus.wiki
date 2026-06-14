@@ -135,6 +135,13 @@ Reliability semantics surface through processor state, pass counters, lease-loss
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+
 ### Covered use cases
 
 #### `PostgreSqlReliableMessagingEndToEndTests.OutboxToInbox_ShouldPublishProcessAndDispatchCommand`
@@ -162,7 +169,7 @@ Reliability semantics surface through processor state, pass counters, lease-loss
 - **Description**: Simulated crash window after handler success before terminal persist
 - **Behavior**: Processor pass with persist skip after successful dispatch
 - **Expected outcome**: Second handler invocation on retry
-- **Remarks**: At-least-once execution; `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests`
+- **Remarks**: At-least-once execution; `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`)
 
 #### `InMemoryOutboxAtLeastOnceIntegrationTests.ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry`
 

@@ -15,32 +15,14 @@ Custom stores implement `ISagaStore` and register through module configuration, 
 
 ## Public surface
 
-### `ISagaStore.LoadAsync<TState>`
-
-Loads saga instance for correlation. Returns null when no row exists (hook starts new saga at version 0). Returns instance with `IsCompleted == true` when workflow finished.
-
-### `ISagaStore.SaveAsync<TState>`
-
-Persists state JSON with optimistic concurrency on `SagaSaveItem.ExpectedVersion`. Throws `SagaConcurrencyException` on version mismatch. Insert uses expected version 0 from hook on first save.
-
-### `ISagaStore.CompleteAsync`
-
-Marks instance completed at expected version. Throws `SagaConcurrencyException` on mismatch. Does not require prior dirty save when handler called `Complete()` only.
-
-### `ISagaStore.QueryAsync`
-
-Returns up to `SagaQueryFilter.Take` (default 100) matching summaries for operational inspection.
-
-### `ISagaStore.PurgeAsync`
-
-Deletes rows matching `SagaPurgeFilter`; returns removed count for retention jobs.
-
-### Value objects
-
-- **`SagaSaveItem<TState>.From`** — factory for save commands.
-- **`SagaCompleteItem.From`** — factory for completion commands.
-- **`SagaInstance<TState>`** — load result with state, version, completion flag.
-- **`SagaInstanceSummary`** — query result without full state payload.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `ISagaStore.LoadAsync<TState>(...)` | `LiteBus.Saga.Abstractions` | Read existing instance by correlation, null when absent |
+| `ISagaStore.SaveAsync<TState>(...)` | `LiteBus.Saga.Abstractions` | Optimistic write with expected version |
+| `ISagaStore.CompleteAsync(...)` | `LiteBus.Saga.Abstractions` | Optimistic completion mark |
+| `ISagaStore.QueryAsync(...)` | `LiteBus.Saga.Abstractions` | Operational summaries with filter |
+| `ISagaStore.PurgeAsync(...)` | `LiteBus.Saga.Abstractions` | Retention cleanup API |
+| `SagaSaveItem`, `SagaCompleteItem`, `SagaInstance`, `SagaInstanceSummary` | `LiteBus.Saga.Abstractions` | Store command and result value objects |
 
 ## Packages
 
@@ -74,8 +56,9 @@ No store-level OpenTelemetry instruments in v6.
 
 ## Deep docs
 
-- [Saga — Store API](../../Saga.md)
-- [Saga — Operations](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [in-memory-store](in-memory-store.md)
+- [postgresql-storage](postgresql-storage.md)
 
 ## Test coverage
 
@@ -88,7 +71,7 @@ No store-level OpenTelemetry instruments in v6.
 - **Description**: Direct store load after processor pass.
 - **Behavior**: First save from hook at version 0.
 - **Expected outcome**: Instance with `Step == 1`.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaStoreConnectionTests.SaveAndLoad_under_load_should_not_exhaust_connection_pool`
 
@@ -97,7 +80,7 @@ No store-level OpenTelemetry instruments in v6.
 - **Description**: Direct `PostgreSqlSagaStore` with `MaxPoolSize = 4`; 40 iterations.
 - **Behavior**: Optimistic save with reload each iteration.
 - **Expected outcome**: Final counter 40; no pool exhaustion.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -106,7 +89,7 @@ No store-level OpenTelemetry instruments in v6.
 - **Description**: End-to-end via hook; direct `LoadAsync` assertions.
 - **Behavior**: Version 0 insert then version 1 update.
 - **Expected outcome**: `Version == 2`; single row in table.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -115,7 +98,7 @@ No store-level OpenTelemetry instruments in v6.
 - **Description**: Parallel processors racing on same correlation.
 - **Behavior**: Hook-mediated saves with version checks.
 - **Expected outcome**: Final version in `[1, 2]`.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -124,7 +107,7 @@ No store-level OpenTelemetry instruments in v6.
 - **Description**: `ISagaStore.LoadAsync` after two correlated dispatches.
 - **Behavior**: Two sequential saves via hook.
 - **Expected outcome**: `Step == 2`.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

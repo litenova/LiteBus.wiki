@@ -3,13 +3,13 @@
 - **ID**: `ingress.inmemory`
 - **Name**: In-memory inbox ingress
 - **Maturity**: GA
-- **Summary**: Subscribes to an in-memory transport channel and accepts messages into the inbox for tests and local pipelines.
+- **Summary**: Consumes in-process channel deliveries and accepts them into the inbox through shared transport ingress (testing and single-process dev).
 
-## What it does
+## Purpose and scope
 
-`UseInMemoryIngress` registers `InMemoryInboxIngressModule`. The module maps `InMemoryInboxIngressOptions` into shared transport ingress options and bootstraps `InMemoryTransportModule` when no consumer is registered. The same handler and consumer types run as broker ingress, but deliveries flow through channel-based `LiteBus.Transport.InMemory`.
+`UseInMemoryIngress` registers `InMemoryInboxIngressModule`. The module maps in-memory transport destinations into `TransportInboxIngressOptions`, registers the shared handler and consumer, and runs the same accept path as broker ingress without Docker.
 
-No external broker is required. Publishers use the in-memory transport publisher on the same logical destination name.
+This is the **reference matrix** for cross-broker ingress behavior (idempotency, headers, requeue on/off) that broker Docker suites intentionally omit or only partially cover.
 
 ## Public surface
 
@@ -28,9 +28,21 @@ inbox.UseInMemoryIngress(ingress =>
 | Builder API | Role |
 | --- | --- |
 | `InboxModuleBuilder.UseInMemoryIngress(Action<InMemoryInboxIngressModuleBuilder>)` | Registration extension |
-| `InMemoryInboxIngressModuleBuilder.UseOptions(InMemoryInboxIngressOptions)` | Logical queue name |
-| `InMemoryInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without background loop |
-| `InMemoryInboxIngressModule` | Child module; bootstraps `InMemoryTransportModule` when needed |
+| `InMemoryInboxIngressModuleBuilder.UseOptions(InMemoryInboxIngressOptions)` | Destination channel settings |
+| `InMemoryInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without consumer loop |
+| `InMemoryInboxIngressModule` | Child module |
+
+## InMemory options and parity vs AMQP
+
+| Capability | InMemory ingress | AMQP ingress |
+| --- | --- | --- |
+| Destination required | `Destination` required | `QueueName` required |
+| Connection required | no | yes |
+| Prefetch setting | yes | yes |
+| `RequeueOnFailure` toggle | yes (default true) | yes (default true) |
+| `TrustApplicationHeaders` exposure on broker options | no | yes |
+| Batch accept knobs on broker options | no | yes |
+| Declare destination knobs | no | yes |
 
 ## Packages
 
@@ -42,31 +54,41 @@ inbox.UseInMemoryIngress(ingress =>
 - `ingress.registration`
 - Shared ingress capabilities
 - `transport.inmemory`
-- Inbox storage (often `LiteBus.Inbox.Storage.InMemory` in tests)
+- Inbox storage and contracts
 
 ## Invariants
 
-- `Destination` is required at compose time.
-- Process-local only; no cross-process delivery.
-- GA for testing and local composition, not a production broker replacement.
+- Process-local only; not cross-process.
+- Same ack and requeue policy as broker ingress via `TransportInboxIngressConsumer`.
+- Identity and idempotency defaults remain broker-scoped through shared mapper options.
 
 ## Non-goals
 
-- Durability across process restarts (storage axis provides envelope durability after accept).
 - Production multi-node intake.
-- Simulating broker-specific edge cases (TTL, DLQ, federation).
+- Broker-specific semantics (TTL, DLQ, federation).
 
 ## Observability
 
-Same ingress and transport signals as broker adapters; primarily exercised in test hosts.
+Shared ingress metrics and logs apply unchanged:
 
-| Instrument | Broker tag | Notes |
+| Signal | Meaning |
+| --- | --- |
+| `ingress.ack_failed_after_accept` | Ack failed after inbox accept |
+| EventId 3002 | Loop restart after transport failure |
+| EventId 3003 | Batch timer flush failure |
+| EventId 3004 | Ack failed after accept |
+
+Register ingress meter with `AddLiteBusInboxMetrics()`.
+
+## Identity, idempotency, and trusted headers
+
+InMemory ingress uses the same mapping defaults as broker adapters:
+
+| Setting | Default | Result |
 | --- | --- | --- |
-| `ingress.ack_failed_after_accept` | — | In-memory ack rarely fails; counter path exists |
-| `litebus.transport.circuit_breaker.*` | `inmemory` | Registered when transport bootstraps |
-| `transport.consume` | — | Per delivery in handler |
-
-Structured logs EventId 3002, 3003, 3004 apply when the shared consumer runs.
+| `RequireStableIdentity` | true | Missing message id fails closed |
+| `TrustApplicationHeaders` | false | App idempotency and tenant headers are ignored |
+| Broker-scoped idempotency key | `ingress:{destination}:{brokerMessageId}` | Duplicate redelivery maps to same dedup key |
 
 ## Test coverage
 
@@ -74,25 +96,26 @@ Structured logs EventId 3002, 3003, 3004 apply when the shared consumer runs.
 
 | Test method | Project |
 | --- | --- |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `StoreFull_ShouldNotIncreasePendingRowsBeyondCapacity` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `StoreFull_ShouldNotIncreasePendingRowsBeyondCapacity` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
 
 ### Untested
 
 - `DisableIngressConsumer` with in-memory ingress (covered for AMQP in PostgreSQL registration tests only).
 - Cross-process in-memory delivery (by design process-local).
+- Batch-accept path through InMemory ingress builder surface (shared consumer supports it but builder does not expose knobs).
 
 ### Out-of-scope
 
@@ -104,3 +127,4 @@ Structured logs EventId 3002, 3003, 3004 apply when the shared consumer runs.
 
 - [Inbox](../../Inbox.md)
 - [Dependency graph](../../Dependency-Graph.md)
+- [Integration tests](../../Integration-Tests.md)

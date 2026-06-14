@@ -5,6 +5,75 @@
 - **ID**: `hosting.opentelemetry-transport`
 - **Name**: Transport OpenTelemetry registration
 - **Maturity**: GA
+- **Summary**: Registers transport meter names on OpenTelemetry metric pipelines.
+
+## What it does
+
+`LiteBus.Transport.Extensions.OpenTelemetry` provides `AddLiteBusTransportMetrics()` to register the transport meter (`LiteBusTransportTelemetry.MeterName`) on `MeterProviderBuilder`.
+
+This capability handles registration only. It does not create exporters or dashboards.
+
+## Public surface
+
+### Registration
+
+- `MeterProviderBuilder AddLiteBusTransportMetrics(this MeterProviderBuilder builder)`
+
+### Consumer contracts
+
+- `LiteBusTransportTelemetry.MeterName`
+
+## Packages
+
+- `LiteBus.Transport.Extensions.OpenTelemetry`
+
+## Requires
+
+- OpenTelemetry metric provider setup in host
+- Transport package that emits the registered metrics
+
+## Invariants
+
+- Registration helper validates null builder.
+- Registers exactly one meter name from transport telemetry constants.
+
+## Non-goals
+
+- Trace source registration for transport in this package.
+- Exporter setup.
+
+## Observability
+
+Registers transport meter so host exporters can capture transport metrics such as circuit-breaker state gauges.
+
+## Test coverage
+
+### Covered use cases
+
+No dedicated transport OpenTelemetry integration test currently exists in `LiteBus.Extensions.IntegrationTests`.
+
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| Builder extension subscribes expected transport meter name | High | Add an integration test mirroring inbox/outbox OpenTelemetry tests. |
+| End-to-end transport metric export shape | Medium | Application-owned exporter path is not tested in-repo. |
+
+### Out-of-scope use cases
+
+- Export endpoint credential and retry configuration.
+
+## Deep docs
+
+- [Hosted services](../../Hosted-services.md)
+- [Architecture](../../Architecture.md)
+# Transport OpenTelemetry registration
+
+## Header
+
+- **ID**: `hosting.opentelemetry-transport`
+- **Name**: Transport OpenTelemetry registration
+- **Maturity**: GA
 - **Summary**: Registers LiteBus transport circuit breaker and shared transport metrics with OpenTelemetry meter providers.
 
 ## What it does

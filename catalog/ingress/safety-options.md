@@ -5,11 +5,11 @@
 - **Maturity**: GA
 - **Summary**: Configures body limits, identity requirements, trusted headers, requeue behavior, and optional delivery authorization on `TransportInboxIngressOptions`.
 
-## What it does
+## Purpose and scope
 
 `TransportInboxIngressOptions` is the shared safety record registered by every ingress adapter. Broker-specific option types map a subset of fields into this record at module build time. The handler and consumer read these options for size checks, mapping policy, requeue defaults, destination subscription settings, and optional edge authorization.
 
-## Public surface
+## Option model
 
 | Type / member | Default | Role |
 | --- | --- | --- |
@@ -18,14 +18,31 @@
 | `TransportInboxIngressOptions.DeclareDestination` | false | Declare queue or topic before subscribe (AMQP) |
 | `TransportInboxIngressOptions.DurableDestination` | false | Survive broker restart when declaring (AMQP) |
 | `TransportInboxIngressOptions.RequeueOnFailure` | true | Requeue on transient accept failures |
-| `TransportInboxIngressOptions.MaxMessageBytes` | 4 MiB (0 disables) | Reject oversized bodies before deserialize |
+| `TransportInboxIngressOptions.MaxMessageBytes` | 4 MiB (`DefaultMaxMessageBytes`) | Reject oversized bodies before deserialize |
 | `TransportInboxIngressOptions.RequireStableIdentity` | true | Fail when broker delivery id is missing |
 | `TransportInboxIngressOptions.TrustApplicationHeaders` | false | Honor app idempotency, tenant, and message id headers |
 | `TransportInboxIngressOptions.AuthorizeDeliveryAsync` | null | Host callback before accept |
-| `TransportInboxIngressOptions.EnableBatchAccept` | false | See `ingress.batch-accept` |
+| `TransportInboxIngressOptions.EnableBatchAccept` | false | Enable buffered batch accepts |
 | `TransportInboxIngressOptions.BatchMaxWait` | 200 ms | Partial batch flush delay |
-| `AmqpInboxIngressOptions` | maps subset | Also exposes trust, batch, and declare flags on AMQP builder |
-| Kafka / Azure / AWS ingress option records | broker subset | Destination, prefetch, requeue, connection (no batch on beta builders) |
+
+## Broker option parity
+
+| Broker options type | Exposes trust headers | Exposes batch options | Exposes declare or durable destination |
+| --- | --- | --- | --- |
+| `AmqpInboxIngressOptions` | yes | yes | yes |
+| `KafkaInboxIngressOptions` | no | no | no |
+| `AwsSqsInboxIngressOptions` | no | no | no |
+| `AzureServiceBusInboxIngressOptions` | no | no | no |
+| `InMemoryInboxIngressOptions` | no | no | no |
+
+## Public surface
+
+- `TransportInboxIngressOptions` (shared options record)
+- `AmqpInboxIngressOptions`
+- `KafkaInboxIngressOptions`
+- `AwsSqsInboxIngressOptions`
+- `AzureServiceBusInboxIngressOptions`
+- `InMemoryInboxIngressOptions`
 
 ## Packages
 
@@ -41,6 +58,7 @@
 - `AuthorizeDeliveryAsync` exceptions follow the same requeue and discard path as store failures.
 - `MaxMessageBytes` check runs before deserialization.
 - `TrustApplicationHeaders` must stay false unless the broker binding authenticates upstream publishers.
+- `RequireStableIdentity=true` and broker message ids produce deterministic duplicate absorption across retries.
 
 ## Non-goals
 
@@ -67,14 +85,14 @@ Oversized or unauthorized deliveries appear in unstructured or structured consum
 
 | Test method | Project |
 | --- | --- |
-| `AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `HandleDeliveryAsync_WhenTransientFailureAndRequeueEnabled_ShouldReturnToQueue` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `ShouldRequeue_WhenRequeueOnFailureFalse_ShouldReturnFalseForTransientFailure` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
-| `OutboxToInbox_ShouldPublishProcessAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` (uses `TrustApplicationHeaders = true`) |
+| `AcceptAsync_WhenBodyExceedsMaxMessageBytes_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_ShouldMapOptionalHeadersWhenTrusted` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `HandleDeliveryAsync_WhenTransientFailureAndRequeueEnabled_ShouldReturnToQueue` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `ShouldRequeue_WhenRequeueOnFailureFalse_ShouldReturnFalseForTransientFailure` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `OutboxToInbox_ShouldPublishProcessAndDispatchCommand` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` (uses `TrustApplicationHeaders = true`) |
 
 ### Untested
 
@@ -82,6 +100,7 @@ Oversized or unauthorized deliveries appear in unstructured or structured consum
 - `DeclareDestination` and `DurableDestination` AMQP queue declaration flags.
 - `MaxMessageBytes = 0` (disabled) behavior.
 - Beta broker builders exposing `TrustApplicationHeaders`, `EnableBatchAccept`, or `MaxMessageBytes` (not on Kafka, Azure, or AWS option types today).
+- Runtime assertions for trusted-header override behavior on live brokers other than AMQP.
 
 ### Out-of-scope
 

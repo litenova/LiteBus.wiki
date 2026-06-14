@@ -113,7 +113,7 @@ Command handlers own state changes. Query handlers should not send commands, pub
 
 At-least-once processing requires duplicate-safe handlers. Applications supply idempotency keys through `InboxAcceptMetadata.Idempotency` for acceptance-level deduplication. Event handlers that update projections or call external systems should use a similar local key.
 
-The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in inbox options or application logic, not command type hierarchies.
+The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in `InboxAcceptMetadata.Idempotency` or application logic, not command type hierarchies.
 
 ## Future Work
 
@@ -121,7 +121,7 @@ These items extend the v6 reliability platform. Scope is CQRS infrastructure onl
 
 ### Storage and persistence
 
-- **Deep storage dedup (`RelationalMessageStore<T>`)** — collapse duplicated inbox/outbox PostgreSQL and EF Core store logic into shared relational cores under `LiteBus.Storage.* /Stores/`; thin axis facades only. High priority for long-term maintenance; planned post v6.0 Core GA. See [Roadmap: deep storage dedup](Roadmap-Deep-Storage-Dedup.md).
+- **Deep storage dedup (`RelationalMessageStore<T>`)** — collapse duplicated inbox/outbox PostgreSQL and EF Core store logic into shared relational cores under `LiteBus.Storage.* /Stores/`; thin axis facades only. High priority for long-term maintenance. See [Roadmap: deep storage dedup](Roadmap-Deep-Storage-Dedup.md).
 - `LiteBus.Inbox.Storage.SqlServer` and `LiteBus.Outbox.Storage.SqlServer` with the same schema helper and migration-owned DDL model as PostgreSQL.
 - Contract migration and payload upgrader hooks for evolving envelope contracts without breaking in-flight messages.
 - Optional idempotency record store abstraction for handler-level deduplication beyond inbox accept metadata.
@@ -141,14 +141,13 @@ These items extend the v6 reliability platform. Scope is CQRS infrastructure onl
 
 ### Observability
 
-- Additional OpenTelemetry activities on dispatch and ingress paths beyond the stable meters documented in [Architecture](Architecture).
+- Additional OpenTelemetry activities on dispatch and ingress paths beyond the stable meters documented in [Architecture](Architecture.md).
 - Storage and broker probes beyond manifest diagnostics remain application-owned via `AddDiagnosticCheck<T>()` on module builders; map results through `LiteBus.Extensions.Diagnostics.HealthChecks` or custom `IHealthCheck` wiring.
 
 ### Developer experience
 
 - Nested or guarded module registration on `IModuleRegistry` (for example `EnableOutboxProcessor` only when `AddOutboxModule` ran first, or inbox dispatch extensions that require inbox storage).
 - Flat `ILiteBusBuilder` helpers (`RegisterFromAssembly`, `UsePostgreSqlInbox`, `UsePostgreSqlOutbox`) that bypass nested module builders. Deferred; apps install only the packages they need and call the matching `AddInboxModule` / `AddOutboxModule` extensions in order.
-- Published `LiteBus.Testing` package with fake mediators, inbox/outbox test doubles, and assertion helpers.
 - Source generators and AOT-friendly registration as an opt-in alternative to reflection-based discovery.
 - Contract catalog CLI and JSON Schema export for envelope contract documentation and CI validation.
 - Additional analyzers for registration guardrails not yet covered (LB1014 already reports processor enabled without a dispatcher).
@@ -159,4 +158,4 @@ Reflection-based registration remains the default developer path. AOT and trimmi
 
 ## Next
 
-Read [Migration Guide v6](Migration-Guide-v6.md) to upgrade from v5 or apply pre-GA renames, or [Contributing](Contributing) to help with future packages.
+Read [Migration Guide v6](Migration-Guide-v6.md) to upgrade from v5, or [Contributing](Contributing.md) to help with future packages.

@@ -1,65 +1,64 @@
-# Storage axis capability catalog
+# Storage Axis Capability Catalog
 
-Capabilities for durable message persistence: shared storage infrastructure, store roles, axis adapters, schema management, and transactional bindings. Dispatch, ingress, and processor loops are documented under other axes.
+The storage axis covers durable persistence for inbox and outbox flows. It spans layer 3 shared PostgreSQL infrastructure and layer 4 adapter packages that implement storage roles for each axis.
 
-**Maturity legend**
+## Axis Role
 
-| Tier | Meaning |
-| --- | --- |
-| GA | Production-ready; stable public contract |
-| Beta | Shipped; exercise in non-critical paths first |
-| Extension | Optional package on top of storage adapters |
-| Planned | Documented on [Roadmap](../../Roadmap.md); not shipped |
+- **Layer 3**: shared storage infrastructure (`LiteBus.Storage.PostgreSql`, plus EF Core shared utilities outside this catalog).
+- **Layer 4**: axis adapters (`LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*`).
+- **Primary responsibility**: accept and enqueue writes, processor leasing, state transitions, dead-letter replay, retention cleanup, diagnostics counts, and schema lifecycle for PostgreSQL adapters.
 
-## Capability index
+## Store Role Taxonomy
 
-| ID | Name | Maturity | Summary |
+| Role | Inbox interface | Outbox interface | Main behavior |
 | --- | --- | --- | --- |
-| [storage.postgresql.shared-infra](storage.postgresql.shared-infra.md) | PostgreSQL shared infrastructure | GA | Identifier quoting, advisory locks, idempotency helpers, work signals, transaction provider |
-| [storage.efcore.shared-infra](storage.efcore.shared-infra.md) | EF Core shared infrastructure | GA | Provider-specific lease SQL, bulk updates, relational model helpers |
-| [storage.postgresql.schema-management](storage.postgresql.schema-management.md) | PostgreSQL schema management | GA | DDL templates, `EnsureAsync` / `ValidateAsync`, host initializers, drift detection |
-| [storage.role.append](storage.role.append.md) | Append store role | GA | Accept inbox commands and enqueue outbox events with idempotency |
-| [storage.role.lease](storage.role.lease.md) | Lease store role | GA | Atomic claim of due rows for processor passes |
-| [storage.role.state-writer](storage.role.state-writer.md) | State writer store role | GA | Persist completed, retry, and dead-letter outcomes |
-| [storage.role.dead-letter](storage.role.dead-letter.md) | Dead-letter store role | GA | Manual replay of dead-lettered rows |
-| [storage.role.retention](storage.role.retention.md) | Retention store role | GA | Delete aged terminal rows by effective completion time |
-| [storage.role.diagnostics](storage.role.diagnostics.md) | Diagnostics store role | GA | Status counts and schema version metadata for operators |
-| [storage.role.query-purge](storage.role.query-purge.md) | Query and purge store roles | GA | Filtered message queries and destructive purge |
-| [storage.composite.processing-store](storage.composite.processing-store.md) | Processing composite store | GA | Lease + state writer roles used by processors |
-| [storage.composite.operations-store](storage.composite.operations-store.md) | Operations composite store | GA | Dead-letter, retention, diagnostics, query, and purge for managers |
-| [storage.transactional.writes](storage.transactional.writes.md) | Transactional store bindings | GA | Domain and messaging rows in one database transaction (PostgreSQL ambient/manual and EF interceptor paths) |
-| [storage.postgresql.work-signal](storage.postgresql.work-signal.md) | PostgreSQL work signal | GA | `NOTIFY`-driven processor wake with poll fallback |
-| [storage.inbox.adapter.postgresql](storage.inbox.adapter.postgresql.md) | Inbox PostgreSQL adapter | GA | Npgsql inbox store with all roles on one singleton |
-| [storage.inbox.adapter.efcore](storage.inbox.adapter.efcore.md) | Inbox EF Core adapter | GA | `DbContext`-backed inbox store; app-owned migrations |
-| [storage.inbox.adapter.inmemory](storage.inbox.adapter.inmemory.md) | Inbox InMemory adapter | GA | Thread-safe in-process inbox store for tests |
-| [storage.outbox.adapter.postgresql](storage.outbox.adapter.postgresql.md) | Outbox PostgreSQL adapter | GA | Npgsql outbox store with all roles on one singleton |
-| [storage.outbox.adapter.efcore](storage.outbox.adapter.efcore.md) | Outbox EF Core adapter | GA | `DbContext`-backed outbox store; app-owned migrations |
-| [storage.outbox.adapter.inmemory](storage.outbox.adapter.inmemory.md) | Outbox InMemory adapter | GA | Thread-safe in-process outbox store for tests |
-| [storage.efcore.schema-ownership](storage.efcore.schema-ownership.md) | EF Core schema ownership | GA | Model configuration helpers; LiteBus does not run EF migrations |
+| Append | `IInboxStore` | `IOutboxStore` | Insert pending rows with idempotency handling |
+| Lease | `IInboxLeaseStore` | `IOutboxLeaseStore` | Claim due rows for one processor pass |
+| State writer | `IInboxStateWriter` | `IOutboxStateWriter` | Persist completed, failed, or dead-letter outcomes |
+| Dead letter | `IInboxDeadLetterStore` | `IOutboxDeadLetterStore` | Requeue dead-letter rows |
+| Retention | `IInboxRetentionStore` | `IOutboxRetentionStore` | Delete terminal rows older than a cutoff |
+| Diagnostics | `IInboxDiagnosticsStore` | `IOutboxDiagnosticsStore` | Status counts and schema info |
+| Processing composite | `IInboxProcessingStore` | `IOutboxProcessingStore` | Lease plus state writer |
+| Operations composite | `IInboxOperationsStore` | `IOutboxOperationsStore` | Dead letter, retention, diagnostics, query, purge |
+| Transactional append | `ITransactionalInboxStore` | `ITransactionalOutboxStore` | Append inside caller transaction boundary |
 
-**Capability count:** 21
+## Package Table
 
-Each capability page documents:
+| Package | Layer | Role in storage axis |
+| --- | --- | --- |
+| `LiteBus.Storage.PostgreSql` | 3 | Shared SQL utilities, schema lock/version helpers, work signal, ambient transaction provider contract |
+| `LiteBus.Inbox.Storage.PostgreSql` | 4 | PostgreSQL inbox adapter, schema scripts, transactional inbox participant |
+| `LiteBus.Outbox.Storage.PostgreSql` | 4 | PostgreSQL outbox adapter, schema scripts, transactional outbox participant |
 
-- **Public surface** (Consumer contracts, Invocation, Registration, Configuration, Extension points) in place of legacy Entry APIs tables
-- **Observability** with per-instrument detail where storage roles feed metrics or diagnostic probes
-- **Test coverage** as one block per test method (Use case, Test kind, Description, Behavior, Expected outcome, Remarks) mapped to `tests/LiteBus.Storage*`, `tests/LiteBus.Inbox.Storage*`, and `tests/LiteBus.Outbox.Storage*`
+## Capability Index
 
-## Related documentation
+| Capability | Focus |
+| --- | --- |
+| [storage.inbox.adapter.postgresql](storage.inbox.adapter.postgresql.md) | Full PostgreSQL inbox adapter surface |
+| [storage.outbox.adapter.postgresql](storage.outbox.adapter.postgresql.md) | Full PostgreSQL outbox adapter surface |
+| [storage.postgresql.shared-infra](storage.postgresql.shared-infra.md) | Shared layer 3 primitives |
+| [storage.postgresql.schema-management](storage.postgresql.schema-management.md) | Ensure, validate, and drift checks |
+| [storage.postgresql.work-signal](storage.postgresql.work-signal.md) | LISTEN/NOTIFY wake-up path |
+| [storage.composite.processing-store](storage.composite.processing-store.md) | Composite lease/state role contracts |
+| [storage.role.append](storage.role.append.md) | Append semantics and idempotency |
+| [storage.role.lease](storage.role.lease.md) | Lease claim semantics and concurrency |
+| [storage.role.state-writer](storage.role.state-writer.md) | Terminal state persistence |
+| [storage.role.dead-letter](storage.role.dead-letter.md) | Manual replay path |
+| [storage.role.retention](storage.role.retention.md) | Retention cutoff and deletes |
+| [storage.transactional.writes](storage.transactional.writes.md) | Transaction-scoped inbox/outbox writes |
 
-- [Architecture — Storage axis](../../Architecture.md#storage-axis)
-- [Dependency graph — storage packages](../../Dependency-Graph.md)
-- [PostgreSQL schema management](../../PostgreSQL-Schema-Management.md)
-- [Transactional messaging writes](../../Transactional-Messaging-Writes.md)
-- [Inbox EF Core storage](../../Inbox-EntityFrameworkCore-Storage.md)
-- [Outbox EF Core storage](../../Outbox-EntityFrameworkCore-Storage.md)
+## Test Projects
 
-## Layer map
+- `LiteBus.Storage.UnitTests`
+  - role contracts, PostgreSQL utility tests, transactional participant behavior, module registration guards.
+- `LiteBus.Storage.IntegrationTests`
+  - `PostgreSql/` suite for inbox/outbox store contracts, schema scripts, schema drift, work signal, end-to-end processor behavior, and transactional write integration.
 
-```text
-Layer 3  LiteBus.Storage.PostgreSql, LiteBus.Storage.EntityFrameworkCore
-Layer 4  LiteBus.Inbox.Storage.*, LiteBus.Outbox.Storage.*
-Layer 1  LiteBus.Inbox.Abstractions, LiteBus.Outbox.Abstractions (store interfaces)
-```
+## Related Main Documentation
 
-Adapters register through parent module builders (`UsePostgreSqlStorage`, `UseEntityFrameworkCoreStorage`, `UseInMemoryStorage`) inside `AddInboxModule` / `AddOutboxModule`. One singleton store instance implements every role for that backend.
+These adapters are documented in main docs and are intentionally out of this PostgreSQL-only catalog scope:
+
+- [Inbox EntityFrameworkCore Storage](../../Inbox-EntityFrameworkCore-Storage.md)
+- [Outbox EntityFrameworkCore Storage](../../Outbox-EntityFrameworkCore-Storage.md)
+- [Reliable Messaging](../../Reliable-Messaging.md)
+- [Architecture](../../Architecture.md#storage-axis)

@@ -38,15 +38,24 @@
 
 ## Public surface
 
-### `InboxModuleBuilder.UseInMemoryDispatch(Action<TransportInboxDispatcherOptions>? configure = null)`
+```csharp
+services.AddLiteBus(litebus =>
+{
+    litebus.AddInboxModule(inbox =>
+    {
+        inbox.EnableInboxProcessor();
+        inbox.UseInMemoryDispatch(options =>
+        {
+            options.DefaultDestination = "orders.commands";
+        });
+    });
+});
+```
 
-| | |
+| API | Role |
 | --- | --- |
-| Package | `LiteBus.Inbox.Dispatch.InMemory` |
-| Registers | `TransportInboxDispatchModule` + `InMemoryTransportModule` |
-| `DefaultDestination` | Logical channel destination name (required for consumer pairing) |
-
-Optional `configure` callback mutates `TransportInboxDispatcherOptions` before module registration.
+| `InboxModuleBuilder.UseInMemoryDispatch(Action<TransportInboxDispatcherOptions>? configure = null)` | Registers inbox transport dispatcher with in-memory transport |
+| `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)` | Shared publish logic over in-process channel transport |
 
 ## Observability
 
@@ -65,20 +74,19 @@ Activities remain available for test assertions even without external OTLP expor
 
 ## Test coverage
 
-### `UseInMemoryDispatch(...)`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`) |
+| `ProcessPendingAsync_WhenPersistSkippedAfterDispatch_ShouldRedispatchOnRetry` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`) |
 
-### `TransportInboxDispatcher.DispatchAsync` (InMemory)
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterDispatch_ShouldRedispatchOnRetry` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-
-**Untested:** Inbox dispatch failure and retry with InMemory transport beyond at-least-once persist skip (processor path assumed identical to broker adapters); cross-process delivery (unsupported).
+- Inbox dispatch failure and retry path beyond persist-skipped scenario.
+- Custom route resolver and tenant route strategy branches.
+- Cross-process delivery, which the in-memory adapter does not support.
 
 ### Out-of-scope
 

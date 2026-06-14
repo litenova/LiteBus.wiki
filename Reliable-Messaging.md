@@ -60,7 +60,7 @@ LiteBus durable messaging provides **at-least-once** execution and publication, 
 | Worker crash after broker publish, before outbox persist | Duplicate publication | Consumer deduplication; outbox idempotency key |
 | Lease expiry during slow handler | Second worker dispatches same row | Heartbeat renewal; handler idempotency |
 | Shutdown with `HonorShutdownTokenOnPersist = true` | Canceled terminal persist | Default `false`; document operator drain policy |
-| In-memory / SQLite stores | Process-wide only | Not cross-process; tests and single-node dev |
+| In-memory stores | Process-wide only | Not cross-process; tests and single-node dev |
 | In-memory transport consumer | Requeue on handler throw | Documented in [Architecture](Architecture.md); not broker DLQ |
 
 Processor pipelines are not atomic with external side effects by design. Combine inbox/outbox with application idempotency and broker deduplication headers where needed. Built-in idempotency middleware is deferred to [Roadmap](Roadmap.md).
@@ -75,7 +75,7 @@ A working durable path needs:
 
 1. `AddInboxModule` / `AddOutboxModule` with contracts
 2. `Use*Storage` inside the same builder
-3. `UseInProcessDispatch` / `UseInProcessDispatch`, `UseAmqpDispatch`, or `UseInMemoryDispatch`
+3. `UseInProcessDispatch`, `UseAmqpDispatch`, or `UseInMemoryDispatch` on the matching module builder
 4. `EnableInboxProcessor` / `EnableOutboxProcessor` when the generic host should run loops
 
 ```mermaid

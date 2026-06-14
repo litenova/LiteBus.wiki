@@ -1,86 +1,106 @@
-# transport.publish-consume-contracts
-
-- **ID**: `transport.publish-consume-contracts`
-- **Name**: Publish and consume contracts
-- **Maturity**: GA
-- **Summary**: Broker-neutral interfaces and message shapes for outbound publish and inbound consume loops.
-
-## What it does
-
-Transport adapters implement two contracts. `IMessageTransport` publishes one message per `TransportPublishRequest`, describing destination, optional route, body, headers, and message properties. `IMessageConsumer` starts a long-running consume loop against a `TransportConsumerOptions` destination, invoking a handler for each `TransportMessage` delivery. Consumers support explicit lifecycle: `StartAsync`, `StopAsync`, and `WaitUntilStoppedAsync`, and implement `IAsyncDisposable`.
-
-Each broker maps its native addressing model onto `Destination` and `Route` (for example AMQP exchange plus routing key, Kafka topic plus record key, SQS queue URL with no route).
-
-## Public surface
-
-| Type | Member | Role |
-| --- | --- | --- |
-| `IMessageTransport` | `PublishAsync(TransportPublishRequest, CancellationToken)` | Outbound publish |
-| `IMessageConsumer` | `StartAsync(TransportConsumerOptions, handler, CancellationToken)` | Begin consume loop |
-| `IMessageConsumer` | `StopAsync(CancellationToken)` | Stop consume loop |
-| `IMessageConsumer` | `WaitUntilStoppedAsync(CancellationToken)` | Wait for loop completion |
-| `IMessageConsumer` | `IAsyncDisposable` | Async disposal |
-| `TransportPublishRequest` | `Destination`, `Route`, `Body`, `Headers`, `MessageId`, `CorrelationId`, `Persistent`, `Mandatory` | Publish payload and routing |
-| `TransportConsumerOptions` | `Destination`, `PrefetchCount`, `DeclareDestination`, `DurableDestination` | Consume subscription settings |
-| `TransportMessage` | Body, headers, addressing, ack delegates | Inbound delivery |
-| `TransportConsumerAckHandlers` | `AckAsync`, `NackAsync` | Low-level ack delegates for mappers |
-
-## Packages
-
-- `LiteBus.Transport.Abstractions`
-
-## Requires
-
-- None within LiteBus (no project references on abstractions).
-
-## Invariants
-
-- Handlers must call `TransportMessage.AcceptAsync`, `DiscardAsync`, or `ReturnToQueueAsync` before returning from the `IMessageConsumer` handler.
-- One `IMessageTransport` and one `IMessageConsumer` implementation are registered per process (see `transport.single-broker-registration`).
-- `Transport.Abstractions` does not reference runtime, inbox, outbox, or broker SDKs.
-
-## Non-goals
-
-- Message acceptance into inbox storage, outbox enqueue, or mediator dispatch.
-- Automatic handler registration or contract deserialization (dispatch and ingress own those steps).
-- Transactional publish across multiple brokers.
-
-## Observability
-
-- Publish and consume paths emit OpenTelemetry activities when tracing is enabled (`transport.tracing`).
-- Circuit breaker gauges apply on publish and connection paths when a broker module registers metrics (`transport.metrics`).
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `CanonicalHeaders_ShouldUseStableWireNames` | `LiteBus.Transport.UnitTests` |
-| `PublishAsync_ThenConsume_AcknowledgesMessage` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `StopAsync_AfterStart_PreventsFurtherDeliveries` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `StartAsync_WhenAlreadyStarted_ThrowsLiteBusConfigurationException` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAndConsume_ShouldDeliverMessageToConsumer` | `LiteBus.Transport.InMemory.UnitTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
-
-### Untested
-
-- `IMessageConsumer.WaitUntilStoppedAsync` behavior on each broker adapter.
-- `TransportPublishRequest.Mandatory` and `Persistent` semantics per broker in isolation.
-- `IAsyncDisposable` on consumer implementations after partial startup failure.
-
-### Out-of-scope
-
-- Message acceptance into inbox storage, outbox enqueue, or mediator dispatch.
-- Automatic handler registration or contract deserialization.
-- Transactional publish across multiple brokers.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (Transport Platform)
-- [Dependency-Graph.md](../../Dependency-Graph.md)
+# transport.publish-consume-contracts
+
+- **ID**: `transport.publish-consume-contracts`
+- **Name**: Publish and consume contracts
+- **Maturity**: GA
+- **Summary**: Broker-neutral API contract for publishing messages and running consumer loops.
+
+## What it does
+
+Transport adapters implement:
+
+- `IMessageTransport` for outbound publish via `TransportPublishRequest`
+- `IMessageConsumer` for inbound consume loops via `TransportConsumerOptions` and `TransportMessage` handlers
+
+These abstractions isolate dispatch and ingress from broker SDK APIs.
+
+## Public surface
+
+### Core contracts
+
+| Type | Member | Role |
+| --- | --- | --- |
+| `IMessageTransport` | `PublishAsync(TransportPublishRequest, CancellationToken)` | Publish one message |
+| `IMessageConsumer` | `StartAsync(TransportConsumerOptions, handler, CancellationToken)` | Start consume loop |
+| `IMessageConsumer` | `StopAsync(CancellationToken)` | Request stop |
+| `IMessageConsumer` | `WaitUntilStoppedAsync(CancellationToken)` | Await full shutdown |
+| `IMessageConsumer` | `IAsyncDisposable` | Async release |
+
+### Publish request model
+
+| Property | Type | Purpose |
+| --- | --- | --- |
+| `Destination` | `string` | Broker destination target |
+| `Route` | `string?` | Broker route key or topic hint |
+| `Body` | `ReadOnlyMemory<byte>` | Payload bytes |
+| `Headers` | `IReadOnlyDictionary<string, object?>?` | Application headers |
+| `ContentType` | `string?` | Content type hint |
+| `Persistent` | `bool` | Publish durability hint |
+| `Mandatory` | `bool` | Mandatory delivery hint |
+| `MessageId` | `string?` | Message id property |
+| `CorrelationId` | `string?` | Correlation id property |
+
+### Consumer options model
+
+| Property | Type | Purpose |
+| --- | --- | --- |
+| `Destination` | `string` | Queue, topic, or destination name |
+| `PrefetchCount` | `ushort` | In-flight delivery limit |
+| `DeclareDestination` | `bool` | Declare destination before consume |
+| `DurableDestination` | `bool` | Durable destination declaration |
+| `DestinationArguments` | `IReadOnlyDictionary<string, object?>?` | Broker-specific destination args |
+
+## Packages
+
+- `LiteBus.Transport.Abstractions`
+
+## Requires
+
+- None
+
+## Invariants
+
+- Contracts stay broker-neutral and do not reference SDK types.
+- Handler acknowledgement remains explicit via `TransportMessage` methods.
+- One broker module registration per process (`transport.single-broker-registration`).
+
+## Non-goals
+
+- Durable inbox or outbox persistence semantics.
+- Automatic message deserialization and handler binding.
+- Multi-broker transaction support.
+
+## Observability
+
+- Tracing uses shared source and span names (`transport.tracing`).
+- Circuit-breaker metrics attach at adapter modules (`transport.metrics`).
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `CanonicalHeaders_ShouldUseStableWireNames` | `LiteBus.Transport.UnitTests` |
+| `PublishAsync_ThenConsume_AcknowledgesMessage` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `StopAsync_AfterStart_PreventsFurtherDeliveries` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `PublishAndConsume_ShouldDeliverMessageToConsumer` | `LiteBus.Transport.UnitTests` (`InMemory/`) |
+| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+
+### Untested
+
+- `WaitUntilStoppedAsync` semantics across all adapters.
+- `IAsyncDisposable` behavior after partial startup failure.
+- Adapter-level behavior for `Mandatory` and `Persistent` hints.
+
+### Out-of-scope
+
+- Durable storage semantics.
+- Handler registration and contract resolution policy.
+
+## Deep docs
+
+- [manual-acknowledgement.md](manual-acknowledgement.md)
+- [Architecture.md](../../Architecture.md)

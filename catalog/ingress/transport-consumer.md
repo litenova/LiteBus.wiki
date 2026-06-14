@@ -5,13 +5,30 @@
 - **Maturity**: GA
 - **Summary**: Subscribes to a transport destination, accepts deliveries into the inbox, and acknowledges or requeues broker messages.
 
-## What it does
+## Purpose and scope
 
 `TransportInboxIngressConsumer` implements `IBackgroundService`. It starts `IMessageConsumer` with destination, prefetch, and declare settings from `TransportInboxIngressOptions`, invokes the handler for each delivery, then acknowledges successful accepts through `TransportMessage.AcceptAsync`.
 
 On accept failure it applies `IngressAckPolicy`: requeue through `ReturnToQueueAsync` when policy allows, otherwise discard through `DiscardAsync`. When store accept succeeds but broker ack fails, it records telemetry, logs, and requeues so idempotent redelivery absorbs into the existing inbox row.
 
 The consumer restarts after transport faults using `TransportInboxIngressHostOptions.RetryPollInterval` and respects `ITransportCircuitBreaker` when registered.
+
+## Delivery lifecycle
+
+```mermaid
+flowchart TD
+  D[Delivery received] --> H[Handler accepts into inbox]
+  H --> R{Accept succeeded?}
+  R -- no --> P[Ack policy classification]
+  P --> Q{Should requeue?}
+  Q -- yes --> N[ReturnToQueueAsync]
+  Q -- no --> X[DiscardAsync]
+  R -- yes --> A[AcceptAsync broker ack]
+  A --> K{Ack succeeded?}
+  K -- yes --> C[Done]
+  K -- no --> T[Record metric and log EventId 3004]
+  T --> N
+```
 
 ## Public surface
 
@@ -22,6 +39,15 @@ The consumer restarts after transport faults using `TransportInboxIngressHostOpt
 | `IMessageConsumer.StartAsync(TransportConsumerOptions, handler, CancellationToken)` | Injected transport subscription |
 | `TransportInboxIngressHostOptions` | `Enabled`, `RetryPollInterval` |
 | `IngressAckPolicy.ShouldRequeue(Exception, bool)` | Requeue vs discard classification |
+
+## Batch mode behavior
+
+When `EnableBatchAccept=true`, the consumer:
+
+- Buffers messages up to prefetch capacity.
+- Flushes on threshold, timer (`BatchMaxWait`), or shutdown.
+- Falls back to per-message accept on batch failure (`BatchAcceptFallback`, EventId 3006).
+- Acknowledges each message separately after successful batch accept.
 
 ## Packages
 
@@ -40,6 +66,7 @@ The consumer restarts after transport faults using `TransportInboxIngressHostOpt
 - Ack failure after accept requeues; duplicate rows are prevented by broker-scoped idempotency when stable delivery ids exist.
 - Consumer loop exits immediately when `TransportInboxIngressHostOptions.Enabled` is false.
 - Partial batch buffers flush on stop, timer, or prefetch threshold when batch accept is enabled.
+- Consumer restart loop treats transport faults as retryable host-loop failures and logs EventId 3002.
 
 ## Non-goals
 
@@ -81,22 +108,22 @@ When `ITransportCircuitBreaker` is registered, the consumer records success and 
 
 | Test method | Project |
 | --- | --- |
-| `HandleDeliveryAsync_WhenAcceptSucceeds_ShouldAcknowledge` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `HandleDeliveryAsync_WhenTransientFailureAndRequeueEnabled_ShouldReturnToQueue` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `HandleDeliveryAsync_WhenAckFailsAfterAccept_ShouldNotDiscard` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `BatchAccept_WhenBufferFull_ShouldBlockUntilFlushCompletes` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `BatchAccept_WhenOneDeliveryFails_ShouldAcknowledgeSuccessfulDeliveriesOnly` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `BatchAccept_ShouldFlushPartialBatchAfterBatchMaxWait` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `EnableBatchAccept_BeforePrefetchThreshold_ShouldFlushAfterBatchMaxWait` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
-| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Composition.UnitTests` (Kafka) |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `HandleDeliveryAsync_WhenAcceptSucceeds_ShouldAcknowledge` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `HandleDeliveryAsync_WhenTransientFailureAndRequeueEnabled_ShouldReturnToQueue` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `HandleDeliveryAsync_WhenAckFailsAfterAccept_ShouldNotDiscard` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `BatchAccept_WhenBufferFull_ShouldBlockUntilFlushCompletes` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `BatchAccept_WhenOneDeliveryFails_ShouldAcknowledgeSuccessfulDeliveriesOnly` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `BatchAccept_ShouldFlushPartialBatchAfterBatchMaxWait` | `LiteBus.Inbox.UnitTests` (`Ingress/`) |
+| `EnableBatchAccept_AtPrefetchThreshold_ShouldFlushAllMessages` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `EnableBatchAccept_BeforePrefetchThreshold_ShouldFlushAfterBatchMaxWait` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`, `Ingress/AzureServiceBus/`, `Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`, `Ingress/InMemory/`) |
+| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Durable.IntegrationTests` (`Ingress/Kafka/`) |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 
 Manifest registration of `TransportInboxIngressConsumer` is asserted inside end-to-end tests (`PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand`).
 
@@ -105,6 +132,8 @@ Manifest registration of `TransportInboxIngressConsumer` is asserted inside end-
 - `ITransportCircuitBreaker` open and half-open behavior during the consumer loop.
 - Consumer restart after transport fault using `RetryPollInterval`.
 - `TransportInboxIngressHostOptions.Enabled = false` skipping the loop at runtime.
+- EventId 3005 (`DeliveryDiscardedAfterAcceptFailure`) assertion in broker integration suites.
+- EventId 3006 (`BatchAcceptFallback`) assertion under batch fault injection.
 
 ### Out-of-scope
 

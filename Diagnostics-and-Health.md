@@ -1,7 +1,5 @@
 # Diagnostics and health
 
-**Production tier: GA**
-
 LiteBus registers framework-neutral diagnostic probes through the module manifest. ASP.NET Core and OpenTelemetry packages bridge those probes to host health checks and metrics.
 
 ## Packages to install
@@ -16,13 +14,13 @@ LiteBus registers framework-neutral diagnostic probes through the module manifes
 ## Registration
 
 ```csharp
-builder.Services.AddLiteBus(registry =>
+builder.Services.AddLiteBus(builder =>
 {
-    registry.AddMessageModule(_ => { });
-    registry.AddInboxModule(inbox =>
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddInboxModule(inbox =>
     {
-        inbox.UsePostgreSqlStorage(connectionString);
-        inbox.RegisterDiagnosticCheck(typeof(PostgreSqlInboxSchemaProbe), "inbox-schema");
+        inbox.UsePostgreSqlStorage(pg => pg.UseConnectionString(connectionString));
+        inbox.AddDiagnosticCheck<PostgreSqlInboxSchemaProbe>("inbox-schema");
     });
 });
 
@@ -30,6 +28,8 @@ builder.Services.AddHealthChecks().AddLiteBus();
 ```
 
 Probes implement `IDiagnosticCheck` with `Task<DiagnosticResult> CheckAsync(CancellationToken cancellationToken)`.
+
+`AddDiagnosticCheck<TCheck>(string name)` is available on `InboxModuleBuilder` and `OutboxModuleBuilder`. Only AMQP transport ships a broker connectivity probe today (`AmqpConnectivityDiagnosticCheck`).
 
 `DiagnosticCheckRunner` in `LiteBus.Runtime.Abstractions` executes manifest probes once and aggregates status for both `AddHealthChecks().AddLiteBus()` and `GET /litebus/health`.
 
@@ -62,8 +62,8 @@ See [Architecture](Architecture.md) for telemetry instrument names, including `l
 | Scenario | Location |
 | --- | --- |
 | Probe manifest contents | `LiteBus.Runtime.UnitTests`, composition tests |
-| Health check integration | `LiteBus.Extensions.Diagnostics.HealthChecks.IntegrationTests` |
-| `FailHealthWhenNoProbes` | `LiteBus.Extensions.AspNetCore.IntegrationTests` |
+| Health check integration | `LiteBus.Extensions.IntegrationTests` |
+| `FailHealthWhenNoProbes` | `LiteBus.Extensions.IntegrationTests` (AspNetCore management) |
 
 ## Related docs
 

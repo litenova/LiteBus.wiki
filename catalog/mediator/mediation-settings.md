@@ -1,173 +1,112 @@
-# Mediation settings
+# mediator.mediation-settings
 
-**ID**: `mediator.mediation-settings`  
-**Name**: Mediation settings  
-**Maturity**: GA  
-**Summary**: Tunes a single mediation call with routing filters, event execution modes, and contextual items.
+- **ID**: `mediator.mediation-settings`
+- **Name**: Mediation settings
+- **Maturity**: GA
+- **Summary**: Provides per-call routing, execution, and context item settings for command, query, and event mediation.
 
 ## What it does
 
-Each semantic mediator accepts an optional `*MediationSettings` object as the parameter before `CancellationToken`. Settings are per invocation, not host configuration. All three modules expose an `Items` dictionary to seed execution context data. Command and query settings center on `Routing` (tags and handler predicate). Event settings add `Execution` (concurrency and fault aggregation), `ThrowIfNoHandlerFound`, and `AutoRegisterUnregisteredMessageTypes`.
+Each semantic mediator accepts an optional settings object:
+- `CommandMediationSettings`
+- `QueryMediationSettings`
+- `EventMediationSettings`
 
-Tag convenience overloads on mediator extension methods construct settings internally.
+Settings carry:
+- Routing (`Tags`, `HandlerPredicate`) for all message kinds.
+- Items dictionary for ambient execution context state.
+- Event-specific execution and no-handler behavior.
 
 ## Public surface
 
-### Consumer contracts
+```csharp
+var settings = new EventMediationSettings
+{
+    ThrowIfNoHandlerFound = true,
+    Routing = new EventRoutingSettings
+    {
+        Tags = ["Notifications"]
+    },
+    Execution = new EventExecutionSettings
+    {
+        PriorityGroupsConcurrencyMode = ConcurrencyMode.Sequential,
+        HandlersWithinSamePriorityConcurrencyMode = ConcurrencyMode.Parallel,
+        ParallelFaultMode = ParallelFaultMode.AggregateAll
+    }
+};
 
-No application-implemented interfaces. Settings are immutable-ish configuration records passed at call time.
+await eventMediator.PublishAsync(new OrderPlacedEvent(orderId), settings, cancellationToken);
+```
 
-### Invocation
-
-Pass settings as the second argument to mediator methods (before `CancellationToken`):
-
-- **`ICommandMediator.SendAsync(command, CommandMediationSettings?, cancellationToken)`**
-- **`IQueryMediator.QueryAsync` / `StreamAsync`** with **`QueryMediationSettings`**
-- **`IEventMediator.PublishAsync`** with **`EventMediationSettings`**
-
-Extension methods that accept a single tag string build routing settings internally.
-
-### Registration
-
-Not applicable. Settings are not registered in DI or the message registry.
-
-### Configuration
-
-| Type | Scope | What it tunes |
-| --- | --- | --- |
-| `CommandMediationSettings`, `QueryMediationSettings` | Per call | `Routing` (tags, predicate), `Items` |
-| `EventMediationSettings` | Per call | `Routing`, `Execution`, `ThrowIfNoHandlerFound`, `AutoRegisterUnregisteredMessageTypes`, `Items` |
-| `CommandRoutingSettings`, `QueryRoutingSettings`, `EventRoutingSettings` | Per call | Tag lists and `HandlerPredicate` |
-| `EventExecutionSettings` | Per call | `PriorityGroupsConcurrencyMode`, `HandlersWithinSamePriorityConcurrencyMode`, `ParallelFaultMode` |
-| `ConcurrencyMode`, `ParallelFaultMode` | Per call | Shared execution enums |
-
-Module-level `*Options` (processors, stores) are compose-time and live outside this capability.
-
-### Extension points
-
-- Custom `HandlerPredicate` delegates for descriptor-based handler selection.
-- `Items` dictionary for cross-handler context seeding without changing message contracts.
-- Event flags (`ThrowIfNoHandlerFound`, `AutoRegisterUnregisteredMessageTypes`) for strictness and POCO publish ergonomics.
+| API | Role |
+| --- | --- |
+| `CommandMediationSettings.Routing` | Command routing config |
+| `CommandMediationSettings.Items` | Command ambient context seed |
+| `QueryMediationSettings.Routing` | Query routing config |
+| `QueryMediationSettings.Items` | Query ambient context seed |
+| `EventMediationSettings.Routing` | Event routing config |
+| `EventMediationSettings.Execution` | Event execution concurrency/fault mode |
+| `EventMediationSettings.ThrowIfNoHandlerFound` | Event no-handler behavior |
+| `EventMediationSettings.AutoRegisterUnregisteredMessageTypes` | On-the-spot registration for plain events |
 
 ## Packages
 
-| Package | Role |
-| --- | --- |
-| `LiteBus.Commands.Abstractions` | `CommandMediationSettings` |
-| `LiteBus.Queries.Abstractions` | `QueryMediationSettings` |
-| `LiteBus.Events.Abstractions` | `EventMediationSettings`, execution settings |
-| `LiteBus.Messaging.Abstractions` | `ParallelFaultMode`, `ConcurrencyMode` |
+- `LiteBus.Commands.Abstractions`
+- `LiteBus.Queries.Abstractions`
+- `LiteBus.Events.Abstractions`
+- `LiteBus.Messaging.Abstractions`
 
 ## Requires
 
-- `mediator.commands` or `mediator.queries` or `mediator.events` (consumer module)
-- `mediator.handler-filtering` (routing portion)
-- `mediator.handler-priority` (event execution portion)
+- `mediator.handler-filtering`
+- `mediator.execution-context`
+- `mediator.events` (for execution settings)
 
 ## Invariants
 
-- Settings apply to one call only; they are not stored on the registry or module options.
-- `ThrowIfNoHandlerFound` defaults to false for events.
-- `AutoRegisterUnregisteredMessageTypes` defaults to false and is independent of throw-if-no-handler.
-- Cancellation token remains a separate method parameter, not embedded in settings (API design rule).
+- Default routing accepts all handlers (`Tags` empty and predicate returns true).
+- Items flow into `AmbientExecutionContext.Current.Items` for the mediation call.
+- `ThrowIfNoHandlerFound` only applies to event publish.
+- `AutoRegisterUnregisteredMessageTypes` only applies to event publish requests.
 
 ## Non-goals
 
-- Does not replace module-level `*Options` types (processor, store, host configuration).
-- Does not configure DI lifetimes or handler registration.
-- Does not serialize settings into durable envelope metadata (durable axis uses `*Metadata` on accept/enqueue items).
+- Global default policy store across all mediator calls.
+- Persistence of settings beyond one mediator invocation.
+- Runtime mutation of module registration.
 
 ## Observability
 
-No telemetry instruments or log categories for mediation settings usage.
+No settings-specific telemetry surfaces are emitted. Settings influence behavior but do not emit dedicated metrics.
 
-**What to use instead**
-
-- Log active tags and flags at the call site when debugging routing.
-- Application metrics on `ThrowIfNoHandlerFound` throws and auto-register paths.
-
-## Deep docs
-
-- [Event Module](../../Event-Module.md) (execution table)
-- [Handler Filtering](../../Handler-Filtering.md)
-- [API Design](../../API-Design.md) (`*Settings` suffix rules)
+Operational alternatives:
+- Log effective settings at call boundaries in application code.
+- Use test coverage to validate policy combinations for critical paths.
 
 ## Test coverage
 
-### Covered use cases
+### Covered
 
-#### `EventModuleTests.mediating_event_with_no_handlers_should_not_throw_exception_when_ThrowIfNoHandlerFound_is_false`
+| Test method | Project |
+| --- | --- |
+| `mediating_event_with_no_handlers_should_throw_exception_when_ThrowIfNoHandlerFound_is_true` | `LiteBus.Mediator.UnitTests` |
+| `mediating_event_with_no_handlers_should_not_throw_exception_when_ThrowIfNoHandlerFound_is_false` | `LiteBus.Mediator.UnitTests` |
+| `mediating_event_with_items_in_settings_propagates_context_correctly` | `LiteBus.Mediator.UnitTests` |
+| `mediating_an_command_with_specified_tag_goes_through_handlers_with_that_tag_and_handlers_without_any_tag_correctly` | `LiteBus.Mediator.UnitTests` |
+| `Mediating_StreamQuery_PassesMetadataViaExecutionContext` | `LiteBus.Mediator.UnitTests` |
 
-- **Use case**: When `ThrowIfNoHandlerFound` is false and no handlers match, publish completes.
-- **Test kind**: Unit
-- **Description**: Event with no handlers; default `EventMediationSettings`.
-- **Behavior**: Default event routing flags.
-- **Expected outcome**: No exception.
-- **Remarks**: `tests/LiteBus.EventModule.UnitTests`.
+### Untested
 
-#### `EventModuleTests.mediating_event_with_no_handlers_should_throw_exception_when_ThrowIfNoHandlerFound_is_true`
+- Event `AutoRegisterUnregisteredMessageTypes` combined with large-scale polymorphic dispatch.
+- Cross-cutting settings policy helpers in external libraries.
 
-- **Use case**: When `ThrowIfNoHandlerFound` is true and no handlers exist, publish throws.
-- **Test kind**: Unit
-- **Description**: Strict handler presence check via settings.
-- **Behavior**: `ThrowIfNoHandlerFound = true`.
-- **Expected outcome**: `NoHandlerFoundException`.
-- **Remarks**: `tests/LiteBus.EventModule.UnitTests`.
+### Out-of-scope
 
-#### `EventModuleTests.mediating_event_with_filtered_out_handlers_should_throw_exception_when_ThrowIfNoHandlerFound_is_true`
+- Long-lived session-level routing profiles.
+- Broker routing configuration.
 
-- **Use case**: When routing filters eliminate all handlers and throw-if-no-handler is true, publish throws.
-- **Test kind**: Unit
-- **Description**: Tag filter with no matches plus strict flag.
-- **Behavior**: Tags plus `ThrowIfNoHandlerFound` interaction.
-- **Expected outcome**: `NoHandlerFoundException`.
-- **Remarks**: `tests/LiteBus.EventModule.UnitTests`.
+## Deep docs
 
-#### `EventModuleTests.mediating_event_with_items_in_settings_propagates_context_correctly`
-
-- **Use case**: When `Items` are set on event settings, handlers read them from execution context.
-- **Test kind**: Unit
-- **Description**: `EventMediationSettings.Items` seeded at publish.
-- **Behavior**: Settings `Items` seeding into context.
-- **Expected outcome**: Context items visible in handlers.
-- **Remarks**: `tests/LiteBus.EventModule.UnitTests`.
-
-#### `PlainMessageTests.Send_FakeCommand_ShouldGoThroughHandlersCorrectly`
-
-- **Use case**: When `AutoRegisterUnregisteredMessageTypes` is true, a plain POCO event publishes without prior registration.
-- **Test kind**: Unit
-- **Description**: Unregistered CLR type with auto-register enabled in settings.
-- **Behavior**: Auto-register on first publish.
-- **Expected outcome**: Three handlers run for unregistered CLR type.
-- **Remarks**: `tests/LiteBus.MessageModule.UnitTests`; test method name references command shape but exercises event auto-register.
-
-#### `EventModuleTests.mediating_event_with_sequential_priority_groups_parallel_handlers_executes_same_priority_concurrently`
-
-- **Use case**: When sequential priority groups and parallel within-group execution are configured, handlers follow that plan.
-- **Test kind**: Unit
-- **Description**: `EventExecutionSettings` with sequential groups and parallel within-group mode.
-- **Behavior**: `EventExecutionSettings` concurrency configuration.
-- **Expected outcome**: Concurrent same-priority execution observed.
-- **Remarks**: `tests/LiteBus.EventModule.UnitTests`.
-
-#### `CommandModuleTests.mediating_an_command_with_specified_tag_goes_through_handlers_with_that_tag_and_handlers_without_any_tag_correctly`
-
-- **Use case**: When a command is sent with routing tags via settings, only matching handlers run.
-- **Test kind**: Unit
-- **Description**: `CommandMediationSettings` with active routing tags.
-- **Behavior**: Command routing tag filtering.
-- **Expected outcome**: Filtered pipeline execution.
-- **Remarks**: `tests/LiteBus.CommandModule.UnitTests`.
-
-### Untested use cases
-
-| Use case | Supported? | Gap | Suggested test kind | Priority |
-| --- | --- | --- | --- | --- |
-| When `AutoRegisterUnregisteredMessageTypes` is false and an unregistered POCO is published, behavior is defined | Yes | Positive auto-register path tested; explicit failure without auto-register not asserted | Unit | Medium |
-| When query `QueryMediationSettings` carries execution-style flags, only routing and items apply | Yes | Query settings lack event execution knobs; no test documents query-only shape | Unit | Low |
-
-### Out-of-scope use cases
-
-- Mediation settings do not replace module-level `*Options` (processors, stores, host configuration).
-- Settings are not serialized into durable envelope metadata (durable axis uses `*Metadata` on accept/enqueue).
-- Cancellation token remains a separate method parameter, not embedded in settings.
+- [Command module](../../Command-Module.md)
+- [Query module](../../Query-Module.md)
+- [Event module](../../Event-Module.md)

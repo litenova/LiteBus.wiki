@@ -1,7 +1,5 @@
 # Shared transport dispatchers
 
-## Header
-
 - **ID**: `dispatch.transport-core`
 - **Name**: Shared transport dispatchers
 - **Maturity**: GA
@@ -51,6 +49,17 @@ Route resolution order:
 - Does not persist terminal store outcomes (processor owns persistence after dispatch returns).
 
 ## Public surface
+
+```csharp
+outbox.UseKafkaDispatch(
+    options =>
+    {
+        options.DefaultDestination = "orders.events";
+        options.ValidatePayloadBeforeDispatch = true;
+        options.ResolveRoute = envelope => envelope.Topic ?? envelope.ContractName;
+    },
+    new KafkaTransportOptions { BootstrapServers = "localhost:9092" });
+```
 
 ### `TransportInboxDispatcher.DispatchAsync(InboxEnvelope, CancellationToken)`
 
@@ -127,44 +136,36 @@ Register transport tracing through `AddLiteBusTransportInstrumentation()` (or br
 
 ## Test coverage
 
-### `TransportInboxDispatcher.DispatchAsync`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.Dispatch.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.UnitTests` (`Dispatch/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Kafka/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AwsSqs/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AzureServiceBus/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Amqp/`) |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Outbox.UnitTests` (`Dispatch/`) |
+| `DispatchAsync_when_validate_payload_disabled_should_publish_without_deserializing` | `LiteBus.Outbox.UnitTests` (`Dispatch/`) |
+| `DispatchAsync_when_validate_payload_enabled_should_throw_before_publish` | `LiteBus.Outbox.UnitTests` (`Dispatch/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`, `Dispatch/Outbox/AwsSqs/`, `Dispatch/Outbox/InMemory/`, `Dispatch/Outbox/AzureServiceBus/`) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`, `Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`, `Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
 
-**Untested:** `ValidatePayloadBeforeDispatch = true` on inbox path; `ITenantRoutingStrategy`; payload decryption before publish.
+### Untested
 
-### `TransportOutboxDispatcher.DispatchAsync`
-
-| Test method | Project |
-| --- | --- |
-| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Outbox.Dispatch.UnitTests` |
-| `DispatchAsync_when_validate_payload_disabled_should_publish_without_deserializing` | `LiteBus.Outbox.Dispatch.UnitTests` |
-| `DispatchAsync_when_validate_payload_enabled_should_throw_before_publish` | `LiteBus.Outbox.Dispatch.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Composition.UnitTests` (Kafka, SQS, InMemory, Azure) |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Composition.UnitTests` (Kafka, SQS) |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Composition.UnitTests` (Kafka, SQS) |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-
-**Untested:** `ITenantRoutingStrategy`; payload decryption; AMQP/Azure unreachable-broker failure suites in dispatch projects.
-
-### `TransportInboxDispatchModule.Build` / `TransportOutboxDispatchModule.Build`
-
-| Test method | Project |
-| --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
-| `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
+- Inbox `ValidatePayloadBeforeDispatch = true` branch.
+- `ITenantRoutingStrategy` route selection on inbox and outbox paths.
+- Payload decryption branch for both dispatchers.
+- AMQP and Azure outbox unreachable-broker coverage parity.
 
 ### Out-of-scope
 

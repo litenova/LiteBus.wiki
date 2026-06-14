@@ -5,11 +5,18 @@
 - **Maturity**: Beta
 - **Summary**: Polls an SQS queue and accepts messages into the inbox through shared transport ingress.
 
-## What it does
+## Purpose and scope
 
 `UseAwsSqsIngress` registers `AwsSqsInboxIngressModule`. The module maps `AwsSqsInboxIngressOptions` (queue URL destination, prefetch batch size, requeue) into shared transport ingress options, bootstraps `AwsSqsTransportModule` when needed, and registers the shared handler and consumer.
 
 SQS visibility timeout and delete-on-ack semantics are implemented in the transport consumer; ingress applies shared accept-then-ack ordering on top.
+
+## Beta rationale
+
+AWS SQS ingress has strong scenario coverage, including requeue on and off, but it remains Beta because:
+
+- Broker option surface is intentionally narrower than AMQP.
+- Telemetry assertions and FIFO-specific semantics are not yet covered as contract tests.
 
 ## Public surface
 
@@ -33,6 +40,18 @@ inbox.UseAwsSqsIngress(ingress =>
 | `AwsSqsInboxIngressModuleBuilder.DisableIngressConsumer()` | Handler without poll loop |
 | `AwsSqsInboxIngressModule` | Child module |
 
+## AWS options and parity vs AMQP
+
+| Capability | AWS SQS ingress | AMQP ingress |
+| --- | --- | --- |
+| Destination required | `Destination` (queue URL) required | `QueueName` required |
+| Connection required | `Connection` required | `Connection` required |
+| Prefetch setting | yes | yes |
+| `RequeueOnFailure` toggle | yes (default true) | yes (default true) |
+| `TrustApplicationHeaders` exposure on broker options | no | yes |
+| Batch accept knobs on broker options | no | yes |
+| Declare destination knobs | no | yes |
+
 ## Packages
 
 - `LiteBus.Inbox.Ingress.AwsSqs`
@@ -50,6 +69,7 @@ inbox.UseAwsSqsIngress(ingress =>
 - `Destination` (queue URL) and `Connection` are required at compose time.
 - Standard LiteBus wire headers required for contract resolution.
 - Beta tier per v6 feature index.
+- Identity and idempotency default to broker-scoped values (`RequireStableIdentity=true`, `TrustApplicationHeaders=false`).
 
 ## Non-goals
 
@@ -81,29 +101,40 @@ Visibility timeout and delete semantics are transport-layer; ingress applies acc
 
 EventId 3002, 3003, 3004 from `TransportInboxIngressLogMessages`.
 
+## Identity, idempotency, and trusted headers
+
+SQS ingress uses shared mapper defaults:
+
+| Setting | Default | Result |
+| --- | --- | --- |
+| `RequireStableIdentity` | true | Missing broker id fails closed |
+| `TrustApplicationHeaders` | false | App idempotency and tenant headers are ignored |
+| Broker-scoped idempotency key | `ingress:{destination}:{brokerMessageId}` | Duplicate SQS deliveries map to same inbox dedup key when id is stable |
+
 ## Test coverage
 
 ### Covered
 
 | Test method | Project |
 | --- | --- |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Durable.IntegrationTests` (`Ingress/AwsSqs/`) |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
 
 ### Untested
 
 - SQS FIFO ordering and deduplication semantics.
 - Delete-on-ack failure with `ingress.ack_failed_after_accept` metric assertion.
 - High `PrefetchCount` receive batch sizing under LocalStack load.
+- Broker-suite assertion for missing contract version and wrong CLR shape (covered in InMemory suite).
 
 ### Out-of-scope
 

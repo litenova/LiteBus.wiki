@@ -15,28 +15,13 @@ Schema version **1** ships embedded SQL. `EnsureSchemaCreationOnStartup` default
 
 ## Public surface
 
-### `InboxModuleBuilder.UsePostgreSqlSagaStorage`
-
-Compose-time extension on inbox module builder. Registers `PostgreSqlSagaModule`, sets store marker, optional startup schema task. Call after or alongside `EnableSaga()`.
-
-### `PostgreSqlSagaModuleBuilder`
-
-Configures `NpgsqlDataSource`, connection string, and `PostgreSqlSagaStoreOptions` (schema name, table name, ensure/validate flags).
-
-### `PostgreSqlSagaStoreOptions`
-
-- **`SchemaName`** — default `public`.
-- **`TableName`** — default `litebus_saga_instances`.
-- **`EnsureSchemaCreationOnStartup`** — default `true`.
-- **`ValidateSchemaCreationOnStartup`** — optional drift check on startup.
-
-### `PostgreSqlSagaStore`
-
-Production `ISagaStore` implementation. Uses parameterized SQL for load, insert, update, complete, query, and purge.
-
-### `PostgreSqlSagaSchema.EnsureAsync` / `ValidateAsync`
-
-Schema bootstrap and validation helpers used by startup task and unit tests.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `InboxModuleBuilder.UsePostgreSqlSagaStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Inbox builder extension for durable saga storage |
+| `PostgreSqlSagaModuleBuilder` | `LiteBus.Saga.Storage.PostgreSql` | Configures data source, connection string, store options, schema init toggle |
+| `PostgreSqlSagaStoreOptions` | `LiteBus.Saga.Storage.PostgreSql` | Configurable schema/table plus startup ensure and validate flags |
+| `PostgreSqlSagaStore` | `LiteBus.Saga.Storage.PostgreSql` | PostgreSQL `ISagaStore` implementation |
+| `PostgreSqlSagaSchema.EnsureAsync/ValidateAsync` | `LiteBus.Saga.Storage.PostgreSql` | Schema bootstrap and schema drift verification |
 
 ## Packages
 
@@ -74,9 +59,9 @@ No dedicated PostgreSQL saga meters in v6.
 
 ## Deep docs
 
-- [Saga — Durability model](../../Saga.md)
-- [Saga — Store API and options](../../Saga.md)
-- [Cookbook: Inbox saga with PostgreSQL](../../Cookbook-and-Scenarios.md)
+- [Architecture](../../Architecture.md)
+- [Dependency graph](../../Dependency-Graph.md)
+- [Cookbook and scenarios](../../Cookbook-and-Scenarios.md)
 
 ## Test coverage
 
@@ -89,7 +74,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: `PostgreSqlSagaSchema.EnsureAsync` then `ValidateAsync` on live container.
 - **Behavior**: Embedded v1 DDL applied to unique table name.
 - **Expected outcome**: Validate succeeds without exception.
-- **Remarks**: `tests/LiteBus.Saga.Storage.PostgreSql.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -98,7 +83,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: `UsePostgreSqlSagaStorage` with shared test data source.
 - **Behavior**: Hook save after in-process dispatch.
 - **Expected outcome**: Load returns expected state from PostgreSQL.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -107,7 +92,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: Direct table read asserts `optimistic_lock_version == 2`.
 - **Behavior**: Two hook-mediated saves.
 - **Expected outcome**: Single row; JSON contains expected flags.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
 
@@ -116,7 +101,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: Version stays at 1 after failed capture; compensation bumps to 2.
 - **Behavior**: Load/save through hook only on successful dispatch.
 - **Expected outcome**: State JSON reflects compensation.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -125,7 +110,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: Table read matches in-memory loaded version after race.
 - **Behavior**: Concurrent processors with delayed handler.
 - **Expected outcome**: `optimistic_lock_version <= 2`; single row.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaStoreConnectionTests.SaveAndLoad_under_load_should_not_exhaust_connection_pool`
 
@@ -134,7 +119,7 @@ No dedicated PostgreSQL saga meters in v6.
 - **Description**: 40 save/load iterations with `MaxPoolSize = 4`.
 - **Behavior**: Direct `PostgreSqlSagaStore` API (bypasses hook).
 - **Expected outcome**: Counter reaches 40 without pool errors.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 ### Untested use cases
 

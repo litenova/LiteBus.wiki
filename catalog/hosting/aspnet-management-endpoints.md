@@ -5,6 +5,128 @@
 - **ID**: `hosting.aspnet-management-endpoints`
 - **Name**: ASP.NET Core management endpoints
 - **Maturity**: GA
+- **Summary**: Maps operator endpoints for inbox/outbox management and manifest-based diagnostics.
+
+## What it does
+
+`AddLiteBusManagementEndpoints(...)` maps routes under `RoutePrefix` (default `litebus`) for:
+
+- inbox and outbox message query/requeue/purge
+- schema and retention status
+- processor pause/resume/drain/state
+- health probe execution via `/litebus/health`
+
+Axis routes return `404` when inbox or outbox is not configured on the host. Endpoints require authorization by default.
+
+## Public surface
+
+### Registration
+
+- `IServiceCollection AddLiteBusManagement(Action<LiteBusManagementOptions>? configure = null)`
+- `IEndpointRouteBuilder AddLiteBusManagementEndpoints(LiteBusManagementOptions? options = null)`
+
+### Configuration
+
+- `LiteBusManagementOptions.RoutePrefix`
+- `LiteBusManagementOptions.AllowAnonymousManagement`
+- `LiteBusManagementOptions.AuthorizationPolicy`
+- `LiteBusManagementOptions.FailHealthWhenNoProbes`
+- `LiteBusManagementOptions.DefaultDrainTimeout`
+
+### Invocation
+
+- `GET /{prefix}/health`
+- `GET|POST|DELETE /{prefix}/inbox/*`
+- `GET|POST|DELETE /{prefix}/outbox/*`
+
+## Packages
+
+- `LiteBus.Extensions.AspNetCore`
+
+## Requires
+
+- `hosting.host-manifest`
+- `hosting.diagnostic-probes`
+- Inbox/outbox managers for axis-specific routes
+
+## Invariants
+
+- Authorization is required unless `AllowAnonymousManagement = true`.
+- Named policy is used when `AuthorizationPolicy` is provided.
+- Health route returns `503` on degraded/unhealthy aggregate probe status.
+- Unknown axis routes return `404` fallback message.
+
+## Non-goals
+
+- Built-in identity provider.
+- Route-level rate limiting, audit logging, or tenant-specific RBAC.
+
+## Observability
+
+- `/litebus/health` returns probe list with per-probe status and optional data.
+- Management edge catches exceptions and maps to HTTP problem responses.
+
+## Test coverage
+
+### Covered use cases
+
+#### `ManagementEndpointTests.Health_ReturnsDegraded_WhenNoProbesAndFailHealthWhenNoProbesIsTrue`
+
+- **Use case**: default empty-probe health policy in management endpoint
+- **Test kind**: Unit
+- **Description**: host with management endpoint and zero probes, fail-on-empty true
+- **Behavior**: calls `/litebus/health`
+- **Expected outcome**: HTTP 503
+- **Remarks**: `tests/LiteBus.Extensions.UnitTests/AspNetCore/ManagementEndpointTests.cs`
+
+#### `ManagementEndpointAuthorizationIntegrationTests.DestructiveEndpoints_ReturnUnauthorized_WhenAnonymousAndDefaultOptions`
+
+- **Use case**: authorization required by default for destructive endpoints
+- **Test kind**: Integration
+- **Description**: invokes POST/DELETE management routes without auth
+- **Behavior**: sends HTTP requests to destructive inbox routes
+- **Expected outcome**: HTTP 401 unauthorized
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/AspNetCore/ManagementEndpointAuthorizationIntegrationTests.cs`
+
+#### `ManagementEndpointAuthorizationIntegrationTests.DestructiveEndpoints_AllowAnonymous_WhenAllowAnonymousManagementIsTrue`
+
+- **Use case**: explicit anonymous opt-in
+- **Test kind**: Integration
+- **Description**: sets `AllowAnonymousManagement = true`
+- **Behavior**: calls requeue endpoint anonymously
+- **Expected outcome**: HTTP 200
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/AspNetCore/ManagementEndpointAuthorizationIntegrationTests.cs`
+
+#### `ManagementEndpointPostgreSqlIntegrationTests.QueryInboxMessages_ReturnsPersistedRows`
+
+- **Use case**: inbox query route returns persisted data
+- **Test kind**: Integration
+- **Description**: accepts command to PostgreSQL inbox and queries route
+- **Behavior**: calls `GET /litebus/inbox/messages`
+- **Expected outcome**: response includes expected message id, contract, and pending status
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/AspNetCore/ManagementEndpointPostgreSqlIntegrationTests.cs`
+
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| Custom route prefix path collision with app endpoints | Medium | Option exists, but dedicated conflict tests are not present. |
+
+### Out-of-scope use cases
+
+- Multi-cluster operator control and federation.
+
+## Deep docs
+
+- [Hosted services](../../Hosted-services.md)
+- [Diagnostics and health](../../Diagnostics-and-Health.md)
+# ASP.NET Core management endpoints
+
+## Header
+
+- **ID**: `hosting.aspnet-management-endpoints`
+- **Name**: ASP.NET Core management endpoints
+- **Maturity**: GA
 - **Summary**: Operator HTTP APIs for inbox/outbox inspection, processor control, retention, and manifest health under a configurable route prefix.
 
 ## What it does

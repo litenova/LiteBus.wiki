@@ -5,96 +5,95 @@
 - **ID**: `hosting.startup-tasks`
 - **Name**: One-shot startup tasks
 - **Maturity**: GA
-- **Summary**: Compose-time registration for work that runs once during host start before background loops begin.
+- **Summary**: Manifest contract for startup work that must complete before any background loop starts.
 
 ## What it does
 
-`IStartupTask` defines `RunAsync(CancellationToken)`. Modules register implementation types through `IModuleConfiguration.RegisterStartupTask(Type)`. Examples include PostgreSQL schema initializers when `EnsureSchemaCreationOnStartup` is enabled.
+`IStartupTask` defines one method, `RunAsync(CancellationToken)`. Modules register startup task types during composition. The host orchestrator runs each task in order during `StartAsync`, then starts background loops only if all startup tasks succeed.
 
-The generic host orchestrator runs all startup tasks sequentially during `IHostedService.StartAsync`. If any task throws, host startup fails and background services never start.
+Common uses include schema ensure and validation for PostgreSQL-backed inbox and outbox storage.
 
 ## Public surface
 
-| Type | Member | Role |
-| --- | --- | --- |
-| `IStartupTask` | `RunAsync(CancellationToken)` | One-shot host startup work |
-| `IModuleConfiguration` | `RegisterStartupTask(Type)` | Compose-time registration; deduplicates by type |
-| `IModuleConfiguration` | `StartupTasks` | Ordered list collected during module `Build()` |
-| `LiteBusHostOrchestrator` | (internal) | Awaits each `IStartupTask` before starting loops |
+### Consumer contracts
 
-Built-in registrations (when enabled by storage modules):
+- `IStartupTask.RunAsync(CancellationToken)`
+- `IModuleConfiguration.RegisterStartupTask(Type)`
+- `IModuleConfiguration.StartupTasks`
 
-| Type | Package |
-| --- | --- |
-| `PostgreSqlInboxSchemaInitializer` | `LiteBus.Inbox.Storage.PostgreSql` |
-| `PostgreSqlOutboxSchemaInitializer` | `LiteBus.Outbox.Storage.PostgreSql` |
+### Registration
 
-Namespace: `LiteBus.Runtime.Abstractions` (`IStartupTask`, `IModuleConfiguration`).
+- Startup tasks are manifest registrations, not direct `IHostedService` registrations.
+- Examples: `PostgreSqlInboxSchemaInitializer`, `PostgreSqlOutboxSchemaInitializer`.
 
 ## Packages
 
-- `LiteBus.Runtime.Abstractions` (contract)
-- `LiteBus.Runtime` (`ModuleConfiguration` collection)
-- Storage modules register concrete initializers (for example `LiteBus.Inbox.Storage.PostgreSql`)
+- `LiteBus.Runtime.Abstractions`
+- `LiteBus.Runtime`
+- Feature packages that contribute startup tasks (for example PostgreSQL storage modules)
 
 ## Requires
 
-- `hosting.generic-host-orchestrator` (execution)
-- Feature modules that register startup tasks (often `storage.*` capabilities)
+- `hosting.generic-host-orchestrator`
 
 ## Invariants
 
-- Startup tasks run before any `IBackgroundService.ExecuteAsync` loop starts.
-- A type cannot register as both startup task and background service; `RegisterBackgroundService` rejects `IStartupTask` implementers.
-- Register storage modules before processors when ordering matters; manifest preserves first registration order.
-- Manifest-registered tasks resolve as singletons from the root service provider.
+- Startup tasks execute sequentially in registration order.
+- Startup failure prevents background loops from starting.
+- Startup task types are deduplicated by first registration.
 
 ## Non-goals
 
-- Not for long-running loops (use `IBackgroundService`).
-- Not a general-purpose `IHostedService` registration API for application code outside the manifest model.
-- Does not retry failed startup tasks automatically.
+- Long-running loops.
+- Generic retry policy for startup failures.
 
 ## Observability
 
-| Signal | Behavior |
-| --- | --- |
-| Host `StartAsync` | Failed startup tasks throw; host does not reach running state |
-| OpenTelemetry | No dedicated startup-task meters; schema initializers may log failures |
-| Health checks | Startup failure prevents probe execution until host is healthy |
-
-Failed startup tasks propagate exceptions from host `StartAsync` (fail-closed).
+- Failures propagate from host startup and fail closed.
+- No dedicated startup-task meter is emitted by hosting core.
 
 ## Test coverage
 
-### Covered
+### Covered use cases
 
-| Test method | Project |
-| --- | --- |
-| `RegisterStartupTask_ShouldPreserveFirstRegistrationOrderAndDeduplicate` | `LiteBus.Runtime.UnitTests` |
-| `RegisterBackgroundService_WhenTypeImplementsStartupTask_ShouldThrow` | `LiteBus.Runtime.UnitTests` |
-| `RegisterBackgroundServices_WhenStartupTaskThrows_ShouldNotStartBackgroundServices` | `LiteBus.Runtime.UnitTests` |
-| `RegisterBackgroundServices_WhenStartupTaskRegisteredFirst_ShouldCompleteStartupBeforeContinuousLoop` | `LiteBus.Runtime.UnitTests` |
-| `InboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenValidateOnly_ShouldValidateWithoutEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenDisabled_ShouldNotCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenValidationEnabled_ShouldValidateAfterEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenValidateOnly_ShouldValidateWithoutEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenDisabled_ShouldNotCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `SchemaInitializer_SecondRun_ShouldRemainIdempotent` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
+#### `ModuleConfigurationTests.RegisterStartupTask_ShouldPreserveFirstRegistrationOrderAndDeduplicate`
 
-### Untested
+- **Use case**: duplicate startup task registration deduplication
+- **Test kind**: Unit
+- **Description**: registers same startup type twice
+- **Behavior**: inspects startup task manifest list
+- **Expected outcome**: one entry in first registration order
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/ModuleConfigurationTests.cs`
 
-- Startup task execution through full `Host.CreateDefaultBuilder` generic host (orchestrator tests use bridge directly).
-- Automatic retry of failed startup tasks.
-- Startup task registration order across multiple feature modules in one `AddLiteBus` call.
+#### `MicrosoftBackgroundServiceHostingExtensionsTests.RegisterBackgroundServices_WhenStartupTaskThrows_ShouldNotStartBackgroundServices`
 
-### Out-of-scope
+- **Use case**: startup failure blocks loop startup
+- **Test kind**: Unit
+- **Description**: one failing startup task and one background service
+- **Behavior**: starts hosted service
+- **Expected outcome**: startup exception is raised and background loop does not start
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/MicrosoftBackgroundServiceHostingExtensionsTests.cs`
 
-- Long-running processor loops (`IBackgroundService` capability).
-- General-purpose `IHostedService` registration for application code outside the manifest model.
-- Production DDL ownership when host-owned schema initialization is disabled (storage and operations concern).
+#### `MicrosoftBackgroundServiceHostingExtensionsTests.RegisterBackgroundServices_WhenStartupTaskRegisteredFirst_ShouldCompleteStartupBeforeContinuousLoop`
+
+- **Use case**: startup-before-loop ordering
+- **Test kind**: Unit
+- **Description**: recording startup task sets completion flag
+- **Behavior**: starts hosted service and observes loop state
+- **Expected outcome**: loop starts only after startup flag is set
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/MicrosoftBackgroundServiceHostingExtensionsTests.cs`
+
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| Full Generic Host startup with multiple startup tasks across several modules | Medium | Current tests focus on bridge and orchestrator behavior. |
+| Automatic retry policy for failed startup tasks | Low | Not implemented in hosting core. |
+
+### Out-of-scope use cases
+
+- Continuous processing loops (`IBackgroundService`).
+- Application DDL migration policy beyond startup task hooks.
 
 ## Deep docs
 

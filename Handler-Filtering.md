@@ -2,11 +2,13 @@
 
 Filtering lets the same message run a different set of handlers depending on the call. Use it to process a command differently for a public API versus an internal service, or to publish an event to only a subset of subscribers. There are two mechanisms: tags applied at compile time and a predicate evaluated at publish time. This page builds on the handler stages in [The Handler Pipeline](The-Handler-Pipeline.md).
 
-## 1. Tag-Based Filtering
+Tags and predicates work on **commands**, **queries**, and **events**. Each axis exposes routing settings on its mediation settings type: `CommandRoutingSettings`, `QueryRoutingSettings`, and `EventRoutingSettings`.
+
+## 1. Tag-based filtering
 
 Tags are static labels applied to handlers at compile time. You can then specify which tags are active during mediation.
 
-### Applying Tags to Handlers
+### Applying tags to handlers
 
 Use the `[HandlerTag]` or `[HandlerTags]` attributes.
 
@@ -34,41 +36,44 @@ public class AdminDataEnrichmentHandler : IQueryPostHandler<GetUserQuery>
 }
 ```
 
-### Mediating with Tags
+### Mediating with tags
 
-You can specify tags when sending a message using either the extension methods or the `MediationSettings` object.
+You can specify tags when sending a message using either the extension methods or the mediation settings object.
 
 ```csharp
 // Using the extension method (for a single tag)
 await _commandMediator.SendAsync(command, "PublicAPI");
+await _queryMediator.QueryAsync(query, "Admin");
+await _eventMediator.PublishAsync(orderPlaced, "Notifications");
 
 // Using the settings object (for one or more tags)
 var settings = new CommandMediationSettings
 {
     Routing = new CommandRoutingSettings
     {
-        Tags = new[] { "Admin", "HighPriority" }
+        Tags = ["Admin", "HighPriority"]
     }
 };
 await _commandMediator.SendAsync(command, settings);
 ```
 
-### Tag Selection Logic
+Query and event calls follow the same shape with `QueryMediationSettings` / `QueryRoutingSettings` and `EventMediationSettings` / `EventRoutingSettings`.
+
+### Tag selection logic
 
 When you mediate with a set of tags:
-1.  **Untagged handlers are always executed.** They are considered universal.
-2.  **Tagged handlers are executed only if at least one of their tags matches** one of the tags provided during mediation.
-3.  Handlers whose tags do not match any of the provided tags are skipped.
 
-## 2. Predicate-Based Filtering
+1. **Untagged handlers are always executed.** They are considered universal.
+2. **Tagged handlers are executed only if at least one of their tags matches** one of the tags provided during mediation.
+3. Handlers whose tags do not match any of the provided tags are skipped.
+
+## 2. Predicate-based filtering
 
 For more dynamic or complex filtering logic, you can provide a predicate function. The predicate is evaluated for each potential handler and receives an `IHandlerDescriptor` object, which contains rich metadata about the handler.
 
-This feature is configured via `EventMediationSettings` but the principle can be adapted for other message types with custom mediators.
+`HandlerPredicate` is available on `CommandRoutingSettings`, `QueryRoutingSettings`, and `EventRoutingSettings`.
 
-### Using a Predicate
-
-The `HandlerPredicate` on `EventMediationSettings.Routing` allows you to define a filter function.
+### Using a predicate
 
 ```csharp
 var settings = new EventMediationSettings
@@ -80,25 +85,37 @@ var settings = new EventMediationSettings
         HandlerPredicate = descriptor =>
         {
             // Example: Only execute handlers from the "Core" namespace.
-            return descriptor.HandlerType.Namespace?.StartsWith("MyProject.Core") ?? false;
+            return descriptor.HandlerType.Namespace?.StartsWith("MyProject.Core") == true;
         }
     }
 };
 
-await _eventPublisher.PublishAsync(myEvent, settings);
+await _eventMediator.PublishAsync(myEvent, settings);
 ```
 
-`EventRoutingSettings` is the v6 target name for `EventRoutingSettings` ([Migration Guide v6](Migration-Guide-v6.md)).
+The same pattern applies to commands and queries:
 
-### `IHandlerDescriptor` Properties
+```csharp
+var commandSettings = new CommandMediationSettings
+{
+    Routing = new CommandRoutingSettings
+    {
+        HandlerPredicate = d => d.HandlerType.Namespace?.StartsWith("MyApp.Admin") == true
+    }
+};
+await _commandMediator.SendAsync(command, commandSettings);
+```
+
+### `IHandlerDescriptor` properties
 
 The descriptor provides access to:
+
 - `HandlerType`: The `System.Type` of the handler class.
 - `MessageType`: The `System.Type` of the message it handles.
 - `Priority`: The handler's priority value.
 - `Tags`: A collection of tags applied to the handler.
 
-### Use Case: Filtering by Marker Interface
+### Use case: filtering by marker interface
 
 A common pattern is to filter handlers based on a marker interface, which is cleaner than checking type names.
 
@@ -115,24 +132,24 @@ public class CriticalNotificationHandler : IEventHandler<SystemAlertEvent>, IHig
 // 3. Filter using the predicate
 var settings = new EventMediationSettings
 {
-    Routing =
+    Routing = new EventRoutingSettings
     {
         HandlerPredicate = descriptor => descriptor.HandlerType.IsAssignableTo(typeof(IHighPriorityEventHandler))
     }
 };
-await _eventPublisher.PublishAsync(alert, settings);
+await _eventMediator.PublishAsync(alert, settings);
 ```
 
-## Combining Tags and Predicates
+## Combining tags and predicates
 
 Tags and predicates can be used together. The filtering logic in LiteBus applies tags first to create an initial set of candidate handlers, and then the predicate is applied to further refine that set.
 
-## Best Practices
+## Best practices
 
-1.  **Use Tags for Static Contexts**: Tags are ideal for well-defined, static contexts like "PublicAPI", "InternalService", or "Reporting".
-2.  **Use Predicates for Dynamic Logic**: Predicates are better for runtime decisions, feature flags, or complex rules that can't be expressed with simple labels.
-3.  **Define Constants for Tags**: Avoid magic strings by defining your tags as constants in a shared class.
-4.  **Document Your Filters**: Maintain clear documentation for what your tags and predicates represent so your team uses them consistently.
+1. **Use tags for static contexts**: Tags are ideal for well-defined, static contexts like "PublicAPI", "InternalService", or "Reporting".
+2. **Use predicates for dynamic logic**: Predicates are better for runtime decisions, feature flags, or complex rules that can't be expressed with simple labels.
+3. **Define constants for tags**: Avoid magic strings by defining your tags as constants in a shared class.
+4. **Document your filters**: Maintain clear documentation for what your tags and predicates represent so your team uses them consistently.
 
 ## Next
 

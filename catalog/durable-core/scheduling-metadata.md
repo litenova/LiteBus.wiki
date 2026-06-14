@@ -109,6 +109,14 @@ No dedicated scheduled-vs-ready metric. Deferred rows appear in queue depth whil
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `MessageVisibilityTests.AcceptAsync_with_At_visibility_should_persist_visible_after`
@@ -172,7 +180,7 @@ No dedicated scheduled-vs-ready metric. Deferred rows appear in queue depth whil
 - **Description**: PostgreSQL outbox with scheduled enqueue and processor
 - **Behavior**: Enqueue with **`MessageVisibility.At`**, processor passes before and after due time
 - **Expected outcome**: No publish before due; publish after due
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `EfCoreOutboxProcessorDeferredVisibilityEndToEndTests.AddAsync_WithVisibleAfter_ShouldDeferPublishingUntilDue`
 
@@ -199,7 +207,7 @@ No dedicated scheduled-vs-ready metric. Deferred rows appear in queue depth whil
 - **Description**: **`litebus-visible-after-delay`** on transport message
 - **Behavior**: **`ToInboxAcceptMetadata`** mapper
 - **Expected outcome**: **`MessageVisibility.After`** on accept metadata
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `TransportInboxIngressMapperTests.ToInboxAcceptMetadata_ShouldRoundTripDispatchHeaders`
 
@@ -208,7 +216,7 @@ No dedicated scheduled-vs-ready metric. Deferred rows appear in queue depth whil
 - **Description**: Visibility and related headers on wire message
 - **Behavior**: Ingress mapper round-trip
 - **Expected outcome**: Metadata restored including visibility variant
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `InboxStoreContractTests.AddAsync_ShouldPersistMetadataAndVisibleAfter`
 

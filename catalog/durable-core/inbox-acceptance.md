@@ -100,6 +100,15 @@ No dedicated accept counter. Writer failures surface as store exceptions.
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Inbox.Abstractions.UnitTests`
+- `LiteBus.Inbox.Storage.InMemory.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Enterprise.UnitTests`
+
 ### Covered use cases
 
 #### `InboxTests.AcceptAsync_ShouldStoreTypedEnvelopeAndReturnReceipt`
@@ -199,7 +208,7 @@ No dedicated accept counter. Writer failures surface as store exceptions.
 - **Description**: Transport ingress handler with in-memory store
 - **Behavior**: Ingress `AcceptAsync` path
 - **Expected outcome**: Envelope row persisted
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `TransportInboxIngressHandlerTests.AcceptBatchAsync_WithSingleMessage_ShouldWriteEnvelopeToInboxStore`
 
@@ -208,7 +217,7 @@ No dedicated accept counter. Writer failures surface as store exceptions.
 - **Description**: Batch ingress path with one message
 - **Behavior**: `AcceptBatchAsync` from ingress handler
 - **Expected outcome**: Same store row as single accept
-- **Remarks**: `LiteBus.Inbox.Ingress.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/`)
 
 #### `InboxStoreContractTests.AddAsync_ShouldReturnExistingCommandForDuplicateIdempotencyKey`
 

@@ -1,7 +1,5 @@
 # Transport envelope mapping
 
-## Header
-
 - **ID**: `dispatch.transport-envelope-mapping`
 - **Name**: Transport envelope mapping
 - **Maturity**: GA
@@ -40,6 +38,19 @@ Ingress adapters on the receiving side read the same header conventions to popul
 - Does not encrypt header values (payload protection applies to body only).
 
 ## Public surface
+
+```csharp
+var headers = TransportEnvelopeHeaderMapper.BuildHeaders(new TransportEnvelopeHeaderSource(
+    messageId,
+    "orders.ship",
+    1,
+    correlationId,
+    causationId,
+    tenantId,
+    traceContext,
+    idempotencyKey,
+    visibleAfter));
+```
 
 ### `InboxTransportEnvelopeMapper.BuildHeaders(InboxEnvelope)` (internal)
 
@@ -87,44 +98,26 @@ No dedicated header-mapping counter or meter. Mapping failures surface as dispat
 
 ## Test coverage
 
-### `InboxTransportEnvelopeMapper.BuildHeaders`
+### Covered
 
 | Test method | Project |
 | --- | --- |
-| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Inbox.Dispatch.UnitTests` |
+| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Inbox.UnitTests` (`Dispatch/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AzureServiceBus/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/Kafka/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AwsSqs/`) |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.UnitTests` (`Dispatch/`) |
+| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Outbox.UnitTests` (`Dispatch/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Amqp/`) |
+| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Outbox.UnitTests` (`Dispatch/`) |
 
-**Indirect (full wire round-trip):**
+### Untested
 
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Composition.UnitTests` |
-| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.Dispatch.UnitTests` |
-
-### `OutboxTransportEnvelopeMapper.BuildHeaders`
-
-| Test method | Project |
-| --- | --- |
-| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Outbox.Dispatch.UnitTests` |
-
-**Indirect:**
-
-| Test method | Project |
-| --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToAmqpQueue` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
-| `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Outbox.Dispatch.UnitTests` |
-
-### `TransportEnvelopeHeaderMapper.BuildHeaders`
-
-**Untested:** Direct unit tests on the public transport mapper (covered indirectly through inbox/outbox mapper tests).
-
-**Untested gaps:**
-
-- Idempotency key round-trip through full ingress accept on remote host
-- `VisibleAfter` header interpretation on consumer side during dispatch-only tests
-- Header mapping with encrypted payload bodies
+- Direct unit tests for `TransportEnvelopeHeaderMapper.BuildHeaders`.
+- Idempotency key round-trip through full remote ingress acceptance.
+- `VisibleAfter` interpretation in dispatch-only suites.
+- Header mapping behavior with encrypted payload body scenarios.
 
 ### Out-of-scope
 

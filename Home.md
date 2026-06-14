@@ -1,6 +1,6 @@
 # LiteBus documentation
 
-LiteBus is an in-process mediator for .NET 10 that keeps commands, queries, and events as separate, first-class concepts. v6 adds durable messaging through orthogonal **Storage**, **Dispatch**, and **Ingress** adapters without turning the mediator into a broker.
+LiteBus is an in-process mediator for .NET 10 that keeps commands, queries, and events as separate, first-class concepts. Durable messaging uses orthogonal **Storage**, **Dispatch**, and **Ingress** adapters without turning the mediator into a broker.
 
 Documentation lives in this repository under `docs/`. The [GitHub wiki](https://github.com/litenova/LiteBus/wiki) is a legacy mirror; treat repo docs as canonical.
 
@@ -30,11 +30,15 @@ dotnet add package LiteBus.Events.Extensions.Microsoft.DependencyInjection
 
 ## Production tiers (v6)
 
+Tiers apply per **surface** (transport platform, dispatch adapter, ingress adapter), not always per broker. A broker can ship GA dispatch while ingress remains Beta.
+
 | Tier | Scope | Notes |
 | --- | --- | --- |
-| **GA** | In-process mediator, PostgreSQL/EF durable storage, AMQP transport, management/health/OpenTelemetry | Primary enterprise path |
-| **Beta** | Kafka, AWS SQS, Azure Service Bus adapters | Documented; emulator/Docker CI, not live-account certification |
-| **Extension** | Saga (correlated inbox state) | Not a full orchestration engine; see [Saga](Saga.md) |
+| **GA** | In-process mediator; PostgreSQL and EF Core durable storage; AMQP transport, dispatch, and ingress; in-process and InMemory dispatch; management, health, and OpenTelemetry | Primary enterprise path |
+| **Beta** | Kafka ingress; AWS SQS and Azure Service Bus transport and ingress | Shipped and covered by Docker/emulator CI; validate in non-critical paths before live-account production reliance |
+| **Extension** | Saga (correlated inbox state) | Optional inbox integration; not a full orchestration engine. See [Saga](Saga.md). |
+
+Kafka **transport** and **dispatch** are GA; Kafka **ingress** is Beta. AWS SQS and Azure Service Bus **dispatch** adapters are GA glue over the transport packages; transport and ingress for those brokers remain Beta until live-account certification completes.
 
 Full matrix: [v6 feature index](v6-Feature-Index.md).
 

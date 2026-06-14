@@ -152,8 +152,6 @@ var settings = new EventMediationSettings
 };
 ```
 
-`EventRoutingSettings` is the v6 target name for `EventRoutingSettings` ([Migration Guide v6](Migration-Guide-v6.md)).
-
 `HandlerPredicate` receives the full `IHandlerDescriptor`, so you can filter on handler type, priority, tags, or message type, and it applies to both publish overloads. Tag and predicate filtering are covered on [Handler Filtering](Handler-Filtering.md).
 
 ## Shared features

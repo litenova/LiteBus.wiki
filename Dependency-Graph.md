@@ -2,7 +2,7 @@
 
 LiteBus v6 splits packages by concern: runtime, messaging, semantic modules, durable orchestration, storage adapters, dispatch adapters, ingress adapters, and shared transport helpers. Applications reference only the packages they compose.
 
-Pre-GA renames (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public surface, and others) are documented in [Migration Guide v6](Migration-Guide-v6.md).
+v6.0 rename tables (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public surface, and others) are documented in [Migration Guide v6](Migration-Guide-v6.md).
 
 ## Layer assignment
 

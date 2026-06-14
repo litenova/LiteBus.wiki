@@ -17,29 +17,14 @@ v6 removed `ISagaHandler<TCommand, TState>`. Saga handlers are standard `IComman
 
 ## Public surface
 
-### `ISagaContext.IsActive`
-
-Read-only flag indicating whether a saga scope is active for the current dispatch. False when correlation is absent, contract is unmapped, saga is completed, or execution is outside inbox saga dispatch.
-
-### `ISagaContext.Correlation`
-
-Returns the active `SagaCorrelation` (correlation id, saga definition id, optional tenant id) when scope is active; otherwise null.
-
-### `ISagaContext.GetState<TState>`
-
-Returns the current state snapshot for the active correlation. Throws `InvalidOperationException` when no scope is active. State type must be `class` with parameterless constructor.
-
-### `ISagaContext.SetState<TState>`
-
-Replaces state and marks the scope dirty for post-dispatch save. Throws when inactive. Do not combine with `Complete()` in the same dispatch.
-
-### `ISagaContext.Complete`
-
-Marks the workflow terminal; hook persists completion after successful dispatch. Throws when inactive. Use on a separate correlated message from final state persistence.
-
-### Registration
-
-`SagaModule` registers `SagaExecutionContext` as singleton and exposes it as `ISagaContext` for handler injection.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `ISagaContext.IsActive` | `LiteBus.Saga.Abstractions` | Indicates if current dispatch has an active saga scope |
+| `ISagaContext.Correlation` | `LiteBus.Saga.Abstractions` | Active `SagaCorrelation`, null when inactive |
+| `ISagaContext.GetState<TState>()` | `LiteBus.Saga.Abstractions` | Reads active state snapshot, throws when inactive |
+| `ISagaContext.SetState<TState>(...)` | `LiteBus.Saga.Abstractions` | Marks state dirty for `AfterDispatchAsync` persistence |
+| `ISagaContext.Complete()` | `LiteBus.Saga.Abstractions` | Marks scope for completion persist path |
+| `SagaExecutionContext` registration | `LiteBus.Saga` | Singleton context exposed as `ISagaContext` by `SagaModule` |
 
 ## Packages
 
@@ -77,7 +62,9 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 
 ## Deep docs
 
-- [Saga — Handler pattern](../../Saga.md)
+- [Architecture](../../Architecture.md)
+- [processor-hook](processor-hook.md)
+- [inbox-command-scope](inbox-command-scope.md)
 
 ## Test coverage
 
@@ -90,7 +77,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: `SagaMutatingDispatcher` handler checks `IsActive`, calls `GetState`/`SetState`.
 - **Behavior**: In-process inbox dispatch with active saga scope.
 - **Expected outcome**: Persisted state reflects handler increment.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `PostgreSqlSagaInboxEndToEndTests.ProcessPendingAsync_with_EnableSaga_should_persist_state_in_postgresql`
 
@@ -99,7 +86,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: `AdvanceOrderSagaCommandHandler` uses `ISagaContext` in full composition.
 - **Behavior**: Single correlated command dispatch.
 - **Expected outcome**: PostgreSQL row matches handler mutation.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -108,7 +95,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: Multi-step workflow handler mutates flags and step counter.
 - **Behavior**: Two inbox messages, same correlation.
 - **Expected outcome**: Final state has both workflow flags and `Step == 2`.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
 
@@ -117,7 +104,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: Failure gate on capture; compensate command clears inventory flag.
 - **Behavior**: Handler throws before hook save; later handler uses context for rollback.
 - **Expected outcome**: Prior saga version restored then compensated flag set.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -126,7 +113,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: Increment handler with artificial delay under parallel processors.
 - **Behavior**: Each handler reads current step before incrementing.
 - **Expected outcome**: Final step count 1 or 2 with matching store version.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -135,7 +122,7 @@ No meters, activities, or structured logging on `ISagaContext` itself.
 - **Description**: Sample v6 `AdvanceOrderSagaCommandHandler`.
 - **Behavior**: Two correlated accepts processed sequentially.
 - **Expected outcome**: `Step == 2`.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

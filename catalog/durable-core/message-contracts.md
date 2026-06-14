@@ -106,6 +106,14 @@ Contract resolution failures surface as typed exceptions at accept, enqueue, or 
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Analyzers.Tests`
+
 ### Covered use cases
 
 #### `InboxEnvelopeFactoryTests.CreateAsync_should_match_inbox_writer_fields`
@@ -160,7 +168,7 @@ Contract resolution failures surface as typed exceptions at accept, enqueue, or 
 - **Description**: AMQP ingress with unregistered contract header
 - **Behavior**: Ingress accept path before store append
 - **Expected outcome**: No inbox row; nack without requeue
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`)
 
 #### `CommandWithResultScheduledToInboxAnalyzerTests.ExplicitGenericAcceptAsyncWithCommandResult_ProducesDiagnostic`
 
@@ -196,7 +204,7 @@ Contract resolution failures surface as typed exceptions at accept, enqueue, or 
 - **Description**: Transport envelope mapper for inbox dispatch
 - **Behavior**: `BuildHeaders` with registered contract metadata
 - **Expected outcome**: Contract name and version in canonical headers
-- **Remarks**: `LiteBus.Inbox.Dispatch.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Dispatch/`)
 
 #### `AmqpInboxIngressHandlerTests.AcceptAsync_WhenContractHeaderMissing_ShouldThrow`
 
@@ -205,7 +213,7 @@ Contract resolution failures surface as typed exceptions at accept, enqueue, or 
 - **Description**: AMQP ingress handler with missing contract header
 - **Behavior**: Ingress contract resolution at accept boundary
 - **Expected outcome**: Exception before store append
-- **Remarks**: `LiteBus.Inbox.Ingress.Amqp.UnitTests`
+- **Remarks**: `LiteBus.Inbox.UnitTests` (`Ingress/Amqp/`)
 
 ### Untested use cases
 

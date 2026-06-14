@@ -1,86 +1,106 @@
-# transport.canonical-headers
-
-- **ID**: `transport.canonical-headers`
-- **Name**: Canonical wire headers
-- **Maturity**: GA
-- **Summary**: Stable application header names and typed readers shared across all broker adapters.
-
-## What it does
-
-`TransportHeaders` defines canonical lowercase header names for durable messaging metadata: message id, contract name and version, correlation and causation ids, tenant id, trace context, idempotency key, visibility scheduling fields, and SQS content encoding. Dispatch and ingress map inbox/outbox envelope fields to these names so messages remain wire-compatible when switching brokers.
-
-`TransportHeaderValues` reads header dictionaries with broker-tolerant coercion: strings from UTF-8 byte arrays, integers from numeric or string forms, and invariant-culture parsing. Ingress uses these helpers; adapters copy broker properties into the header dictionary on `TransportMessage`.
-
-Legacy `CorrelationId` (PascalCase) is accepted on ingress only; publishers should emit `correlation-id`.
-
-## Public surface
-
-| Type | Member | Role |
-| --- | --- | --- |
-| `TransportHeaders` | `MessageId`, `ContractName`, `ContractVersion`, `CorrelationId`, `CausationId`, `TenantId`, `TraceContext`, `IdempotencyKey`, `VisibleAfter`, `VisibleAfterDelay`, `ContentEncoding`, `LegacyCorrelationId` | Stable wire names |
-| `TransportHeaderValues` | `GetString(headers, name)` | Read string header with coercion |
-| `TransportHeaderValues` | `GetInt32(headers, name)` | Read numeric header |
-| `TransportHeaderValues` | `ConvertToString(value)` | Coerce broker-native values |
-| `TransportHeaderMappingException` | | Missing required header on ingress mapping |
-
-## Packages
-
-- `LiteBus.Transport.Abstractions`
-
-## Requires
-
-- None.
-
-## Invariants
-
-- Header names are stable public contract; renames are breaking changes for persisted and in-flight messages.
-- Publishers on the LiteBus dispatch path should use `TransportHeaders` constants, not ad hoc names.
-- Binary SQS bodies use `litebus-content-encoding: base64` when required.
-
-## Non-goals
-
-- Envelope serialization format selection (JSON contract bodies are owned by messaging and durable axes).
-- Automatic header encryption or compression.
-- Broker-specific property namespaces beyond the mapped application headers.
-
-## Observability
-
-- Trace context header (`litebus-trace-context`) carries distributed trace propagation when dispatch copies envelope metadata.
-- Header values may appear on `transport.publish` and `transport.consume` span tags when mapped to message properties (message id, correlation id).
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `CanonicalHeaders_ShouldUseStableWireNames` | `LiteBus.Transport.UnitTests` |
-| `GetString_ShouldReadByteEncodedHeaders` | `LiteBus.Transport.UnitTests` |
-| `GetString_ShouldConvertSupportedHeaderValueTypes` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `GetString_WhenHeadersNull_ShouldThrow` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `GetInt32_ShouldParseNumericHeaderVariants` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `GetInt32_WhenValueNotNumeric_ShouldReturnNull` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ToSendMessageRequest_WithBinaryBody_ShouldBase64Encode` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `ToTransportMessage_WithBase64Body_ShouldDecodeBytes` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka) |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Composition.UnitTests` (Kafka, AWS SQS) |
-
-### Untested
-
-- `LegacyCorrelationId` acceptance on ingress with a live broker end-to-end.
-- `VisibleAfter` and `VisibleAfterDelay` header round-trip through each broker adapter.
-- `TransportHeaderMappingException` throw site on missing contract headers at mapper boundary.
-
-### Out-of-scope
-
-- Envelope serialization format selection.
-- Automatic header encryption or compression.
-- Broker-specific property namespaces beyond mapped application headers.
-
-## Deep docs
-
-- [Amqp-Transport.md](../../Amqp-Transport.md)
-- [Aws-Sqs-Transport.md](../../Aws-Sqs-Transport.md) (Wire encoding)
+# transport.canonical-headers
+
+- **ID**: `transport.canonical-headers`
+- **Name**: Canonical wire headers
+- **Maturity**: GA
+- **Summary**: Stable header name contract and typed value readers used across AMQP, Kafka, SQS, Azure Service Bus, and in-memory adapters.
+
+## What it does
+
+`TransportHeaders` defines the canonical header names that dispatch writes and ingress reads. `TransportHeaderValues` provides broker-tolerant value coercion for string and integer reads, including UTF-8 byte arrays and numeric conversions.
+
+Canonical headers are transport contract surface. Renaming them breaks wire compatibility.
+
+## Public surface
+
+| Type | Member | Role |
+| --- | --- | --- |
+| `TransportHeaders` | Header constants | Canonical wire names |
+| `TransportHeaderValues` | `GetString(headers, name)` | Typed string read |
+| `TransportHeaderValues` | `GetInt32(headers, name)` | Typed integer read |
+| `TransportHeaderValues` | `ConvertToString(value)` | Broker-safe value conversion |
+| `TransportHeaderMappingException` | exception type | Missing required header guard |
+
+### Full canonical header table
+
+| Constant | Header name | Type on wire | Read rule |
+| --- | --- | --- | --- |
+| `MessageId` | `litebus-message-id` | string | Required for durable identity when present |
+| `ContractName` | `litebus-contract-name` | string | Required for ingress contract resolution |
+| `ContractVersion` | `litebus-contract-version` | number or string | Parsed by `GetInt32` |
+| `CorrelationId` | `correlation-id` | string | Preferred correlation header |
+| `CausationId` | `causation-id` | string | Upstream causal message id |
+| `TenantId` | `tenant-id` | string | Tenant partition metadata |
+| `TraceContext` | `litebus-trace-context` | string | Distributed trace context payload |
+| `IdempotencyKey` | `litebus-idempotency-key` | string | Durable idempotency key |
+| `VisibleAfter` | `litebus-visible-after` | ISO-8601 string | Absolute visibility timestamp |
+| `VisibleAfterDelay` | `litebus-visible-after-delay` | number or string | Relative visibility delay seconds |
+| `ContentEncoding` | `litebus-content-encoding` | string | Payload encoding marker (`base64` for SQS binary path) |
+| `LegacyCorrelationId` | `CorrelationId` | string | Legacy ingress fallback only |
+
+### Conversion rules (`TransportHeaderValues`)
+
+| Input value | `GetString` | `GetInt32` |
+| --- | --- | --- |
+| `string` | returned as-is | parsed with invariant culture |
+| `byte[]` | UTF-8 decode | parsed when length is 1 or 4 |
+| `ReadOnlyMemory<byte>` / `Memory<byte>` | UTF-8 decode | not used directly for int parsing |
+| `int`, `byte`, `sbyte`, `short` | invariant conversion | converted directly |
+| `long` | invariant conversion | accepted when in Int32 range |
+| other values | invariant `Convert.ToString` | rejected (`null`) |
+
+## Packages
+
+- `LiteBus.Transport.Abstractions`
+- Alias compatibility in `LiteBus.Transport.Amqp` via `AmqpHeaders` and `AmqpHeaderValues`
+
+## Requires
+
+- None
+
+## Invariants
+
+- Header names are public wire contract and must remain stable.
+- Legacy `CorrelationId` is read fallback only, not default write target.
+- Header readers apply invariant culture and broker-safe coercion.
+
+## Non-goals
+
+- Payload serialization format selection.
+- Header encryption and signing.
+- Broker-specific metadata namespaces beyond canonical mapping.
+
+## Observability
+
+- `litebus-trace-context` is the transport header used for trace propagation payload.
+- Trace spans (`transport.publish`, `transport.consume`) use mapped message and correlation ids.
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `CanonicalHeaders_ShouldUseStableWireNames` | `LiteBus.Transport.UnitTests` |
+| `GetString_ShouldReadByteEncodedHeaders` | `LiteBus.Transport.UnitTests` |
+| `GetString_ShouldConvertSupportedHeaderValueTypes` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `GetInt32_ShouldParseNumericHeaderVariants` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `ToSendMessageRequest_WithBinaryBody_ShouldBase64Encode` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `ToTransportMessage_WithBase64Body_ShouldDecodeBytes` | `LiteBus.Transport.UnitTests` (`AwsSqs/`) |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`, `Ingress/AwsSqs/`) |
+
+### Untested
+
+- End-to-end `LegacyCorrelationId` fallback path on each broker.
+- Explicit round-trip checks for `VisibleAfter` and `VisibleAfterDelay` on all adapters.
+
+### Out-of-scope
+
+- Custom encryption and signed header envelopes.
+- Non-canonical broker metadata key spaces.
+
+## Deep docs
+
+- [envelope-header-mapping.md](envelope-header-mapping.md)
+- [Architecture.md](../../Architecture.md)
+- [Aws-Sqs-Transport.md](../../Aws-Sqs-Transport.md)

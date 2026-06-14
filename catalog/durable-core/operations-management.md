@@ -5,6 +5,127 @@
 
 ## Summary
 
+Provide operator-facing APIs to query durable messages, inspect schema and retention state, purge safely, and control processor lifecycle.
+
+## What it does
+
+Inbox and outbox managers expose browse, status, replay, purge, schema info, and retention control operations. Processor control interfaces support pause, resume, and drain workflows. ASP.NET management endpoints can map these contracts to HTTP routes in hosting extensions.
+
+## Public surface
+
+### Consumer contracts
+
+- **`IInboxManager` / `IOutboxManager`**: Query, get by id, requeue, purge, status counts, schema info, retention status, and manual retention purge.
+- **`IInboxProcessorControl` / `IOutboxProcessorControl`**: `State`, `PauseAsync`, `ResumeAsync`, and `DrainAsync`.
+- **Filter and paging models**: `InboxMessageFilter`, `OutboxMessageFilter`, page request and page result types.
+- **`RequeueResult`**: Requested versus actual replay counts.
+- **`StoreSchemaInfo` and `RetentionRunStatus`**: Schema and cleanup diagnostics models.
+
+### Invocation
+
+- Query message pages for operational triage.
+- Requeue dead letters globally or by id.
+- Purge with guarded confirmation for broad filters.
+- Pause or drain processors during maintenance windows.
+
+### Registration
+
+- Managers are registered by inbox and outbox core modules.
+- Processor control is available when processor hosting is enabled.
+- HTTP endpoints are provided by `LiteBus.Extensions.AspNetCore` when configured.
+
+### Configuration
+
+- Purge requires explicit `confirm=true` for unrestricted filters.
+- Retention host options control automatic cleanup cadence and age thresholds.
+- Processor host options influence pause and drain operational behavior.
+
+### Extension points
+
+- Applications can expose manager contracts through custom admin APIs.
+- Diagnostic checks can be added via module builders (`AddDiagnosticCheck<TCheck>(name)`).
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Inbox.Abstractions` | Inbox management and processor control contracts |
+| `LiteBus.Outbox.Abstractions` | Outbox management and processor control contracts |
+| `LiteBus.Inbox`, `LiteBus.Outbox` | Manager and control implementations |
+| `LiteBus.Extensions.AspNetCore` | Optional HTTP management endpoints |
+
+## Requires
+
+- Registered storage adapters implementing operations store roles.
+- Processor enabled for pause/resume/drain controls.
+- Host integration for endpoint exposure when using HTTP management.
+
+## Invariants
+
+- Purge safety guard blocks unrestricted destructive deletes without confirmation.
+- Requeue only transitions dead-letter rows back to pending.
+- Processor control transitions states without bypassing lease safety rules.
+
+## Non-goals
+
+- Built-in authentication or authorization for management APIs.
+- Cross-axis unified admin service that hides inbox/outbox distinctions.
+- Automatic dead-letter replay policies.
+
+## Observability
+
+### Processor state gauges
+
+- `litebus.inbox.processor.state` and `litebus.outbox.processor.state` expose running, paused, and draining states.
+
+### Queue depth and status counts
+
+- Queue depth gauges expose status-tagged backlog trends.
+- `GetStatusCountsAsync` provides direct operational counts outside metric scrape windows.
+
+### Cleanup and diagnostics
+
+- `litebus.inbox.cleanup.errors` and `litebus.outbox.cleanup.errors` counters surface cleanup failures.
+- Schema diagnostics from `GetSchemaInfoAsync` support deploy validation.
+
+## Deep docs
+
+- [Hosted services](../../Hosted-services.md)
+- [Diagnostics and health](../../Diagnostics-and-Health.md)
+- [Architecture](../../Architecture.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Extensions.IntegrationTests`
+
+### Covered use cases
+
+- Manager query, get-by-id, purge guard, and requeue operations.
+- Processor pause, drain, and resume control behavior.
+- Retention status and manual purge invocation.
+- Management endpoint route behavior in extension tests.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| End-to-end authorization policy around management endpoints | Application-owned | Framework endpoint behavior exists; app auth is not covered in core tests | Integration | Low |
+
+### Out-of-scope use cases
+
+- Opinionated built-in RBAC for operational APIs.
+# Operations and management
+
+**ID:** `durable-core.operations-management`  
+**Maturity:** GA
+
+## Summary
+
 Operator APIs and HTTP endpoints to query envelopes, control processors, purge rows, run retention, and inspect schema and queue health.
 
 ## What it does

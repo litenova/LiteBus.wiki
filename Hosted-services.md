@@ -9,7 +9,8 @@ LiteBus separates dependency registration from host execution through a **manife
 | `IBackgroundService` | Long-running loop (`ExecuteAsync`) | `LiteBus.Runtime.Abstractions` |
 | `IModuleConfiguration.RegisterBackgroundService` | Manifest entry for background services | `LiteBus.Runtime` |
 | `IDiagnosticCheck` | Framework-neutral readiness probe | `LiteBus.Runtime.Abstractions` |
-| `IModuleConfiguration.RegisterDiagnosticCheck` | Manifest entry for probes | `LiteBus.Runtime` |
+| `InboxModuleBuilder.AddDiagnosticCheck` / `OutboxModuleBuilder.AddDiagnosticCheck` | Application-facing probe registration sugar | `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions` |
+| `IModuleConfiguration.RegisterDiagnosticCheck` | Internal manifest entry used by module `Build()` implementations | `LiteBus.Runtime` |
 | `LiteBusHostManifest` | Resolved manifest after module build | `LiteBus.Runtime.Abstractions` |
 | Generic host bridge | Maps manifest entries to a single `IHostedService` orchestrator | `LiteBus.Runtime.Extensions.Hosting` (shared), `LiteBus.Runtime.Extensions.Microsoft.Hosting`, `LiteBus.Runtime.Extensions.Autofac.Hosting` |
 
@@ -21,7 +22,7 @@ Manifest-registered background services and startup tasks are composed as **sing
 
 When handlers need a per-request `DbContext` or other scoped service, register handlers with scoped lifetime (the default from `RegisterFromAssembly`). `MessageMediator` creates a per-mediation dispatch scope through `IMessageDispatchScopeFactory`, so in-process `SendAsync` / `PublishAsync` calls resolve distinct scoped handler instances without manual scoping. Background processors use the same factory pattern per leased envelope. Do not inject scoped services directly into singleton processor services without a scope factory; open the scope inside the loop or accept path instead.
 
-`IDiagnosticCheck.Name` must match the name passed to `RegisterDiagnosticCheck` or `AddDiagnosticCheck`. The health bridge validates the names at runtime.
+`IDiagnosticCheck.Name` must match the name passed to `AddDiagnosticCheck<TCheck>(string name)` on the inbox or outbox module builder. The health bridge validates the names at runtime.
 
 ## Inbox processor
 

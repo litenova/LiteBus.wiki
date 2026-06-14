@@ -13,13 +13,12 @@ The store enforces the same optimistic concurrency rules as durable implementati
 
 ## Public surface
 
-### `InMemorySagaStore`
-
-Concrete `ISagaStore` implementation. Constructor takes `IMessageSerializer`. All five store methods delegate to in-memory dictionary with JSON round-trip for state isolation.
-
-### Default registration
-
-`SagaModule` registers `InMemorySagaStore` as singleton `ISagaStore` when no `SagaStoreRegisteredMarker` is present.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `InMemorySagaStore` | `LiteBus.Saga` | Default in-process `ISagaStore` implementation |
+| `LoadAsync`, `SaveAsync`, `CompleteAsync` | `LiteBus.Saga` | Correlation-keyed load/save/complete with optimistic version checks |
+| `QueryAsync`, `PurgeAsync` | `LiteBus.Saga` | Operational inspection and retention operations |
+| `SagaModule` default registration | `LiteBus.Saga` | Registers `InMemorySagaStore` when no custom store marker exists |
 
 ## Packages
 
@@ -52,7 +51,9 @@ None.
 
 ## Deep docs
 
-- [Saga — Packages to install](../../Saga.md)
+- [README](README.md)
+- [store](store.md)
+- [postgresql-storage](postgresql-storage.md)
 
 ## Test coverage
 
@@ -65,7 +66,7 @@ None.
 - **Description**: Explicit `InMemorySagaStore` registered in test service collection.
 - **Behavior**: Hook `SaveAsync` after handler mutation.
 - **Expected outcome**: Load returns `Step == 1`.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `SagaProcessorHookTests.AfterDispatch_WhenDirtyAndComplete_ThrowsInvalidOperationException`
 
@@ -74,7 +75,7 @@ None.
 - **Description**: `InMemorySagaStore` behind hook; exception before save.
 - **Behavior**: Invalid dirty+complete combination.
 - **Expected outcome**: Exception; no row created.
-- **Remarks**: `tests/LiteBus.Saga.UnitTests`.
+- **Remarks**: `tests/LiteBus.Storage.UnitTests/Saga/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -83,7 +84,7 @@ None.
 - **Description**: `AddLiteBusV6` without PostgreSQL saga storage.
 - **Behavior**: Two saves through hook.
 - **Expected outcome**: `Step == 2` on load.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

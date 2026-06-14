@@ -188,11 +188,11 @@ await outbox.EnqueueAsync(
     cancellationToken);
 ```
 
-Feature guides ([Inbox](Inbox.md), [Outbox](Outbox.md), [Transactional messaging writes](Transactional-Messaging-Writes.md)) show end-to-end usage. [Migration guide v6](Migration-Guide-v6.md) documents the break from `InboxOptions` / `OutboxOptions`, scheduler interfaces, and the pre-GA naming pass (outbox `Message` property, package renames, and related tables).
+Feature guides ([Inbox](Inbox.md), [Outbox](Outbox.md), [Transactional messaging writes](Transactional-Messaging-Writes.md)) show end-to-end usage. [Migration guide v6](Migration-Guide-v6.md) documents the break from `InboxOptions` / `OutboxOptions`, scheduler interfaces, and the v6.0 rename tables (outbox `Message` property, package renames, and related tables).
 
-## Package rename reference (pre-GA)
+## Package rename reference (v6.0)
 
-Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rename batch merges, legacy names may still compile; see [Migration guide v6](Migration-Guide-v6.md) for the full inventory.
+Legacy → v6.0 mapping for application upgrades. Shipping libraries use v6 names exclusively; see [Migration guide v6](Migration-Guide-v6.md) for the full inventory.
 
 | Area | Legacy | Target |
 | --- | --- | --- |
@@ -216,9 +216,9 @@ Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rena
 - Keep module-builder configuration on `*Options` types registered at compose time. Do not thread those options through accept or enqueue calls.
 - When a feature needs both mediation and durable persistence, call `ICommandMediator.SendAsync` with `*Settings` separately from `ITransactionalOutbox.EnqueueAsync` with `OutboxEnqueueItem`; do not merge the two concerns into one type.
 
-## Alignment backlog (v6)
+## Remaining API alignment
 
-The following surface remains on the pre-GA backlog:
+The following surface is tracked for a future release:
 
 | Surface | Target direction |
 | --- | --- |

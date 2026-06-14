@@ -1,254 +1,60 @@
-# Lease store role
+# Lease Store Role
 
 - **ID**: `storage.role.lease`
-- **Name**: Lease store role
-- **Maturity**: GA
-- **Summary**: Atomically claim due inbox or outbox rows for one processor pass.
+- **Summary**: Claims due rows for processor workers and tracks lease ownership.
 
-## What it does
+## Interface Methods
 
-`IInboxLeaseStore.LeasePendingAsync` and `IOutboxLeaseStore.LeasePendingAsync` claim rows whose status is pending or failed (inbox) / pending or failed (outbox), whose `visible_after` is due, and whose lease is absent or expired. Implementations set `lease_owner`, `lease_expires_at`, increment `attempt_count`, and return claimed envelopes. PostgreSQL uses `FOR UPDATE SKIP LOCKED`; EF uses provider-specific lease SQL; InMemory serializes with a process lock.
-
-## Public surface
-
-### Consumer contracts
-
-| Type | Role |
+| Role | Methods |
 | --- | --- |
-| `IInboxLeaseStore` | Inbox processor leasing |
-| `IOutboxLeaseStore` | Outbox processor leasing |
-| `InboxLeaseRequest` / `OutboxLeaseRequest` | Batch size, owner id, lease duration, clock |
-| `ILeaseRenewable` | Optional lease renewal during long handlers |
+| `IInboxLeaseStore` | `LeasePendingAsync`, `RenewLeaseAsync` |
+| `IOutboxLeaseStore` | `LeasePendingAsync`, `RenewLeaseAsync` |
+| `ILeaseRenewable` | renewal contract used by long-running handlers and dispatchers |
 
-### Invocation
+## SQL Behavior
 
-| Method | Typical caller |
-| --- | --- |
-| `LeasePendingAsync` | `PipelinedInboxProcessor`, `PipelinedOutboxProcessor` |
-| Lease renewal (when implemented) | Processor during long-running handler or publish |
+- PostgreSQL claim query uses `FOR UPDATE SKIP LOCKED` with due-time and lease-expiry predicates.
+- Claim update sets `status`, `lease_owner`, `lease_expires_at`, and increments `attempt_count`.
+- Eligible statuses include pending and failed; expired processing/publishing leases are reclaimable.
 
-### Registration
+## Concurrency Model
 
-- Same singleton as append and state writer roles; resolved through processing composite `IInboxProcessingStore` / `IOutboxProcessingStore`.
+- Multiple workers can lease in parallel without double-claiming the same row.
+- Lost worker case is handled by lease expiry and reclaim.
+- Renewal path extends `lease_expires_at` when the caller still owns the lease.
 
-### Configuration
+## Index Interaction
 
-| Option surface | Purpose |
-| --- | --- |
-| Processor options (`InboxProcessorOptions`, `OutboxProcessorOptions`) | Batch size, lease duration, poll interval |
-| Store options | Tenant scoping and table names per adapter |
-
-### Extension points
-
-- Custom stores must implement lease SQL or in-memory locking consistent with `FOR UPDATE SKIP LOCKED` semantics on relational backends.
-- `ILeaseRenewable` allows adapters to extend lease lifetime during dispatch.
-
-## Packages
-
-| Package | Implementations |
-| --- | --- |
-| `LiteBus.Inbox.Abstractions` | `IInboxLeaseStore` |
-| `LiteBus.Outbox.Abstractions` | `IOutboxLeaseStore` |
-| All `*.Storage.*` adapters | Same singleton as append role |
-
-## Requires
-
-- `durable-core.inbox-processor` or `durable-core.outbox-processor`
-- Store registered before `EnableInboxProcessor` / `EnableOutboxProcessor`
-
-## Invariants
-
-- `IsAvailable` must guard `LeaseExpiresAt is not null` when status is processing or publishing.
-- Expired leases become eligible for another worker (at-least-once semantics).
-- Multiple processor instances can lease different rows concurrently on PostgreSQL.
-- InMemory leasing does not simulate cross-process locking.
-
-## Non-goals
-
-- Does not execute handlers or publish to brokers (processor + dispatch).
-- Does not persist terminal outcomes (state writer role).
-- Does not accept new messages.
+- Lease index `(status, visible_after, lease_expires_at, created_at)` is required for scalable claim scans.
+- FIFO-like processing order depends on `created_at` ordering after due-time filtering.
 
 ## Observability
 
-| Meter | Instrument | Type | When observed | Tags | Storage coupling |
-| --- | --- | --- | --- | --- | --- |
-| `LiteBus.Inbox` | `litebus.inbox.processor.leases_acquired` | Counter | Rows claimed in a processor pass | none | Incremented once per leased inbox envelope |
-| `LiteBus.Inbox` | `litebus.inbox.processor.lease_lost` | Counter | Lease renewal fails before dispatch completes | none | Store reports lost lease on persist or renewal |
-| `LiteBus.Outbox` | `litebus.outbox.processor.leases_acquired` | Counter | Rows claimed in a processor pass | none | Incremented once per leased outbox envelope |
-| `LiteBus.Outbox` | `litebus.outbox.processor.lease_lost` | Counter | Lease renewal fails before publish completes | none | Store reports lost lease on persist or renewal |
+- Lease outcomes feed processor counters:
+  - `litebus.inbox.processor.leases_acquired`
+  - `litebus.outbox.processor.leases_acquired`
+  - `litebus.inbox.processor.lease_lost`
+  - `litebus.outbox.processor.lease_lost`
+- Queue-depth gauges move rows between pending and processing/publishing states.
 
-Queue depth gauges (`litebus.inbox.queue.depth`, `litebus.outbox.queue.depth`) shift from pending to processing when leases succeed.
+## Test Coverage
 
-## Deep docs
+### `LiteBus.Storage.UnitTests`
 
-- [Architecture — Storage axis](../../Architecture.md#storage-axis)
-- [Reliable messaging semantics](../../Reliable-Messaging-Semantics.md)
+- Contract tests verify ordering, batch-size limits, deferred visibility handling, and reclaim behavior.
+- InMemory lease availability tests validate edge cases around missing lease expiry values.
 
-## Test coverage
+### `LiteBus.Storage.IntegrationTests` (`PostgreSql/`)
 
-### Covered
+- PostgreSQL contract suites validate disjoint leasing under concurrency.
+- `PostgreSqlInboxProcessorLeaseStressTests` validates one terminal state under parallel workers.
+- End-to-end inbox and outbox processor tests validate lease plus dispatch/publish workflow.
 
-#### `InboxStoreContractTests.LeasePendingAsync_ShouldLeaseAndCompleteCommand`
+## Concrete Example
 
-- **Use case**: Lease and complete inbox command
-- **Test kind**: Contract
-- **Description**: Single pending inbox row is leased and driven to completed
-- **Behavior**: `LeasePendingAsync` then terminal persist
-- **Expected outcome**: Row transitions pending to processing to completed
-- **Remarks**: Core lease plus state writer path
+Two processor instances start at the same time with batch size 10. PostgreSQL lease queries skip rows already locked by the first worker, so each worker gets a separate subset.
 
-#### `InboxStoreContractTests.LeasePendingAsync_WhenVisibleAfterInFuture_ShouldNotLeaseCommand`
+## Related Docs
 
-- **Use case**: Skip inbox lease when not yet visible
-- **Test kind**: Contract
-- **Description**: Row with future `visible_after`
-- **Behavior**: `LeasePendingAsync` before due time
-- **Expected outcome**: Empty lease batch
-- **Remarks**: Scheduling metadata honored at lease time
-
-#### `InboxStoreContractTests.LeasePendingAsync_ShouldOrderByCreatedAtAndRespectBatchSize`
-
-- **Use case**: Inbox lease ordering and batch limit
-- **Test kind**: Contract
-- **Description**: Multiple pending rows with varied `created_at`
-- **Behavior**: Lease with small batch size
-- **Expected outcome**: Oldest rows first; count limited to batch size
-- **Remarks**: FIFO ordering invariant
-
-#### `InboxStoreContractTests.LeasePendingAsync_WhenFailedAndVisibleAfterReached_ShouldLeaseAgain`
-
-- **Use case**: Re-lease failed inbox row after retry due
-- **Test kind**: Contract
-- **Description**: Failed row with past `visible_after`
-- **Behavior**: Second `LeasePendingAsync` after retry window
-- **Expected outcome**: Row leased again for retry
-- **Remarks**: Failed status remains leasable when due
-
-#### `InboxStoreContractTests.LeasePendingAsync_ShouldIncrementAttemptCountAtLeaseTime`
-
-- **Use case**: Attempt count increments at lease
-- **Test kind**: Contract
-- **Description**: Lease increments `attempt_count`
-- **Behavior**: Single lease operation
-- **Expected outcome**: `attempt_count` increased by one
-- **Remarks**: Used for max-attempt dead lettering
-
-#### `InboxStoreContractTests.LeasePendingAsync_ShouldSetLeaseExpiresAtWhenProcessing`
-
-- **Use case**: Lease sets expiry timestamp
-- **Test kind**: Contract
-- **Description**: Processing row receives `lease_expires_at`
-- **Behavior**: Lease with configured duration
-- **Expected outcome**: Non-null `lease_expires_at` on leased envelope
-- **Remarks**: `IsAvailable` guard depends on this field
-
-#### `InboxStoreContractTests.LeasePendingAsync_ShouldRoundTripTraceContext`
-
-- **Use case**: Trace context survives lease
-- **Test kind**: Contract
-- **Description**: Append with trace metadata then lease
-- **Behavior**: `LeasePendingAsync` on traced row
-- **Expected outcome**: Trace context identical on leased envelope
-- **Remarks**: JSON column round-trip
-
-#### `InboxStoreContractTests.LeasePendingAsync_WhenLeaseExpires_ShouldReclaimProcessingCommand`
-
-- **Use case**: Reclaim inbox row when lease expires
-- **Test kind**: Contract
-- **Description**: Stale processing row with expired lease
-- **Behavior**: Second worker leases after expiry
-- **Expected outcome**: Row reclaimed and leased again
-- **Remarks**: At-least-once semantics
-
-#### `InboxStoreContractTests.LeasePendingAsync_ConcurrentWorkers_ShouldLeaseDisjointCommands`
-
-- **Use case**: Concurrent inbox workers lease disjoint rows
-- **Test kind**: Contract
-- **Description**: Parallel lease from two owners
-- **Behavior**: Concurrent `LeasePendingAsync` calls
-- **Expected outcome**: No overlapping message ids between workers
-- **Remarks**: PostgreSQL uses `SKIP LOCKED`
-
-#### `OutboxStoreContractTests.LeasePendingAsync_ShouldRespectRetryVisibility`
-
-- **Use case**: Outbox lease respects retry visibility
-- **Test kind**: Contract
-- **Description**: Failed outbox row with future then past `visible_after`
-- **Behavior**: Lease before and after retry due
-- **Expected outcome**: Skipped until visible; leased when due
-- **Remarks**: Mirrors inbox retry semantics
-
-#### `OutboxStoreContractTests.LeasePendingAsync_WhenVisibleAfterInFuture_ShouldNotLeaseMessage`
-
-- **Use case**: Skip outbox lease when not yet visible
-- **Test kind**: Contract
-- **Description**: Deferred publish row
-- **Behavior**: Lease before `visible_after`
-- **Expected outcome**: Empty lease batch
-- **Remarks**: Scheduling at enqueue time
-
-#### `OutboxStoreContractTests.LeasePendingAsync_ShouldOrderByCreatedAtAndRespectBatchSize`
-
-- **Use case**: Outbox lease ordering and batch limit
-- **Test kind**: Contract
-- **Description**: Multiple pending outbox rows
-- **Behavior**: Lease with batch cap
-- **Expected outcome**: Oldest first; respects batch size
-- **Remarks**: FIFO ordering
-
-#### `OutboxStoreContractTests.LeasePendingAsync_WhenLeaseExpires_ShouldReclaimPublishingMessage`
-
-- **Use case**: Reclaim outbox row when lease expires
-- **Test kind**: Contract
-- **Description**: Stale publishing row
-- **Behavior**: Lease after `lease_expires_at`
-- **Expected outcome**: Row reclaimed for another publish attempt
-- **Remarks**: Publishing status reclaim path
-
-#### `OutboxStoreContractTests.LeasePendingAsync_ConcurrentPublishers_ShouldLeaseDisjointMessages`
-
-- **Use case**: Concurrent outbox publishers lease disjoint rows
-- **Test kind**: Contract
-- **Description**: Parallel lease from two owners
-- **Behavior**: Concurrent `LeasePendingAsync`
-- **Expected outcome**: Disjoint message sets per worker
-- **Remarks**: Production multi-instance pattern
-
-#### `PostgreSqlInboxProcessorLeaseStressTests.ProcessPendingAsync_parallel_workers_should_produce_single_terminal_state_per_message`
-
-- **Use case**: Parallel PostgreSQL inbox workers single terminal state
-- **Test kind**: Integration
-- **Description**: Multiple processor instances compete for one message
-- **Behavior**: Parallel `ProcessPendingAsync` loops
-- **Expected outcome**: Exactly one terminal outcome per message id
-- **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
-
-#### `InMemoryOutboxStoreLeaseAvailabilityTests.LeasePendingAsync_WhenPublishingWithNullLeaseExpiry_ShouldNotLeaseImmediately`
-
-- **Use case**: InMemory null lease expiry blocks immediate reclaim
-- **Test kind**: Unit
-- **Description**: Publishing row with null `lease_expires_at`
-- **Behavior**: Immediate second lease attempt
-- **Expected outcome**: Row not available for reclaim
-- **Remarks**: InMemory-specific availability guard
-
-#### `InMemoryOutboxStoreLeaseAvailabilityTests.LeasePendingAsync_WhenPublishingWithNullLeaseExpiryBecomesStale_ShouldReclaim`
-
-- **Use case**: InMemory reclaim after null lease becomes stale
-- **Test kind**: Unit
-- **Description**: Publishing row ages past implicit stale threshold
-- **Behavior**: Lease after time advance
-- **Expected outcome**: Row reclaimed
-- **Remarks**: `LiteBus.Outbox.Storage.InMemory.UnitTests`
-
-### Untested
-
-- `ILeaseRenewable` long-handler renewal paths without processor integration coverage.
-- Cross-process InMemory lease simulation (by design in-process only).
-
-### Out-of-scope
-
-- Handler execution and broker publish (processor and dispatch axes).
-- Terminal outcome persistence (state writer role).
-- Accepting new messages during lease (append role).
+- [storage.composite.processing-store](storage.composite.processing-store.md)
+- [Reliable Messaging](../../Reliable-Messaging.md)

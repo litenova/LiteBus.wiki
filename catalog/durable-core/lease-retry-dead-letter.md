@@ -5,6 +5,126 @@
 
 ## Summary
 
+Coordinate safe concurrent processing with leases, backoff retries, and dead-letter transitions for inbox and outbox envelopes.
+
+## What it does
+
+Processors lease due rows with lease owner metadata, renew active leases with heartbeat, and persist terminal outcomes conditionally. Dispatch failures schedule retries using `RetryOptions`. Exhausted attempts or hook policy failures move rows to dead letter. Operator APIs can requeue dead letters back to pending.
+
+## Public surface
+
+### Consumer contracts
+
+- **`InboxProcessorOptions` / `OutboxProcessorOptions`** inherit `ProcessorOptions` including lease and retry controls.
+- **`RetryOptions`** defines max attempts, delay strategy, jitter, and backoff behavior.
+- **`IInboxDeadLetterStore` / `IOutboxDeadLetterStore`** and manager APIs support replay.
+- **`RequeueResult`** reports requested versus requeued counts.
+
+### Invocation
+
+- `ProcessPendingAsync` performs lease, dispatch, and conditional persist.
+- Dead-letter replay uses `RequeueDeadLettersAsync` or selective `RequeueAsync(...)`.
+- Retry behavior applies automatically during processor passes.
+
+### Registration
+
+- Configure through `UseProcessorOptions(...)` on inbox and outbox builders.
+- Enable processor loops via `EnableInboxProcessor` and `EnableOutboxProcessor`.
+- Register stores that implement lease and state writer roles.
+
+### Configuration
+
+- `BatchSize`, `LeaseDuration`, `LeaseHeartbeatInterval`, `DispatcherConcurrency`, `TenantId`.
+- `RetryOptions` settings for `MaxAttempts`, initial delay, max delay, backoff mode, and jitter.
+- `HonorShutdownTokenOnPersist` controls persist cancellation behavior during shutdown.
+- `HookFailurePolicy` decides dead-letter or complete-on-hook-failure behavior.
+
+### Extension points
+
+- Custom stores control lease acquisition and conditional terminal writes.
+- Custom retry strategies can be implemented by adapting processor/store behavior in custom modules.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Messaging.Abstractions` | Shared processor and retry option types |
+| `LiteBus.Inbox` | Inbox processor lease/retry pipeline |
+| `LiteBus.Outbox` | Outbox processor lease/retry pipeline |
+| `LiteBus.Inbox.Abstractions`, `LiteBus.Outbox.Abstractions` | Dead-letter and manager contracts |
+| `LiteBus.Inbox.Storage.*`, `LiteBus.Outbox.Storage.*` | Lease and state persistence backends |
+
+## Requires
+
+- Processor enabled for the relevant axis.
+- Store role support for leasing and terminal persist.
+- Dispatcher registration for actual execution or publication.
+
+## Invariants
+
+- Lease ownership gates terminal state persistence on supported stores.
+- Expired leases are reclaimable by other workers.
+- Retry exhaustion transitions messages to dead letter.
+- Dead-letter rows are not retried until explicitly requeued.
+
+## Non-goals
+
+- Exactly-once dispatch.
+- Infinite retries without dead-letter fallback.
+- Automatic replay without operator intent.
+
+## Observability
+
+### Lease and retry metrics
+
+- `litebus.inbox.processor.leases_acquired`, `lease_lost`, `failed`, `dead_lettered`
+- `litebus.outbox.processor.leases_acquired`, `lease_lost`, `failed`, `dead_lettered`
+- `litebus.inbox.processor.persist_skipped` / `persist_failed` and outbox equivalents
+
+### Queue state metrics
+
+- `litebus.inbox.queue.depth` and `litebus.outbox.queue.depth` by status include dead-letter backlog visibility.
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Outbox](../../Outbox.md)
+- [Reliable messaging semantics](../../Reliable-Messaging-Semantics.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
+### Covered use cases
+
+- Lease heartbeat and lease-loss cancellation paths.
+- Retry scheduling and max-attempt dead-letter transitions.
+- Conditional persist behavior under competing lease owners.
+- Dead-letter requeue and replay behavior through manager and store interfaces.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Large multi-node lease contention under prolonged broker outage | Yes | Existing integration tests focus on bounded concurrency fixtures | Manual/CI-only | Medium |
+
+### Out-of-scope use cases
+
+- Infinite automatic retry policies without dead-lettering.
+# Lease, retry, and dead letter
+
+**ID:** `durable-core.lease-retry-dead-letter`  
+**Maturity:** GA
+
+## Summary
+
 Processors claim work with time-bounded leases, renew leases during long handlers, retry failures with backoff, and move exhausted messages to dead letter for operator replay.
 
 ## What it does

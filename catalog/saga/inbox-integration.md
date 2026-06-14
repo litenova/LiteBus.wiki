@@ -11,21 +11,18 @@
 
 Saga integrates as a child module of inbox configuration, preserving layer rules: saga core does not reference inbox abstractions on public surfaces; the integration package bridges builders.
 
+There is no top-level `AddSagaModule(...)` API in v6. Composition path is `AddInboxModule(inbox => inbox.EnableSaga(...))`.
+
 Optional PostgreSQL storage replaces the default store via `UsePostgreSqlSagaStorage()` (see `saga.postgresql-storage`).
 
 ## Public surface
 
-### `InboxModuleBuilder.EnableSaga`
-
-Single compose-time entry point on the inbox module builder. Registers `SagaModule` with optional `SagaModuleBuilder` callback, then `SagaInboxCommandScopeModule`. Returns the inbox builder for chaining. No top-level `IModuleRegistry` shortcut exists.
-
-### `InboxModuleBuilder.UsePostgreSqlSagaStorage`
-
-Optional follow-on call replacing default in-memory store with PostgreSQL adapter. Sets `SagaStoreRegisteredMarker` so `SagaModule` skips default store registration. See `saga.postgresql-storage`.
-
-### Transitive registrations
-
-`EnableSaga()` wires: `SagaProcessorHook` as `IProcessorEnvelopeHook`, singleton `SagaExecutionContext` as `ISagaContext`, `ISagaStateTypeRegistry`, default `InMemorySagaStore` (unless overridden), and `SagaInboxCommandScopePreHandler` via command module message registry.
+| Surface | Package | Role |
+| --- | --- | --- |
+| `InboxModuleBuilder.EnableSaga(Action<SagaModuleBuilder>?)` | `LiteBus.Saga.InboxIntegration` | Main saga registration entry point on inbox builder |
+| `InboxModuleBuilder.UsePostgreSqlSagaStorage(...)` | `LiteBus.Saga.Storage.PostgreSql` | Replaces default in-memory `ISagaStore` |
+| `SagaModule` | `LiteBus.Saga` | Registers hook, context, registry, default store |
+| `SagaInboxCommandScopeModule` | `LiteBus.Saga.InboxIntegration` | Registers command pre-handler for scope re-attach |
 
 ## Packages
 
@@ -63,9 +60,9 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 
 ## Deep docs
 
-- [Saga — Registration](../../Saga.md)
-- [Architecture — Saga orchestration](../../Architecture.md)
-- [Roadmap — Saga orchestration (implemented)](../../Roadmap.md)
+- [Architecture](../../Architecture.md)
+- [Dependency graph](../../Dependency-Graph.md)
+- [README](README.md)
 
 ## Test coverage
 
@@ -78,7 +75,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: Full `AddLiteBus` with inbox PostgreSQL storage, in-process dispatch, `EnableSaga`, and `UsePostgreSqlSagaStorage`.
 - **Behavior**: Correlated accept and processor pass.
 - **Expected outcome**: Saga instance loaded from PostgreSQL store.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_two_workflow_steps_should_advance_single_saga_instance`
 
@@ -87,7 +84,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: Shared saga test provider built via `EnableSaga` callback.
 - **Behavior**: Two correlated accepts, two processor passes.
 - **Expected outcome**: Single saga row at version 2.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_when_capture_fails_compensation_should_restore_prior_saga_state`
 
@@ -96,7 +93,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: Same `EnableSaga` provider as depth tests.
 - **Behavior**: Failure then compensation correlated commands.
 - **Expected outcome**: Saga state rolled back and compensated.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `PostgreSqlSagaOrchestrationDepthTests.ProcessPendingAsync_parallel_workers_should_preserve_single_saga_version_increment`
 
@@ -105,7 +102,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: Parallel processors against shared `EnableSaga` composition.
 - **Behavior**: Racing increment commands on one correlation.
 - **Expected outcome**: Bounded version increment; single saga row.
-- **Remarks**: `tests/LiteBus.Storage.PostgreSql.IntegrationTests`.
+- **Remarks**: `tests/LiteBus.Storage.IntegrationTests/PostgreSql/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldRegisterCoreServicesAndHostedProcessors`
 
@@ -114,7 +111,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: `AddLiteBusV6` resolves `ISagaStore` and `ISagaContext`.
 - **Behavior**: DI service resolution after module build.
 - **Expected outcome**: Saga services non-null; manifest lists processor background services.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 #### `LiteBusV6CompositionSmokeTests.AddLiteBusV6_ShouldPersistSagaStateAcrossCorrelatedCommands`
 
@@ -123,7 +120,7 @@ Uses inbox processor observability; no separate manifest entry or meter for `Ena
 - **Description**: Sample v6 host with default in-memory saga store.
 - **Behavior**: Two correlated commands processed.
 - **Expected outcome**: `Step == 2`.
-- **Remarks**: `tests/LiteBus.Composition.UnitTests`.
+- **Remarks**: `tests/LiteBus.Runtime.UnitTests/Runtime/Composition/`.
 
 ### Untested use cases
 

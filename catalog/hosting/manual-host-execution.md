@@ -5,85 +5,81 @@
 - **ID**: `hosting.manual-host-execution`
 - **Name**: Manual startup and loop execution
 - **Maturity**: GA
-- **Summary**: Run manifest startup tasks and background service loops without the generic host orchestrator.
+- **Summary**: Supports direct execution of startup tasks and background loops without running full Generic Host orchestration.
 
 ## What it does
 
-LiteBus does not require `IHost` for all test and tooling scenarios. After `AddLiteBus` builds DI, callers may:
+After composition, callers can resolve startup-task and background-service implementations directly from DI and execute them manually. This is useful for integration tests, local tooling, and targeted smoke checks.
 
-- Resolve any registered `IStartupTask` and call `RunAsync` directly for one-shot work (schema ensure, validation).
-- Resolve a manifest `IBackgroundService` (for example `InboxProcessorBackgroundService`) and call `ExecuteAsync` with a cancellation token they control.
-- Use test helpers such as `LiteBus.Testing.InboxOutboxTestHost` patterns where documented.
-
-This bypasses `LiteBusHostOrchestrator` ordering guarantees unless the caller reproduces startup-then-background sequencing manually.
+Manual mode bypasses orchestrator ordering guarantees unless callers enforce startup-before-loop sequencing.
 
 ## Public surface
 
-| Pattern | API | Role |
-| --- | --- | --- |
-| Direct startup | `serviceProvider.GetRequiredService<TStartupTask>().RunAsync(ct)` | One-shot without orchestrator |
-| Direct loop | `GetRequiredService<TBackgroundService>().ExecuteAsync(ct)` | Long-running until cancellation |
-| Orchestrator bypass | No public API | Caller owns ordering |
-| Test adapter | `BackgroundServiceHostWrapper` (internal) | Single-service `IHostedService` wrapper |
-| Test resolution | `GetHostedServiceForBackgroundService<T>()` | MS DI bridge test helper |
-| Testing package | `LiteBus.Testing` helpers | Documented inbox/outbox test host patterns |
+### Invocation
 
-Documented in [Hosted services (manual execution)](../../Hosted-services.md).
+- Resolve `IStartupTask` implementation and call `RunAsync(...)`
+- Resolve `IBackgroundService` implementation and call `ExecuteAsync(...)`
+
+### Bridge helper
+
+- `GetHostedServiceForBackgroundService<TBackgroundService>()` can produce a host adapter wrapper for one background service in Microsoft DI test flows.
 
 ## Packages
 
-- `LiteBus.Runtime.Abstractions` (contracts)
-- `LiteBus.Testing` (test host helpers where applicable)
+- `LiteBus.Runtime.Abstractions`
+- `LiteBus.Runtime.Extensions.Hosting`
+- `LiteBus.Testing` (test helpers)
 
 ## Requires
 
-- `hosting.add-lite-bus-microsoft-di` or Autofac equivalent to register services and manifest types
+- `hosting.add-lite-bus-microsoft-di` or `hosting.add-lite-bus-autofac`
 
 ## Invariants
 
-- Manual execution does not automatically run startup tasks before background loops; callers must order work explicitly when both are needed.
-- Singleton lifetime constraints still apply when resolving from root provider.
+- Manual mode does not auto-run startup tasks before loops.
+- Root DI lifetimes still apply to resolved services.
 
 ## Non-goals
 
-- Not a supported production hosting model when processors must run reliably with generic host lifecycle.
-- Does not provide a public API to invoke individual startup tasks through management HTTP endpoints.
+- Production host lifecycle replacement.
+- HTTP control plane for direct task/loop invocation.
 
 ## Observability
 
-Same logging and axis metrics as orchestrated execution once loops run. No orchestrator-level start/stop logging or dedicated manual-execution meters.
-
-Pair manual `ExecuteAsync` tests with inbox unit tests that assert `litebus.inbox.processor.loop_errors` when processors throw.
+Manual execution emits the same axis-level metrics as hosted execution once loop code runs. No dedicated manual-mode instrumentation exists.
 
 ## Test coverage
 
-### Covered
+### Covered use cases
 
-| Test method | Project |
-| --- | --- |
-| `InboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenValidateOnly_ShouldValidateWithoutEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenDisabled_ShouldNotCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxSchemaInitializer_WhenValidationEnabled_ShouldValidateAfterEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenEnabled_ShouldCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenValidateOnly_ShouldValidateWithoutEnsure` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `OutboxSchemaInitializer_WhenDisabled_ShouldNotCreateSchemaOnStartup` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `SchemaInitializer_SecondRun_ShouldRemainIdempotent` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `ExecuteAsync_when_processor_throws_should_increment_loop_errors_counter` | `LiteBus.Inbox.UnitTests` |
-| `ExecuteAsync_ShouldDeleteCompletedRowsOlderThanRetention` | `LiteBus.Inbox.UnitTests` |
+#### `ManagementEndpointPostgreSqlIntegrationTests.Health_IncludesRegisteredDiagnosticProbe`
 
-### Untested
+- **Use case**: manually composed host exposes diagnostics without extra orchestrator APIs
+- **Test kind**: Integration
+- **Description**: starts test host with PostgreSQL storage and management endpoints
+- **Behavior**: calls `/litebus/health` after composition
+- **Expected outcome**: registered probe appears with healthy status
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/AspNetCore/ManagementEndpointPostgreSqlIntegrationTests.cs`
 
-- `BackgroundServiceHostWrapper` single-service `IHostedService` adapter.
-- `LiteBus.Testing.InboxOutboxTestHost` helper patterns.
-- Explicit manual ordering: startup tasks before background loops without orchestrator.
-- Outbox processor `ExecuteAsync` direct invocation test (inbox processor covered).
+#### `ManagementEndpointPostgreSqlIntegrationTests.QueryInboxMessages_ReturnsPersistedRows`
 
-### Out-of-scope
+- **Use case**: composed host supports management reads without custom orchestrator interaction
+- **Test kind**: Integration
+- **Description**: accepts command into inbox and queries management route
+- **Behavior**: calls `/litebus/inbox/messages`
+- **Expected outcome**: persisted rows are returned
+- **Remarks**: `tests/LiteBus.Extensions.IntegrationTests/AspNetCore/ManagementEndpointPostgreSqlIntegrationTests.cs`
 
-- Supported production hosting model without `IHost` and orchestrator lifecycle.
-- Management HTTP endpoints for invoking startup tasks or loops.
-- Generic host shutdown coordination when bypassing the orchestrator.
+### Untested use cases
+
+| Gap | Priority | Notes |
+| --- | --- | --- |
+| Explicit direct invocation tests for resolved `IStartupTask.RunAsync(...)` | Medium | Current coverage is mostly through hosted integration flows. |
+| Direct invocation tests for outbox `IBackgroundService.ExecuteAsync(...)` | Medium | Inbox loop direct behavior has broader unit test coverage than outbox manual invocation. |
+
+### Out-of-scope use cases
+
+- Full production lifecycle without `IHost`.
 
 ## Deep docs
 

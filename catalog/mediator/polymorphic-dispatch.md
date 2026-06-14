@@ -1,51 +1,43 @@
-# Polymorphic dispatch
+# mediator.polymorphic-dispatch
 
-**ID**: `mediator.polymorphic-dispatch`  
-**Name**: Polymorphic dispatch  
-**Maturity**: GA  
-**Summary**: Applies one pipeline handler to a family of messages by targeting a shared base type or interface.
+- **ID**: `mediator.polymorphic-dispatch`
+- **Name**: Polymorphic dispatch
+- **Maturity**: GA
+- **Summary**: Resolves base-type and interface handlers for derived messages and prevents ambiguous descriptor selection.
 
 ## What it does
 
-Handler interfaces use contravariant message type parameters (`in TMessage`). A pre-handler, post-handler, or error-handler registered for `IAuditableCommand` runs for every concrete command implementing that interface. LiteBus links such handlers as indirect handlers on each matching message descriptor. At mediation time, indirect handlers run in the global-then-specific order defined by the handler pipeline.
+Polymorphic dispatch uses `ActualTypeOrFirstAssignableTypeMessageResolveStrategy`:
+1. Try exact type (or generic type definition for constructed generics).
+2. Otherwise pick the most-derived assignable descriptor.
+3. Throw `AmbiguousMessageResolveException` when multiple assignable descriptors share top depth.
 
-Main handlers do not use polymorphic dispatch: each concrete command, query, or event resolves to exactly one most-specific main handler. Message descriptor resolution picks exact registration first, then the most-derived assignable match; tied depth scores throw `AmbiguousMessageResolveException`.
+Pipeline stages also run indirect handlers for assignable base/interface types. This enables cross-cutting behavior on shared marker interfaces while preserving strict single-handler rules for command/query main handlers.
 
 ## Public surface
 
-### Consumer contracts
+```csharp
+public abstract record BasePolymorphicCommand : ICommand;
+public sealed record SpecializedPolymorphicCommand : BasePolymorphicCommand;
 
-- **`ICommandPreHandler<in TCommand>`**, post and error variants — command polymorphic pipeline handlers. Register against a base interface or class shared by multiple commands.
-- **`IQueryPreHandler<in TQuery>`**, post and error variants — query polymorphic pipeline.
-- **`IEventPreHandler<in TEvent>`**, post and error variants — event polymorphic pipeline.
-- **`IAsyncMessagePreHandler<in TMessage>`** (messaging) — shared contravariant contract across modules.
+public sealed class BasePolymorphicCommandHandler : ICommandHandler<BasePolymorphicCommand>
+{
+    public Task HandleAsync(BasePolymorphicCommand message, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+}
+```
 
-Main handlers (`ICommandHandler<T>`, and similar) target concrete message types only.
-
-### Invocation
-
-Indirect handlers run automatically when a concrete message assignable to the registered base type is mediated. No separate API to invoke polymorphic handlers.
-
-### Registration
-
-Register pipeline handlers against the base type or interface via `Register` or `RegisterFromAssembly`. LiteBus links them as indirect handlers on each matching message descriptor during the registration pass.
-
-### Configuration
-
-Per-call routing settings filter which indirect handlers participate (tags, predicate). No polymorphism-specific settings type.
-
-### Extension points
-
-- Shared cross-cutting behavior on marker interfaces (`IAuditableCommand`, `IPaginatedQuery`, and similar).
-- **`ActualTypeOrFirstAssignableTypeMessageResolveStrategy`** — main handler message descriptor resolution (exact type first, then most-derived assignable).
+| API | Role |
+| --- | --- |
+| `ActualTypeOrFirstAssignableTypeMessageResolveStrategy` | Descriptor resolution strategy |
+| `AmbiguousMessageResolveException` | Ambiguous polymorphic match guard |
+| Indirect handler collections on message descriptors | Base/interface pre, post, error, and main handler linkage |
 
 ## Packages
 
-| Package | Role |
-| --- | --- |
-| `LiteBus.Messaging.Abstractions` | Contravariant pipeline interfaces |
-| `LiteBus.Messaging` | Indirect handler linking, resolve strategy |
-| Semantic `*.Abstractions` packages | Module-specific handler aliases |
+- `LiteBus.Messaging`
+- `LiteBus.Messaging.Abstractions`
+- Semantic mediator packages (commands, queries, events)
 
 ## Requires
 
@@ -54,91 +46,48 @@ Per-call routing settings filter which indirect handlers participate (tags, pred
 
 ## Invariants
 
-- Polymorphic dispatch applies to pre-handlers, post-handlers, and error-handlers only, not main handlers.
-- Messages must explicitly implement the base interface or derive from the base type to participate (opt-in).
-- Handler method receives the base type; shared properties are available without casting.
-- Indirect pre-handlers run before direct pre-handlers; indirect post-handlers run after direct post-handlers.
+- Exact descriptor match wins before assignable candidates.
+- Ambiguous highest-depth assignable candidates throw instead of choosing arbitrarily.
+- Single-handler mediators still enforce one main handler after polymorphic resolution.
+- Generic message resolution normalizes by generic type definition first.
 
 ## Non-goals
 
-- Does not replace open generic handlers for universal logging or metrics that need the concrete type.
-- Does not resolve ambiguous main-handler inheritance hierarchies automatically (throws instead).
-- Does not apply to multi-parameter generic handler shapes.
+- Multiple dispatch with user-defined tie-break plugins in semantic mediators.
+- Runtime fallback to arbitrary handler when ambiguity exists.
+- Cross-process polymorphic routing.
 
 ## Observability
 
-No dedicated telemetry for indirect versus direct handler selection.
+No dedicated polymorphic resolution counters or traces exist.
 
-**What to use instead**
-
-- Logging inside indirect handlers with message type name from `message.GetType()`.
-- Test fixtures that record `ExecutedTypes` (as in command module tests) for order verification.
-
-## Deep docs
-
-- [Polymorphic Dispatch](../../Polymorphic-Dispatch.md)
-- [Open Generic Handlers](../../Open-Generic-Handlers.md) (comparison table)
-- [Handler Resolution Internals](../../Handler-Resolution-Internals.md)
+Operational alternatives:
+- Use startup tests to assert expected resolver behavior.
+- Log and fail fast on `AmbiguousMessageResolveException`.
 
 ## Test coverage
 
-### Covered use cases
+### Covered
 
-#### `PolymorphicDispatchTests.Send_SpecializedCommand_ShouldBeHandledByBaseCommandHandler`
+| Test method | Project |
+| --- | --- |
+| `Send_SpecializedCommand_ShouldBeHandledByBaseCommandHandler` | `LiteBus.Mediator.UnitTests` |
+| `Find_WhenMidTypeAndBaseTypeAreRegistered_ShouldPreferMostDerivedAssignableDescriptor` | `LiteBus.Mediator.UnitTests` |
+| `Find_WhenMultipleAssignableDescriptorsShareDepth_ShouldThrowAmbiguousMessageResolveException` | `LiteBus.Mediator.UnitTests` |
+| `Mediating_StreamQuery_WithIndirectHandler_ShouldUseBaseTypeHandler` | `LiteBus.Mediator.UnitTests` |
 
-- **Use case**: When only a base command handler is registered, a derived command routes to that handler.
-- **Test kind**: Unit
-- **Description**: Derived command type with main handler registered on base assignable type.
-- **Behavior**: Main-handler assignable-type resolution.
-- **Expected outcome**: Base handler executes for derived command.
-- **Remarks**: `tests/LiteBus.MessageModule.UnitTests`.
+### Untested
 
-#### `QueryModuleTests.Mediating_StreamQuery_WithIndirectHandler_ShouldUseBaseTypeHandler`
+- Ambiguity behavior with deeply nested generic base types across many assemblies.
+- Performance characteristics for very large assignable descriptor sets.
 
-- **Use case**: When a stream query uses an indirect handler on a base query type, the base handler participates.
-- **Test kind**: Unit
-- **Description**: Stream query with pipeline handler on base query interface.
-- **Behavior**: Indirect pipeline handler linking for queries.
-- **Expected outcome**: Base-type handler in execution trace.
-- **Remarks**: `tests/LiteBus.QueryModule.UnitTests`; pipeline polymorphism, not main handler.
+### Out-of-scope
 
-#### `MessageResolveStrategyTests.Find_WhenMultipleAssignableDescriptorsShareDepth_ShouldThrowAmbiguousMessageResolveException`
+- Automatic ambiguity conflict resolution policies.
+- Runtime descriptor ranking configuration.
 
-- **Use case**: When multiple assignable message descriptors tie on depth, resolution throws.
-- **Test kind**: Unit
-- **Description**: Registry with two assignable descriptors at same inheritance depth.
-- **Behavior**: `AmbiguousMessageResolveException` on resolve.
-- **Expected outcome**: Ambiguity fails fast.
-- **Remarks**: `tests/LiteBus.MessageModule.UnitTests`.
+## Deep docs
 
-#### `MessageResolveStrategyTests.Find_WhenMidTypeAndBaseTypeAreRegistered_ShouldPreferMostDerivedAssignableDescriptor`
-
-- **Use case**: When mid-type and base-type descriptors exist, the most derived assignable match wins.
-- **Test kind**: Unit
-- **Description**: Registry with mid-type and base-type message registrations.
-- **Behavior**: Most-derived main handler selection.
-- **Expected outcome**: Mid-type descriptor chosen over base.
-- **Remarks**: `tests/LiteBus.MessageModule.UnitTests`.
-
-#### `CommandModuleTests.Send_CreateProductCommand_ShouldGoThroughHandlersCorrectly`
-
-- **Use case**: When auditable commands run, global pre and post handlers keyed on `IAuditableCommand` participate.
-- **Test kind**: Unit
-- **Description**: `CreateProductCommand` implementing auditable interface with global handlers.
-- **Behavior**: Indirect handlers on shared interface.
-- **Expected outcome**: `GlobalCommandPreHandler` and `GlobalCommandPostHandler` in chain.
-- **Remarks**: `tests/LiteBus.CommandModule.UnitTests`; interface-based pipeline dispatch.
-
-### Untested use cases
-
-| Use case | Supported? | Gap | Suggested test kind | Priority |
-| --- | --- | --- | --- | --- |
-| When a polymorphic error-handler is registered on a base interface, it runs for implementing command types | Yes | Error-handler indirect path implied by command error tests; base-interface error handler not isolated | Unit | Low |
-| When a pagination family implements `IPaginatedQuery`, one pre-handler validates all members | Yes | Scenario from old catalog; no `IPaginatedQuery` fixture test | Unit | Medium |
-| When indirect pre-handlers run before direct pre-handlers for events, order is preserved | Yes | Command and query fixtures cover ordering; event indirect ordering not dedicated | Unit | Low |
-
-### Out-of-scope use cases
-
-- Polymorphic dispatch applies to pipeline handlers only, not main handlers (exactly one concrete main per command or query).
-- Does not resolve ambiguous main-handler inheritance hierarchies automatically (throws instead).
-- Does not support multi-parameter generic handler shapes for polymorphic pipeline registration.
+- [Polymorphic dispatch](../../Polymorphic-Dispatch.md)
+- [The handler pipeline](../../The-Handler-Pipeline.md)
+- [Generic messages and handlers](../../Generic-Messages-and-Handlers.md)

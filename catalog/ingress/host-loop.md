@@ -5,7 +5,7 @@
 - **Maturity**: GA
 - **Summary**: Controls whether the ingress consumer runs as manifest background work and how it restarts after faults.
 
-## What it does
+## Purpose and scope
 
 Ingress modules register `TransportInboxIngressConsumer` through `IModuleConfiguration.RegisterBackgroundService` when the module builder leaves `EnableIngressConsumer` true (default). `TransportInboxIngressHostOptions` controls runtime behavior:
 
@@ -15,6 +15,22 @@ Ingress modules register `TransportInboxIngressConsumer` through `IModuleConfigu
 | `RetryPollInterval` | 5 seconds | Delay before restarting after transport faults |
 
 Module builders expose `DisableIngressConsumer()` to register handler services without starting the subscription loop (custom consume paths or tests). Kafka builder also exposes `ConfigureHost(Action<TransportInboxIngressHostOptions>)`.
+
+## Lifecycle flow
+
+```mermaid
+flowchart TD
+  R[Module registration] --> M{Ingress consumer enabled?}
+  M -- yes --> B[Manifest registers TransportInboxIngressConsumer]
+  M -- no --> H[Handler only registration]
+  B --> S[Host starts background service]
+  S --> C[Consumer subscribe loop]
+  C --> F{Fault in loop?}
+  F -- yes --> D[Log EventId 3002]
+  D --> P[Delay RetryPollInterval]
+  P --> C
+  F -- no --> C
+```
 
 ## Public surface
 
@@ -42,6 +58,19 @@ Module builders expose `DisableIngressConsumer()` to register handler services w
 - Background services start after startup tasks complete (host orchestrator ordering).
 - Disabling the consumer still registers `TransportInboxIngressHandler` for manual accept scenarios.
 - Ingress does not register `IHostedService` directly; it uses manifest indirection.
+- Retry behavior is infinite until cancellation, with delay controlled by `RetryPollInterval`.
+
+## Broker parity
+
+| Broker adapter | `DisableIngressConsumer()` | Host options customization |
+| --- | --- | --- |
+| AMQP | yes | `HostOptions` property |
+| Kafka | yes | `ConfigureHost(...)` API |
+| AWS SQS | yes | `HostOptions` property |
+| Azure Service Bus | yes | `HostOptions` property |
+| InMemory | yes | `HostOptions` property |
+
+All adapters register the same `TransportInboxIngressConsumer` type when enabled.
 
 ## Non-goals
 
@@ -64,9 +93,9 @@ No host-loop-specific metrics. Background services start after startup tasks com
 
 | Test method | Project |
 | --- | --- |
-| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.IntegrationTests (`PostgreSql/`)` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Durable.IntegrationTests` (`Registration/`) |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
 
 End-to-end tests assert `TransportInboxIngressConsumer` on the host manifest when the consumer is enabled (`PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`).
 
@@ -76,6 +105,7 @@ End-to-end tests assert `TransportInboxIngressConsumer` on the host manifest whe
 - `TransportInboxIngressHostOptions.Enabled = false` at registration time.
 - `KafkaInboxIngressModuleBuilder.ConfigureHost` host tuning.
 - Kafka ingress host start/stop without hanging under rapid broker recycle.
+- Explicit restart timing assertions for SQS and Service Bus adapters.
 
 ### Out-of-scope
 

@@ -1,80 +1,89 @@
-# transport.envelope-header-mapping
-
-- **ID**: `transport.envelope-header-mapping`
-- **Name**: Envelope-to-header mapping
-- **Maturity**: GA
-- **Summary**: Maps transport-neutral durable envelope metadata into canonical application headers at publish time.
-
-## What it does
-
-`TransportEnvelopeHeaderMapper.BuildHeaders` accepts a `TransportEnvelopeHeaderSource` record (message id, contract name and version, correlation, causation, tenant, trace context, idempotency key, visible-after timestamp) and produces the header dictionary passed to `TransportPublishRequest`. Optional fields are omitted when absent.
-
-Dispatch adapters (`TransportInboxDispatcher`, `TransportOutboxDispatcher`) call this mapper; ingress adapters read headers back through `TransportHeaderValues` and ingress-specific mapping. The mapper lives in `LiteBus.Transport` so both inbox and outbox dispatch share one translation path.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `TransportEnvelopeHeaderMapper.BuildHeaders(TransportEnvelopeHeaderSource)` | Build canonical header dictionary |
-| `TransportEnvelopeHeaderSource` | Internal projection input from dispatch (message id, contract, trace, tenant, scheduling) |
-
-Mapped headers use `TransportHeaders` constants (see `transport.canonical-headers`).
-
-## Packages
-
-- `LiteBus.Transport` (mapper)
-- `LiteBus.Transport.Abstractions` (header names consumed by mapper)
-
-## Requires
-
-- `transport.canonical-headers`
-- Used by dispatch axis (`dispatch.transport-core`); not invoked by raw publish hosts unless they call the mapper explicitly.
-
-## Invariants
-
-- Message id is formatted as `"D"` GUID string in `litebus-message-id`.
-- Contract version is always written; contract name is required on the source.
-- Visible-after uses ISO 8601 round-trip (`"O"`) format when present.
-
-## Non-goals
-
-- Reverse mapping from headers to inbox accept items (ingress axis owns ingress-side mapping).
-- Header validation beyond presence checks at ingress.
-- Custom header namespaces per tenant without extending dispatch.
-
-## Observability
-
-- Mapped trace context enables downstream trace continuation when ingress accepts the message.
-- Mapped message id and correlation id flow to `transport.publish` span tags when dispatch publishes.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Transport.UnitTests` |
-| `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Composition.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Composition.UnitTests` |
-
-### Untested
-
-- Partial `TransportEnvelopeHeaderSource` (only required fields) header omission assertions in unit tests beyond the all-fields case.
-- Tenant id and idempotency key round-trip per broker in dedicated mapper tests.
-
-### Out-of-scope
-
-- Reverse mapping from headers to inbox accept items.
-- Header validation beyond presence checks at ingress.
-- Custom header namespaces per tenant without extending dispatch.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (Dispatch tracing, transport headers)
-- [Amqp-Transport.md](../../Amqp-Transport.md) (Wire headers)
+# transport.envelope-header-mapping
+
+- **ID**: `transport.envelope-header-mapping`
+- **Name**: Envelope to header mapping
+- **Maturity**: GA
+- **Summary**: Single mapper that converts durable envelope metadata to canonical transport headers for publish operations.
+
+## What it does
+
+`TransportEnvelopeHeaderMapper.BuildHeaders(TransportEnvelopeHeaderSource)` is the shared outbound mapping point used by inbox and outbox dispatch adapters. It writes required identity headers and adds optional metadata headers only when values are present.
+
+Ingress adapters perform reverse mapping with `TransportHeaderValues` and ingress-side guards. This page covers outbound mapping only.
+
+## Public surface
+
+| API | Role |
+| --- | --- |
+| `TransportEnvelopeHeaderMapper.BuildHeaders(TransportEnvelopeHeaderSource)` | Build canonical outbound header dictionary |
+| `TransportEnvelopeHeaderSource` | Input model carrying envelope metadata for mapping |
+
+### Source-to-header mapping table
+
+| Source field | Header constant | Header name | Wire type | Rule |
+| --- | --- | --- | --- | --- |
+| `MessageId` (`Guid`) | `TransportHeaders.MessageId` | `litebus-message-id` | string | Always written as `Guid.ToString("D")` |
+| `ContractName` (`string`) | `TransportHeaders.ContractName` | `litebus-contract-name` | string | Always written |
+| `ContractVersion` (`int`) | `TransportHeaders.ContractVersion` | `litebus-contract-version` | number | Always written |
+| `CorrelationId` (`string?`) | `TransportHeaders.CorrelationId` | `correlation-id` | string | Written only when not null or whitespace |
+| `CausationId` (`string?`) | `TransportHeaders.CausationId` | `causation-id` | string | Written only when not null or whitespace |
+| `TenantId` (`string?`) | `TransportHeaders.TenantId` | `tenant-id` | string | Written only when not null or whitespace |
+| `TraceContext` (`string?`) | `TransportHeaders.TraceContext` | `litebus-trace-context` | string | Written only when not null or whitespace |
+| `IdempotencyKey` (`string?`) | `TransportHeaders.IdempotencyKey` | `litebus-idempotency-key` | string | Written only when not null or whitespace |
+| `VisibleAfter` (`DateTimeOffset?`) | `TransportHeaders.VisibleAfter` | `litebus-visible-after` | string | Written only when set; format `O` with invariant culture |
+
+## Packages
+
+- `LiteBus.Transport`
+- `LiteBus.Transport.Abstractions` (header constants and types)
+
+## Requires
+
+- `transport.canonical-headers`
+- Used by dispatch axis components that publish durable envelopes
+
+## Invariants
+
+- Required headers (`message-id`, `contract-name`, `contract-version`) are always written.
+- Optional headers are omitted instead of written with null values.
+- `VisibleAfter` uses ISO-8601 round-trip format (`"O"`).
+
+## Non-goals
+
+- Reverse mapping from headers into ingress accept items.
+- Contract validation beyond presence checks in ingress.
+- Custom per-tenant header namespaces.
+
+## Observability
+
+- Mapped message and correlation values flow into `transport.publish` span tags through adapter mapping.
+- `litebus-trace-context` preserves distributed trace context payload for ingress-side continuation.
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `BuildHeaders_ShouldMapAllMetadataFields` | `LiteBus.Transport.UnitTests` |
+| `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/Kafka/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AwsSqs/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AzureServiceBus/`) |
+
+### Untested
+
+- Minimal-source mapping test that asserts omitted optional headers explicitly.
+- Round-trip assertions for tenant and idempotency headers across each broker adapter.
+
+### Out-of-scope
+
+- Ingress-side header interpretation and validation policy.
+- Envelope body serialization.
+
+## Deep docs
+
+- [canonical-headers.md](canonical-headers.md)
+- [Architecture.md](../../Architecture.md)
+- [dispatch.transport-envelope-mapping](../dispatch/transport-envelope-mapping.md)

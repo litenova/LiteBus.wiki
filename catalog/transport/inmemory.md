@@ -1,100 +1,91 @@
-# transport.inmemory
-
-- **ID**: `transport.inmemory`
-- **Name**: In-memory transport
-- **Maturity**: GA
-- **Summary**: Channel-based in-process broker for tests and local demos through `LiteBus.Transport.InMemory`.
-
-## What it does
-
-`InMemoryTransportModule` registers a singleton `InMemoryTransportBroker` shared by `InMemoryPublisher` and `InMemoryConsumer`. Published messages enqueue to named destinations in memory; consumers receive deliveries on the same process with the same manual ack model as external brokers. No network or SDK dependencies.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `InMemoryTransportModule` | DI registration |
-| `InMemoryPublisher.PublishAsync` | Enqueue to destination |
-| `InMemoryConsumer.StartAsync` | Drain loop for a destination |
-| `InMemoryTransportBroker` | Shared queue registry |
-| `InMemoryDestinationEndpoint` | Per-destination channel |
-| `InMemoryPendingDelivery` | In-flight delivery state |
-| `LiteBusInMemoryTelemetry.MeterName` | Reserved meter identity (`LiteBus.Transport.InMemory`) |
-
-## Packages
-
-| Package | Role |
-| --- | --- |
-| `LiteBus.Transport.InMemory` | Core adapter |
-
-## Requires
-
-- `transport.publish-consume-contracts`
-- `transport.single-broker-registration`
-
-## Invariants
-
-- One transport module per process.
-- Same header mapping and ack contracts as broker adapters so dispatch and ingress tests mirror production semantics.
-- Broker state is process-local; not durable across restarts.
-
-## Non-goals
-
-- Cross-process or cross-machine messaging
-- Persistence or replay after host shutdown
-- Production broker replacement
-
-## Observability
-
-### Tracing
-
-- `transport.publish` and `transport.consume` activities when OpenTelemetry transport instrumentation is enabled.
-
-### Circuit breaker metrics
-
-| Item | Value |
-| --- | --- |
-| Meter | `LiteBus.Transport` |
-| Broker tag | `litebus.transport.broker="inmemory"` |
-| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
-| Breaker | Standalone `TransportCircuitBreaker` registered by module |
-
-### Reserved meter
-
-`LiteBusInMemoryTelemetry.MeterName` is a placeholder for future in-memory-specific instruments.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `PublishAndConsume_ShouldDeliverMessageToConsumer` | `LiteBus.Transport.InMemory.UnitTests` |
-| `ReturnToQueue_ShouldRedeliverMessage` | `LiteBus.Transport.InMemory.UnitTests` |
-| `HandlerThrow_ShouldRequeueMessageByDefault` | `LiteBus.Transport.InMemory.UnitTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
-
-### Untested
-
-- InMemory circuit breaker opening after repeated publish failures.
-- Circuit breaker gauge export with `litebus.transport.broker="inmemory"`.
-
-### Out-of-scope
-
-- Cross-process or cross-machine messaging.
-- Persistence or replay after host shutdown.
-- Production broker replacement.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (Transport Platform)
-- [Integration-Tests.md](../../Integration-Tests.md)
+# transport.inmemory
+
+- **ID**: `transport.inmemory`
+- **Name**: In-memory transport
+- **Maturity**: GA
+- **Summary**: In-process channel broker used for fast tests and local workflows while preserving transport contracts.
+
+## What it does
+
+`InMemoryTransportModule` registers `InMemoryTransportBroker`, `InMemoryPublisher`, and `InMemoryConsumer`. Messages are queued by destination inside process memory and delivered through the same `TransportMessage` contract used by external brokers.
+
+Ack behavior is explicit. `AcceptAsync` is a no-op, `DiscardAsync` drops delivery, and `ReturnToQueueAsync` re-enqueues with `Redelivered = true`.
+
+## Public surface
+
+| API | Role |
+| --- | --- |
+| `InMemoryTransportModule` | Registers in-memory transport services |
+| `InMemoryTransportBroker` | Queue registry keyed by destination |
+| `InMemoryPublisher.PublishAsync` | Enqueue publish request body and headers |
+| `InMemoryConsumer.StartAsync` | Dequeue and invoke handler loop |
+| `InMemoryDestinationEndpoint` | Destination queue and synchronization |
+| `InMemoryPendingDelivery` | Delivery snapshot with redelivery bit |
+| `LiteBusInMemoryTelemetry.MeterName` | Reserved in-memory adapter meter |
+
+## Packages
+
+- `LiteBus.Transport.InMemory`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- `transport.manual-acknowledgement`
+- `transport.single-broker-registration`
+
+## Invariants
+
+- Transport is process-local and not durable.
+- Redelivery requires explicit `ReturnToQueueAsync` or exception path through invoker behavior.
+- Shared transport metrics are tagged `inmemory`.
+
+## Non-goals
+
+- Cross-process messaging.
+- Durability and replay across restart.
+- Replacing external brokers for production workloads.
+
+## Observability
+
+### Metrics
+
+| Item | Value |
+| --- | --- |
+| Shared meter | `LiteBus.Transport` |
+| Broker tag | `litebus.transport.broker="inmemory"` |
+| Shared gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
+| Reserved adapter meter | `LiteBus.Transport.InMemory` |
+| OpenTelemetry registration | `AddLiteBusTransportMetrics()` |
+
+### Tracing
+
+- Activity source `LiteBus.Transport`
+- Spans `transport.publish` and `transport.consume`
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `PublishAndConsume_ShouldDeliverMessageToConsumer` | `LiteBus.Transport.UnitTests` (`InMemory/`) |
+| `ReturnToQueue_ShouldRedeliverMessage` | `LiteBus.Transport.UnitTests` (`InMemory/`) |
+| `HandlerThrow_ShouldRequeueMessageByDefault` | `LiteBus.Transport.UnitTests` (`InMemory/`) |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/InMemory/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/InMemory/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`) |
+
+### Untested
+
+- Gauge export assertions with broker tag `inmemory`.
+- Circuit-breaker-open behavior in a forced-failure in-memory path.
+
+### Out-of-scope
+
+- Cross-process transport behavior.
+- Persistence and restart recovery.
+
+## Deep docs
+
+- [Architecture.md](../../Architecture.md)
+- [Integration-Tests.md](../../Integration-Tests.md)

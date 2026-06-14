@@ -107,6 +107,25 @@ public class ProductsController : ControllerBase
 
 Returning the `IAsyncEnumerable<T>` straight from the action lets ASP.NET Core serialize each item as it arrives, so the controller never holds the whole result set.
 
+## Routing and filtering
+
+Queries support the same tag and predicate routing as commands and events. Pass `QueryMediationSettings` with a `QueryRoutingSettings` instance:
+
+```csharp
+var settings = new QueryMediationSettings
+{
+    Routing = new QueryRoutingSettings
+    {
+        Tags = ["Admin"],
+        HandlerPredicate = d => d.HandlerType.Namespace?.StartsWith("MyApp.Admin") == true
+    }
+};
+
+var result = await _queryMediator.QueryAsync(new GetUserQuery(userId), settings);
+```
+
+Single-tag sugar: `await _queryMediator.QueryAsync(query, "Admin");`. See [Handler filtering](Handler-Filtering.md).
+
 ## The query pipeline
 
 A query runs through the same stages as a command: pre-handlers, the single main handler, post-handlers, and error-handlers on failure. The interfaces are `IQueryPreHandler<TQuery>`, `IQueryPostHandler<TQuery, TResult>`, and `IQueryErrorHandler<TQuery>`, with the same method shapes as their command equivalents.

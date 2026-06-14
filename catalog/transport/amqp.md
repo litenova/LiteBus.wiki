@@ -1,115 +1,135 @@
-# transport.amqp
-
-- **ID**: `transport.amqp`
-- **Name**: AMQP transport
-- **Maturity**: GA
-- **Summary**: RabbitMQ and LavinMQ publish and consume through `LiteBus.Transport.Amqp`.
-
-## What it does
-
-`AmqpTransportModule` registers `IMessageTransport` (`AmqpPublisher`) and `IMessageConsumer` (`AmqpConsumer`) backed by RabbitMQ.Client. `AmqpConnectionManager` owns connection lifecycle with optional circuit breaker protection. Publish maps `TransportPublishRequest.Destination` to an exchange and `Route` to a routing key. Consume declares or binds queues per `TransportConsumerOptions`.
-
-Dispatch and ingress axes register this module indirectly through `UseAmqpDispatch` and `UseAmqpIngress`. Applications can also register it explicitly when building custom transport hosts.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `AmqpTransportModule` | DI registration |
-| `AmqpConnectionOptions` | Host, vhost, credentials, SSL, circuit breaker settings |
-| `AmqpCircuitBreakerOptions` | Failure threshold and break duration on connection options |
-| `IAmqpConnectionManager` / `AmqpConnectionManager` | Connection and channel lifecycle |
-| `AmqpPublisher.PublishAsync` | Outbound publish |
-| `AmqpConsumer.StartAsync` | Long-running consume loop |
-| `AmqpConsumerAckPolicy` | Ack, nack, and requeue behavior |
-| `AmqpConnectivityDiagnosticCheck` | Broker connectivity probe |
-| `AmqpReceivedMessage` | Native delivery projection |
-| `AmqpTransportConfigurationException` | Configuration errors |
-
-## Packages
-
-| Package | Role |
-| --- | --- |
-| `LiteBus.Transport.Amqp` | Core adapter |
-| `LiteBus.Transport.Amqp.Extensions.OpenTelemetry` | `AddLiteBusAmqpMetrics()` |
-
-## Requires
-
-- `transport.publish-consume-contracts`
-- `transport.single-broker-registration`
-- RabbitMQ-compatible broker reachable at runtime
-
-## Invariants
-
-- Only one transport module per process; second registration throws at compose time.
-- Handlers must complete manual ack (`AcceptAsync`, `DiscardAsync`, `ReturnToQueueAsync`) before returning.
-- Persistent delivery mode is used for durable dispatch paths when configured on publish requests.
-
-## Non-goals
-
-- Federation across multiple brokers in one module
-- Automatic queue topology provisioning for production (declare flags exist for dev and test)
-- Message acceptance into inbox storage (ingress axis)
-
-## Observability
-
-### Tracing
-
-- `transport.publish` and `transport.consume` activities on `LiteBus.Transport` source (`transport.tracing`).
-
-### Circuit breaker metrics
-
-| Item | Value |
-| --- | --- |
-| Meter | `LiteBus.Transport` |
-| Broker tag | `litebus.transport.broker="amqp"` |
-| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
-| Registration | `TransportMetricsRegistration.RegisterIfNeeded(configuration, "amqp")` |
-| OTel hook | `AddLiteBusAmqpMetrics()` or `AddLiteBusTransportMetrics()` |
-
-Breaker protects `AmqpConnectionManager` publish and connection-open paths. Internal counters `failure_recorded` and `opened` increment on the same meter (see `transport.metrics`).
-
-### Diagnostics
-
-- `AmqpConnectivityDiagnosticCheck` registered on host manifest for broker reachability.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `PublishAsync_ThenConsume_AcknowledgesMessage` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ConsumeAsync_NackWithRequeue_RedeliversMessage` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `StopAsync_AfterStart_PreventsFurtherDeliveries` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAsync_WhenCancelled_ThrowsOperationCanceledException` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `StartAsync_WhenAlreadyStarted_ThrowsLiteBusConfigurationException` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `GetConnectionAsync_WithUnreachableBroker_Throws` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `PublishAsync_AfterConnectionClosed_RecreatesPublishChannel` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `GetConnectionAsync_AfterConnectionClosed_RecreatesWorkingConnection` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ShouldNack_when_shutdownCanceled_ShouldReturnFalse` | `LiteBus.Transport.Amqp.UnitTests` |
-| `ShouldNack_when_handlerFails_ShouldReturnTrue` | `LiteBus.Transport.Amqp.UnitTests` |
-| `RecordFailure_until_threshold_ShouldOpenCircuitAndExposeFailureCount` | `LiteBus.Transport.Amqp.UnitTests` |
-| `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.Amqp.UnitTests` |
-| `AmqpTransportConfigurationException_exposes_message` | `LiteBus.Transport.Amqp.UnitTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-
-RabbitMQ and LavinMQ fixture classes inherit the shared `AmqpTransportIntegrationTests` methods above.
-
-### Untested
-
-- `AmqpConnectivityDiagnosticCheck` probe success and failure on host manifest.
-- Circuit breaker gauge export with `litebus.transport.broker="amqp"` in OpenTelemetry.
-- LavinMQ-specific failure modes beyond the shared integration base class.
-
-### Out-of-scope
-
-- Federation across multiple brokers in one module.
-- Automatic queue topology provisioning for production.
-- Message acceptance into inbox storage (ingress axis).
-
-## Deep docs
-
-- [Amqp-Transport.md](../../Amqp-Transport.md)
-- [Architecture.md](../../Architecture.md) (Transport Platform)
+# transport.amqp
+
+- **ID**: `transport.amqp`
+- **Name**: AMQP transport
+- **Maturity**: GA
+- **Summary**: RabbitMQ and LavinMQ adapter that implements `IMessageTransport` and `IMessageConsumer` with explicit manual acknowledgement semantics.
+
+## What it does
+
+`AmqpTransportModule` composes `AmqpPublisher`, `AmqpConsumer`, and `AmqpConnectionManager` on top of `RabbitMQ.Client`. Publish uses exchange (`Destination`) plus routing key (`Route`). Consume binds to queue settings from `TransportConsumerOptions` and projects each delivery into `TransportMessage`.
+
+AMQP registration includes a transport connectivity diagnostic check and shared transport circuit-breaker metrics tagged with broker value `amqp`.
+
+## Public surface
+
+### Registration and runtime types
+
+| API | Role |
+| --- | --- |
+| `AmqpTransportModule` | Registers AMQP transport services |
+| `IAmqpConnectionManager`, `AmqpConnectionManager` | Connection and channel lifecycle |
+| `AmqpPublisher.PublishAsync` | Publish message to exchange and route |
+| `AmqpConsumer.StartAsync` | Start queue consume loop |
+| `IAmqpPublisher`, `IAmqpConsumer` | AMQP-specific adapter contracts |
+| `AmqpConnectivityDiagnosticCheck` | Host manifest connectivity probe |
+| `AmqpTransportConfigurationException` | Invalid AMQP configuration error |
+
+### Options
+
+| Type | Property | Default | Purpose |
+| --- | --- | --- | --- |
+| `AmqpConnectionOptions` | `Uri` | `null` | Full URI override for host and credential fields |
+| `AmqpConnectionOptions` | `HostName` | `localhost` | Broker host |
+| `AmqpConnectionOptions` | `Port` | `5672` | Broker port |
+| `AmqpConnectionOptions` | `VirtualHost` | `/` | AMQP vhost |
+| `AmqpConnectionOptions` | `UserName` | `guest` | Username |
+| `AmqpConnectionOptions` | `Password` | `guest` | Password |
+| `AmqpConnectionOptions` | `ClientProvidedName` | `null` | Connection name visible in broker UI |
+| `AmqpConnectionOptions` | `AutomaticRecoveryEnabled` | `true` | Client recovery toggle |
+| `AmqpConnectionOptions` | `NetworkRecoveryInterval` | `5s` | Reconnect interval |
+| `AmqpConnectionOptions` | `CircuitBreaker` | `new()` | AMQP breaker threshold and duration |
+| `AmqpConsumerOptions` | `QueueName` | required | Queue to consume |
+| `AmqpConsumerOptions` | `PrefetchCount` | `1` | Unacked delivery window |
+| `AmqpConsumerOptions` | `Exclusive` | `false` | Exclusive consumer |
+| `AmqpConsumerOptions` | `ConsumerTag` | `null` | Explicit consumer tag |
+| `AmqpConsumerOptions` | `DeclareQueue` | `true` | Declare queue before consume |
+| `AmqpConsumerOptions` | `DurableQueue` | `true` | Durable queue declaration |
+| `AmqpConsumerOptions` | `QueueArguments` | `null` | Queue declaration arguments |
+
+### Ack mapping
+
+| Transport call | AMQP action |
+| --- | --- |
+| `AcceptAsync` | `basic.ack` |
+| `DiscardAsync` | `basic.nack` with `requeue=false` |
+| `ReturnToQueueAsync` | `basic.nack` with `requeue=true` |
+
+## Packages
+
+- `LiteBus.Transport.Amqp`
+- `LiteBus.Transport.Amqp.Extensions.OpenTelemetry`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- `transport.manual-acknowledgement`
+- `transport.single-broker-registration`
+
+## Invariants
+
+- AMQP is exclusive per process; second transport module registration throws `TransportAlreadyRegisteredException`.
+- `TransportMessage` ack delegates map directly to `basic.ack` and `basic.nack`.
+- Circuit breaker and metrics register once per module configuration using broker tag `amqp`.
+
+## Non-goals
+
+- Running multiple broker adapters in one process.
+- Owning production exchange and queue topology outside declared consumer queue settings.
+- Inbox acceptance, durable idempotency, or processor retries.
+
+## Observability
+
+### Metrics
+
+| Item | Value |
+| --- | --- |
+| Meter | `LiteBus.Transport` |
+| Broker tag | `litebus.transport.broker="amqp"` |
+| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
+| OpenTelemetry registration | `AddLiteBusTransportMetrics()` or `AddLiteBusAmqpMetrics()` |
+
+### Tracing
+
+- Activity source: `LiteBus.Transport`
+- Publish span: `transport.publish`
+- Consume span: `transport.consume`
+
+### Diagnostics
+
+- Diagnostic check id: `transport.amqp.connectivity`
+- Type: `AmqpConnectivityDiagnosticCheck`
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `PublishAsync_ThenConsume_AcknowledgesMessage` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `ConsumeAsync_NackWithRequeue_RedeliversMessage` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `PublishAsync_AfterConnectionClosed_RecreatesPublishChannel` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `GetConnectionAsync_AfterConnectionClosed_RecreatesWorkingConnection` | `LiteBus.Transport.IntegrationTests` (`Amqp/`) |
+| `ShouldNack_when_handlerFails_ShouldReturnTrue` | `LiteBus.Transport.UnitTests` (`Amqp/`) |
+| `RecordFailure_until_threshold_ShouldOpenCircuitAndExposeFailureCount` | `LiteBus.Transport.UnitTests` (`Amqp/`) |
+| `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.UnitTests` (`Amqp/`) |
+| `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+| `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/Amqp/`) |
+
+### Untested
+
+- `AmqpConnectivityDiagnosticCheck` behavior in host manifest tests.
+- Exported gauge samples that assert broker tag `amqp`.
+- Channel-close timing window where handler finishes while channel is closing.
+
+### Out-of-scope
+
+- Multi-broker failover.
+- Production topology automation beyond queue declaration flags.
+
+## Deep docs
+
+- [Amqp-Transport.md](../../Amqp-Transport.md)
+- [Architecture.md](../../Architecture.md)
+- [circuit-breaker.md](circuit-breaker.md)

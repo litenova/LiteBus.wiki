@@ -1,101 +1,112 @@
-# transport.azure-service-bus
-
-- **ID**: `transport.azure-service-bus`
-- **Name**: Azure Service Bus transport
-- **Maturity**: Beta
-- **Summary**: Azure Service Bus publish and peek-lock consume through `LiteBus.Transport.AzureServiceBus`.
-
-## What it does
-
-`AzureServiceBusTransportModule` registers `AzureServiceBusPublisher` and `AzureServiceBusConsumer` against a namespace connection string. `Destination` maps to queue or topic name (adapter resolves send target). Consume uses peek-lock; handler ack completes or abandons the message per `TransportConsumerAckHandlers`.
-
-Validated in CI with the official Service Bus emulator; production namespaces require application soak testing.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `AzureServiceBusTransportModule` | DI registration |
-| `AzureServiceBusTransportOptions` | Connection string, consumer retry intervals |
-| `AzureServiceBusPublisher.PublishAsync` | Send messages |
-| `AzureServiceBusConsumer.StartAsync` | Processor receive loop |
-| `AzureServiceBusMessageMapper` | Application properties and body mapping |
-| `LiteBusTransportAzureServiceBusTelemetry.MeterName` | Reserved meter identity (`LiteBus.Transport.AzureServiceBus`) |
-
-## Packages
-
-| Package | Role |
-| --- | --- |
-| `LiteBus.Transport.AzureServiceBus` | Core adapter |
-
-## Requires
-
-- `transport.publish-consume-contracts`
-- `transport.single-broker-registration`
-- Service Bus namespace or emulator connection string
-
-## Invariants
-
-- One transport module per process.
-- Manual settlement: complete on `AcceptAsync`, abandon on `ReturnToQueueAsync`, dead-letter path on `DiscardAsync` when configured.
-- Canonical LiteBus headers map to application properties.
-
-## Non-goals
-
-- Azure Event Hubs (different SDK surface)
-- Automatic entity creation in production subscriptions (application or IaC owned)
-- Cross-region disaster recovery routing
-
-## Observability
-
-### Tracing
-
-- `transport.publish` and `transport.consume` activities on `LiteBus.Transport` source.
-
-### Circuit breaker metrics
-
-| Item | Value |
-| --- | --- |
-| Meter | `LiteBus.Transport` |
-| Broker tag | `litebus.transport.broker="azure_service_bus"` |
-| Gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
-| Registration | `TransportMetricsRegistration.RegisterIfNeeded(configuration, "azure_service_bus")` |
-
-### Reserved meter
-
-`LiteBusTransportAzureServiceBusTelemetry.MeterName` is a placeholder for future Service Bus-specific instruments beyond the shared circuit breaker gauges.
-
-## Test coverage
-
-### Covered
-
-| Test method | Project |
-| --- | --- |
-| `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
-| `Constructor_ShouldRejectEmptyConnectionString` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
-
-### Untested
-
-- Raw `AzureServiceBusPublisher` / `AzureServiceBusConsumer` without durable dispatch or ingress wrapper.
-- Circuit breaker open blocking publish on Service Bus dispatch path.
-- Circuit breaker gauge export with `litebus.transport.broker="azure_service_bus"`.
-
-### Out-of-scope
-
-- Azure Event Hubs.
-- Automatic entity creation in production subscriptions.
-- Cross-region disaster recovery routing.
-
-## Deep docs
-
-- [Azure-Service-Bus-Transport.md](../../Azure-Service-Bus-Transport.md)
-- [Architecture.md](../../Architecture.md) (Transport Platform)
+# transport.azure-service-bus
+
+- **ID**: `transport.azure-service-bus`
+- **Name**: Azure Service Bus transport
+- **Maturity**: Beta
+- **Summary**: Azure Service Bus adapter with explicit message settlement and canonical property mapping.
+
+## What it does
+
+`AzureServiceBusTransportModule` registers `AzureServiceBusPublisher` and `AzureServiceBusConsumer` using `Azure.Messaging.ServiceBus`. Publish maps `Destination` to queue or topic and maps `Route` to `Subject`. Consume uses peek-lock with `AutoCompleteMessages = false` and explicit settlement delegates.
+
+Beta tier note: adapter behavior is validated in durable integration tests, with optional live-connection coverage kept separate from emulator coverage.
+
+## Public surface
+
+### Registration and runtime types
+
+| API | Role |
+| --- | --- |
+| `AzureServiceBusTransportModule` | Registers Service Bus transport services |
+| `AzureServiceBusPublisher.PublishAsync` | Sends broker message |
+| `AzureServiceBusConsumer.StartAsync` | Runs processor consume loop |
+| `AzureServiceBusMessageMapper` | Maps transport request and application properties |
+| `LiteBusTransportAzureServiceBusTelemetry.MeterName` | Reserved Service Bus meter name |
+
+### Options
+
+| Property | Default | Purpose |
+| --- | --- | --- |
+| `ConnectionString` | required | Service Bus connection |
+| `ClientId` | `null` | Service Bus client identifier |
+| `ConsumerErrorRetryInterval` | `5s` | Base restart delay after processor errors |
+| `ConsumerErrorRetryMaxInterval` | `1m` | Max restart delay |
+
+### Ack mapping
+
+| Transport call | Service Bus action |
+| --- | --- |
+| `AcceptAsync` | `CompleteMessageAsync` |
+| `DiscardAsync` | `DeadLetterMessageAsync` |
+| `ReturnToQueueAsync` | `AbandonMessageAsync` |
+
+## Packages
+
+- `LiteBus.Transport.AzureServiceBus`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- `transport.manual-acknowledgement`
+- `transport.single-broker-registration`
+- Service Bus namespace or emulator connection string
+
+## Invariants
+
+- Consumer uses manual settlement (`AutoCompleteMessages = false`).
+- Redelivery hint uses `DeliveryCount > 1`.
+- Circuit-breaker metrics register with broker tag `azure_service_bus`.
+
+## Non-goals
+
+- Event Hubs support.
+- Entity topology and subscription provisioning.
+- Cross-region failover routing.
+
+## Observability
+
+### Metrics
+
+| Item | Value |
+| --- | --- |
+| Shared meter | `LiteBus.Transport` |
+| Broker tag | `litebus.transport.broker="azure_service_bus"` |
+| Shared gauges | `litebus.transport.circuit_breaker.open`, `litebus.transport.circuit_breaker.failure_count` |
+| Reserved adapter meter | `LiteBus.Transport.AzureServiceBus` |
+| OpenTelemetry registration | `AddLiteBusTransportMetrics()` |
+
+### Tracing
+
+- Activity source `LiteBus.Transport`
+- Spans `transport.publish` and `transport.consume`
+
+## Test coverage
+
+### Covered
+
+| Test method | Project |
+| --- | --- |
+| `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.UnitTests` (`AzureServiceBus/`) |
+| `Constructor_ShouldRejectEmptyConnectionString` | `LiteBus.Transport.UnitTests` (`AzureServiceBus/`) |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Outbox/AzureServiceBus/`) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/AzureServiceBus/`) |
+| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Durable.IntegrationTests` (`Ingress/AzureServiceBus/`) |
+
+### Untested
+
+- Raw Service Bus publisher and consumer tests outside durable wrappers.
+- Circuit-breaker-open dispatch scenarios for Service Bus path.
+- Gauge export assertions for broker tag `azure_service_bus`.
+
+### Out-of-scope
+
+- Event Hubs and non-Service Bus SDKs.
+- Automatic topology management.
+
+## Deep docs
+
+- [Azure-Service-Bus-Transport.md](../../Azure-Service-Bus-Transport.md)
+- [Architecture.md](../../Architecture.md)
+- [manual-acknowledgement.md](manual-acknowledgement.md)

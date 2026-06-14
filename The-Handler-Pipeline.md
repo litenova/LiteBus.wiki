@@ -104,7 +104,7 @@ AmbientExecutionContext.Current.Abort(cachedProduct);
 The result rules for abort are:
 
 - For a void command (`ICommand`), `Abort()` ends the pipeline with no result.
-- For a result command or query, you must pass a value: `Abort(result)`. Aborting a result-returning message without a value throws `InvalidOperationException`, because the caller is owed a result.
+- For a result command or query, you must pass a value: `Abort(result)`. Aborting a result-returning message without a value throws `LiteBusConfigurationException`, because the caller is owed a result.
 
 Abort is a single-handler concept. In an event broadcast, the abort exception is treated like any other exception and routed to error-handlers, so do not use `Abort` to skip event handlers; filter them instead with [Handler Filtering](Handler-Filtering.md).
 

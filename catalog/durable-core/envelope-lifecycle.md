@@ -121,6 +121,14 @@ Lifecycle depth and processor state export through meter `LiteBus.Inbox` and `Li
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Outbox.UnitTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+- `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `InboxStoreContractTests.LeasePendingAsync_ShouldLeaseAndCompleteCommand`
@@ -265,7 +273,7 @@ Lifecycle depth and processor state export through meter `LiteBus.Inbox` and `Li
 - **Description**: Processor failure path end-to-end
 - **Behavior**: `ProcessPendingAsync` with throwing handler
 - **Expected outcome**: Failed status and `visible_after` in database
-- **Remarks**: `LiteBus.Inbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlInboxEndToEndTests.ProcessPendingAsync_WhenMaxAttemptsExceeded_ShouldMoveToDeadLetter`
 
@@ -274,7 +282,7 @@ Lifecycle depth and processor state export through meter `LiteBus.Inbox` and `Li
 - **Description**: Retry exhaustion E2E
 - **Behavior**: Repeated failures until max attempts
 - **Expected outcome**: DeadLettered status in database
-- **Remarks**: `LiteBus.Inbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlOutboxEndToEndTests.ProcessPendingAsync_WhenMaxAttemptsExceeded_ShouldMoveToDeadLetter`
 
@@ -283,7 +291,7 @@ Lifecycle depth and processor state export through meter `LiteBus.Inbox` and `Li
 - **Description**: Outbox retry exhaustion E2E
 - **Behavior**: Repeated dispatch failures
 - **Expected outcome**: DeadLettered status in database
-- **Remarks**: `LiteBus.Outbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 ### Untested use cases
 

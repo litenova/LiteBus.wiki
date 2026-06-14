@@ -1,112 +1,102 @@
-# transport.tracing
-
-- **ID**: `transport.tracing`
-- **Name**: Publish and consume tracing
-- **Maturity**: GA
-- **Summary**: OpenTelemetry activities for transport publish and receive operations with stable activity names.
-
-## What it does
-
-`TransportTracing` exposes an `ActivitySource` named `LiteBus.Transport` and helpers to start producer and consumer spans. Activity names are stable public constants: `transport.publish` and `transport.consume`. Broker adapters call these helpers around native SDK publish and receive operations. Applications register the activity source with their OpenTelemetry tracer provider alongside inbox and outbox processor spans.
-
-## Public surface
-
-| API | Role |
-| --- | --- |
-| `TransportTracing.ActivitySource` | `ActivitySource` for transport spans |
-| `TransportTracing.StartPublishActivity(destination, route, messageId)` | Producer span around publish |
-| `TransportTracing.StartConsumeActivity(TransportMessage)` | Consumer span around receive |
-| `LiteBusTransportTelemetry.ActivitySourceName` | `LiteBus.Transport` |
-| `LiteBusTransportTelemetry.PublishActivityName` | `transport.publish` |
-| `LiteBusTransportTelemetry.ConsumeActivityName` | `transport.consume` |
-
-## Packages
-
-- `LiteBus.Transport`
-
-## Requires
-
-- `transport.publish-consume-contracts`
-- Application tracer provider registration (hosting axis)
-
-## Invariants
-
-- Activity and source names are public contract; renames are breaking changes.
-- Spans are no-ops when no listener is registered (`StartActivity` returns null).
-
-## Non-goals
-
-- Automatic W3C trace context injection into all broker property bags (trace context header mapping is separate via envelope headers).
-- Per-broker activity source names (all adapters share `LiteBus.Transport`).
-
-## Observability
-
-### Activity source
-
-| Constant | Value |
-| --- | --- |
-| `ActivitySourceName` | `LiteBus.Transport` |
-
-Register with `TracerProviderBuilder.AddSource("LiteBus.Transport")` in application OpenTelemetry setup.
-
-### Publish span (`transport.publish`)
-
-| Property | Value |
-| --- | --- |
-| Kind | `ActivityKind.Producer` |
-| Started by | `TransportTracing.StartPublishActivity` |
-| Typical callers | Broker publishers (`AmqpPublisher`, `KafkaPublisher`, `SqsPublisher`, and similar) |
-
-Tags set when values are non-empty:
-
-| Tag | Source |
-| --- | --- |
-| `messaging.destination.name` | `destination` parameter |
-| `messaging.kafka.message_key` | `route` parameter (cross-broker key name for consistency) |
-| `messaging.message.id` | `messageId` parameter |
-
-### Consume span (`transport.consume`)
-
-| Property | Value |
-| --- | --- |
-| Kind | `ActivityKind.Consumer` |
-| Started by | `TransportTracing.StartConsumeActivity` |
-| Typical callers | Broker consumers on each delivery |
-
-Tags set when values are non-empty:
-
-| Tag | Source |
-| --- | --- |
-| `messaging.destination.name` | `TransportMessage.Destination` |
-| `messaging.kafka.message_key` | `TransportMessage.Route` |
-| `messaging.message.id` | `TransportMessage.MessageId` |
-| `messaging.correlation_id` | `TransportMessage.CorrelationId` |
-| `messaging.operation` | Always `receive` |
-
-### Circuit breaker activity events
-
-When a publish span is active, `TransportCircuitBreakerTelemetry` may add events `litebus.transport.circuit_breaker.failure_recorded` and `litebus.transport.circuit_breaker.opened` (see `transport.circuit-breaker`).
-
-## Test coverage
-
-### Covered
-
-No dedicated tests in `LiteBus.Transport*` or `LiteBus.Composition.UnitTests` assert span names, tags, or activity source registration.
-
-### Untested
-
-- `transport.publish` span creation and tag values on a live broker publish.
-- `transport.consume` span creation and tag values on receive.
-- `TracerProviderBuilder.AddSource(LiteBus.Transport)` subscription.
-- Circuit breaker activity events attached to an active publish span.
-
-### Out-of-scope
-
-- Automatic W3C trace context injection into all broker property bags.
-- Per-broker activity source names.
-- Pre-built trace dashboards.
-
-## Deep docs
-
-- [Architecture.md](../../Architecture.md) (Dispatch tracing)
-- [hosting.opentelemetry-transport](../hosting/opentelemetry-transport.md)
+# transport.tracing
+
+- **ID**: `transport.tracing`
+- **Name**: Publish and consume tracing
+- **Maturity**: GA
+- **Summary**: Stable `ActivitySource` and span names for broker-neutral transport publish and consume operations.
+
+## What it does
+
+`TransportTracing` starts producer and consumer activities around broker adapter operations. All adapters use one activity source, `LiteBus.Transport`, with span names `transport.publish` and `transport.consume`.
+
+Spans include destination, route, message id, and correlation metadata when available.
+
+## Public surface
+
+| API | Role |
+| --- | --- |
+| `TransportTracing.ActivitySource` | Shared `ActivitySource` instance |
+| `TransportTracing.StartPublishActivity(destination, route, messageId)` | Starts producer activity |
+| `TransportTracing.StartConsumeActivity(TransportMessage)` | Starts consumer activity |
+| `LiteBusTransportTelemetry.ActivitySourceName` | Source constant `LiteBus.Transport` |
+| `LiteBusTransportTelemetry.PublishActivityName` | Span constant `transport.publish` |
+| `LiteBusTransportTelemetry.ConsumeActivityName` | Span constant `transport.consume` |
+
+## Packages
+
+- `LiteBus.Transport`
+
+## Requires
+
+- `transport.publish-consume-contracts`
+- Host tracer provider registration for `LiteBus.Transport`
+
+## Invariants
+
+- Source name and span names are public observability contract.
+- Span creation is no-op if no listener is subscribed.
+- All broker adapters use the shared source, not broker-specific sources.
+
+## Non-goals
+
+- Automatic trace context injection into all broker-native headers.
+- Broker-specific activity sources.
+- Packaged trace dashboard artifacts.
+
+## Observability
+
+### Activity source and names
+
+| Constant | Value |
+| --- | --- |
+| `ActivitySourceName` | `LiteBus.Transport` |
+| `PublishActivityName` | `transport.publish` |
+| `ConsumeActivityName` | `transport.consume` |
+
+### Publish tags (`transport.publish`)
+
+| Tag | Value source |
+| --- | --- |
+| `messaging.destination.name` | `destination` argument |
+| `messaging.kafka.message_key` | `route` argument |
+| `messaging.message.id` | `messageId` argument |
+
+### Consume tags (`transport.consume`)
+
+| Tag | Value source |
+| --- | --- |
+| `messaging.destination.name` | `TransportMessage.Destination` |
+| `messaging.kafka.message_key` | `TransportMessage.Route` |
+| `messaging.message.id` | `TransportMessage.MessageId` |
+| `messaging.correlation_id` | `TransportMessage.CorrelationId` |
+| `messaging.operation` | literal `receive` |
+
+### Related circuit-breaker events
+
+When a transport activity is active, breaker transitions may add activity events:
+
+- `litebus.transport.circuit_breaker.failure_recorded`
+- `litebus.transport.circuit_breaker.opened`
+
+## Test coverage
+
+### Covered
+
+No direct tests in `LiteBus.Transport.UnitTests` or `LiteBus.Transport.IntegrationTests` assert trace source, span names, or span tags.
+
+### Untested
+
+- Span and tag assertions for publish path per broker.
+- Span and tag assertions for consume path per broker.
+- Activity event assertions for breaker transition events.
+
+### Out-of-scope
+
+- Turnkey trace backend setup.
+- Automatic trace context propagation policy beyond mapped headers.
+
+## Deep docs
+
+- [Architecture.md](../../Architecture.md)
+- [canonical-headers.md](canonical-headers.md)
+- [circuit-breaker.md](circuit-breaker.md)

@@ -5,6 +5,121 @@
 
 ## Summary
 
+Define explicit command acceptance-at-edge patterns for deferred execution, replacing v5-style implicit command inbox flows.
+
+## What it does
+
+LiteBus v6 treats inbox as an explicit command queue. Edge handlers call `IInbox.AcceptAsync` and return acceptance receipts. Command execution happens later in background processor passes. This separation clarifies delivery guarantees and transaction boundaries.
+
+## Public surface
+
+### Consumer contracts
+
+- **`IInbox`**: Accept command messages to durable storage.
+- **`InboxAcceptItem<TMessage>`** and **`InboxAcceptMetadata`**: Command payload plus durable metadata.
+- **`InboxReceipt`** with `InboxAcceptOutcome`: Acceptance result.
+- **`IInboxProcessor`** plus registered `IInboxDispatcher`: Asynchronous execution path.
+
+### Invocation
+
+- API/ingress boundary accepts command and returns receipt.
+- Polling or callback-based read models are used for eventual command outcome.
+- Command handlers remain on mediator axis; inbox only persists and schedules execution.
+
+### Registration
+
+- `AddCommandModule(...)` for command handlers.
+- `AddInboxModule(...)` with storage and dispatch registration.
+- Contract registration for accepted command types.
+
+### Configuration
+
+- Apply idempotency and trace metadata at accept boundary.
+- Use visibility metadata for delayed command execution.
+- Use processor options for retry and lease behavior.
+
+### Extension points
+
+- Ingress adapters map transport deliveries to accept items.
+- Saga integration can attach orchestration hooks to inbox processing.
+- Transactional inbox writers support same-transaction domain plus accept patterns.
+
+## Packages
+
+| Package | Role |
+| --- | --- |
+| `LiteBus.Inbox` | Durable command acceptance and processor orchestration |
+| `LiteBus.Commands` | Command handler dispatch for in-process execution |
+| `LiteBus.Inbox.Dispatch.*` | Dispatch targets for accepted commands |
+| `LiteBus.Inbox.Ingress.*` | Broker intake into inbox acceptance |
+
+## Requires
+
+- Command handlers registered for accepted command types.
+- Inbox storage and dispatcher registration.
+- Contract registration for all accepted command types.
+
+## Invariants
+
+- `ICommand<TResult>` types are rejected for inbox acceptance (LB1004 analyzer guard).
+- Accept receipts are not command execution results.
+- Deferred execution is at-least-once.
+
+## Non-goals
+
+- Synchronous command result retrieval from accept APIs.
+- Hidden or implicit command persistence in mediator send calls.
+- Exactly-once command side effects.
+
+## Observability
+
+### Inbox metrics
+
+- Queue depth and processor counters show command backlog and execution progress.
+- Loop, lease, and dead-letter counters expose operational reliability behavior.
+
+### Edge acceptance behavior
+
+- Accept outcomes (`Accepted`, `AlreadyAccepted`) are surfaced in receipts.
+- Contract/idempotency failures surface as writer exceptions.
+
+## Deep docs
+
+- [Inbox](../../Inbox.md)
+- [Reliable messaging semantics](../../Reliable-Messaging-Semantics.md)
+- [Migrating from MediatR](../../Migrating-from-MediatR.md)
+
+## Test coverage
+
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Analyzers.UnitTests`
+
+### Covered use cases
+
+- Edge accept patterns persist commands and return receipts.
+- In-process and transport dispatch execute accepted commands through processor loops.
+- Analyzer coverage rejects unsupported result-command scheduling patterns.
+
+### Untested use cases
+
+| Use case | Supported? | Gap | Suggested test kind | Priority |
+| --- | --- | --- | --- | --- |
+| Reference HTTP polling workflow from accept receipt to final read model | Application pattern | Durable acceptance and execution paths are covered, but full API workflow is app-owned | Integration | Low |
+
+### Out-of-scope use cases
+
+- Blocking request-response command handling through inbox.
+# Command-inbox patterns
+
+**ID:** `durable-core.command-inbox-patterns`  
+**Maturity:** GA
+
+## Summary
+
 Store commands for deferred execution through the inbox instead of synchronous `SendAsync`, replacing the removed v5 command-inbox API with explicit inbox modules and stable contracts.
 
 ## What it does

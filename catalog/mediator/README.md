@@ -1,53 +1,52 @@
-# Mediator axis
+# Mediator axis capability catalog
 
-LiteBus is an in-process mediator. The mediator axis covers commands, queries, and events: how messages are defined, how handlers are registered, and how a single call flows through pre-handlers, main handlers, post-handlers, and error-handlers. Semantic modules sit on the shared messaging layer (`IMessageRegistry`, handler descriptors, execution context) without pulling in brokers, storage, or host frameworks.
+The mediator axis provides in-process command, query, and event mediation on top of the shared message module. It covers semantic contracts (`ICommand`, `IQuery<T>`, `IEvent`), pipeline stages (pre/main/post/error), routing filters, handler priority, and execution context behavior.
 
-Applications compose the axis through `AddLiteBus` and module builders. `AddMessageModule()` must run once before any semantic module. Each of `AddCommandModule()`, `AddQueryModule()`, and `AddEventModule()` registers message types and handlers for one message kind. DI adapters translate runtime descriptors into Microsoft DI or Autofac registrations; mediator code stays container-neutral.
+## Capability index
 
-## How the axis fits LiteBus
-
-| Concern | Mediator axis | Other axes |
+| ID | Name | Maturity |
 | --- | --- | --- |
-| In-process dispatch | `ICommandMediator`, `IQueryMediator`, `IEventMediator` | Durable inbox/outbox replay into mediators |
-| Handler pipeline | Pre, main, post, error stages | Processor passes use separate pipeline abstractions |
-| Registration | `MessageModule`, semantic module builders | Storage, dispatch, ingress register as composite child modules |
-| Cross-cutting behavior | Priority, filtering, polymorphic and open generic handlers | Telemetry meters target durable and transport paths, not mediation itself |
+| [mediator.commands](commands.md) | Commands | GA |
+| [mediator.queries](queries.md) | Queries | GA |
+| [mediator.events](events.md) | Events | GA |
+| [mediator.handler-pipeline](handler-pipeline.md) | Handler pipeline | GA |
+| [mediator.handler-filtering](handler-filtering.md) | Handler filtering | GA |
+| [mediator.handler-priority](handler-priority.md) | Handler priority | GA |
+| [mediator.mediation-settings](mediation-settings.md) | Mediation settings | GA |
+| [mediator.module-registration](module-registration.md) | Module registration | GA |
+| [mediator.execution-context](execution-context.md) | Execution context | GA |
+| [mediator.generic-messages](generic-messages-and-handlers.md) | Generic messages and handlers | GA |
+| [mediator.open-generic-handlers](open-generic-handlers.md) | Open generic handlers | GA |
+| [mediator.polymorphic-dispatch](polymorphic-dispatch.md) | Polymorphic dispatch | GA |
 
-Commands and queries enforce exactly one main handler. Events allow zero or many handlers with optional concurrency control. All three share pipeline mechanics documented under handler pipeline, execution context, priority, and filtering.
+## Package map
 
-## Capability doc template
+| Package | Role |
+| --- | --- |
+| `LiteBus.Messaging` | Core message mediator, registry, resolve and pipeline infrastructure |
+| `LiteBus.Messaging.Abstractions` | Shared handler attributes, execution context, mediation contracts |
+| `LiteBus.Commands` + `LiteBus.Commands.Abstractions` | Command mediator and command semantics |
+| `LiteBus.Queries` + `LiteBus.Queries.Abstractions` | Query mediator and stream query semantics |
+| `LiteBus.Events` + `LiteBus.Events.Abstractions` | Event mediator and broadcast semantics |
 
-Each capability file uses a shared structure:
+## Test projects and suites
 
-- **Public surface** — consumer contracts, invocation entry points, registration, per-call configuration, and extension points (replaces the older "Entry APIs" table).
-- **Observability** — explicit statement when no mediation telemetry exists, plus compile-time analyzer diagnostics or application alternatives where relevant.
-- **Test coverage** — one block per automated test method (`ClassName.MethodName`) with use case, test kind, description, behavior, expected outcome, and remarks; untested and out-of-scope gaps remain in tables or bullet lists.
-
-## Capabilities
-
-| ID | Capability | Summary |
-| --- | --- | --- |
-| [mediator.module-registration](module-registration.md) | Module registration | Register messages and handlers through `AddMessageModule` and semantic module builders. |
-| [mediator.commands](commands.md) | Commands | Send state-changing messages with exactly one handler. |
-| [mediator.queries](queries.md) | Queries | Read state with one handler; stream large result sets with `IStreamQuery`. |
-| [mediator.events](events.md) | Events | Publish facts to zero or many handlers with optional concurrency. |
-| [mediator.handler-pipeline](handler-pipeline.md) | Handler pipeline | Four-stage pipeline shared by commands, queries, and events. |
-| [mediator.execution-context](execution-context.md) | Execution context | Share state, abort, and override results within one mediation call. |
-| [mediator.handler-priority](handler-priority.md) | Handler priority | Order handlers within a pipeline stage. |
-| [mediator.handler-filtering](handler-filtering.md) | Handler filtering | Select handlers per call with tags and predicates. |
-| [mediator.mediation-settings](mediation-settings.md) | Mediation settings | Per-invocation routing, execution, and context items. |
-| [mediator.polymorphic-dispatch](polymorphic-dispatch.md) | Polymorphic dispatch | Target base types or interfaces for pipeline handlers. |
-| [mediator.generic-messages](generic-messages-and-handlers.md) | Generic messages | Messages and handlers parameterized by entity or payload type. |
-| [mediator.open-generic-handlers](open-generic-handlers.md) | Open generic handlers | One handler class closed for every matching message at startup. |
-
-## Test coverage
-
-Automated proof for this axis lives in each capability file under **Test coverage** (covered test blocks, untested gaps, and out-of-scope bullets). Axis totals from those mappings: **92** covered test methods with automated proof, **37** supported gaps without dedicated tests, plus deliberate out-of-scope entries per capability. There is no separate axis-level test inventory file.
+| Project | Suite focus |
+| --- | --- |
+| `LiteBus.Mediator.UnitTests` | End-to-end mediator behavior, guards, pipeline ordering, filtering, open generics, polymorphism |
+| `LiteBus.Mediator.UnitTests` (`UseCases/Commands`) | Command module and command mediation tests |
+| `LiteBus.Mediator.UnitTests` (`UseCases/Queries`) | Query module, stream query, and query validation tests |
+| `LiteBus.Mediator.UnitTests` (`UseCases/Events`) | Event module, event execution, event validation tests |
+| `LiteBus.Mediator.UnitTests` (`UseCases/Messaging`) | Message module and shared mediation behavior tests |
 
 ## Deep docs
 
-- [Architecture](../../Architecture.md) (mediation pipeline section)
-- [Command Module](../../Command-Module.md), [Query Module](../../Query-Module.md), [Event Module](../../Event-Module.md)
-- [The Handler Pipeline](../../The-Handler-Pipeline.md)
-- [Handler Resolution Internals](../../Handler-Resolution-Internals.md)
-- [Analyzers](../../Analyzers.md) (handler and tag rules LB1001–LB1012)
+- [Command module](../../Command-Module.md)
+- [Query module](../../Query-Module.md)
+- [Event module](../../Event-Module.md)
+- [The handler pipeline](../../The-Handler-Pipeline.md)
+- [Handler filtering](../../Handler-Filtering.md)
+- [Execution context](../../Execution-Context.md)
+- [Generic messages and handlers](../../Generic-Messages-and-Handlers.md)
+- [Open generic handlers](../../Open-Generic-Handlers.md)
+- [Polymorphic dispatch](../../Polymorphic-Dispatch.md)

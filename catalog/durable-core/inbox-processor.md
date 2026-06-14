@@ -168,6 +168,13 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 
 ## Test coverage
 
+### Consolidated test projects
+
+- `LiteBus.Inbox.UnitTests`
+- `LiteBus.Durable.IntegrationTests`
+- `LiteBus.Storage.IntegrationTests`
+- `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 ### Covered use cases
 
 #### `PipelinedInboxProcessorTests.PipelinedProcessor_WithConcurrencyOne_ShouldProcessAllCommands`
@@ -330,7 +337,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: At-least-once execution window after dispatch
 - **Behavior**: Simulated persist skip after handler success
 - **Expected outcome**: Handler invoked twice on lease reclaim
-- **Remarks**: `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests`
+- **Remarks**: `LiteBus.Durable.IntegrationTests` (`Dispatch/Inbox/InMemory/`)
 
 #### `PostgreSqlInboxEndToEndTests.ProcessPendingAsync_ShouldExecuteScheduledCommandThroughPostgreSqlStore`
 
@@ -339,7 +346,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Real store plus hosted processor path
 - **Behavior**: Accept then processor pass
 - **Expected outcome**: Completed row in PostgreSQL
-- **Remarks**: `LiteBus.Inbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `EfCoreInboxProcessorEndToEndTests.ProcessPendingAsync_ShouldExecuteScheduledCommandThroughEfCoreStore`
 
@@ -357,7 +364,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Work signal integration
 - **Behavior**: Insert row; observe processor wake
 - **Expected outcome**: Processor runs before poll interval elapses
-- **Remarks**: `LiteBus.Inbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 #### `PostgreSqlModuleRegistrationTests.EnableInboxProcessor_WithStorageAndDispatcher_ShouldRegisterProcessorBackgroundService`
 
@@ -366,7 +373,7 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Description**: Module registration manifest
 - **Behavior**: `EnableInboxProcessor` module build
 - **Expected outcome**: Processor background service in host manifest
-- **Remarks**: `LiteBus.Inbox.Storage.PostgreSql.IntegrationTests`
+- **Remarks**: `LiteBus.Storage.IntegrationTests (`PostgreSql/`)`
 
 ### Untested use cases
 
