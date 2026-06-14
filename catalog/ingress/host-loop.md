@@ -65,8 +65,8 @@ No host-loop-specific metrics. Background services start after startup tasks com
 | Test method | Project |
 | --- | --- |
 | `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.DurableTransport.IntegrationTests` (all brokers with `DisableIngressConsumer`) |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
 
 End-to-end tests assert `TransportInboxIngressConsumer` on the host manifest when the consumer is enabled (`PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`).
 

@@ -65,14 +65,14 @@ Registers shared `TransportOutboxDispatcher` with Azure Service Bus transport. O
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (Azure Theory case) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportOutboxDispatcher.DispatchAsync` (Service Bus)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` (emulator) |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Outbox.Dispatch.AzureServiceBus.IntegrationTests` (emulator) |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.AzureServiceBus.IntegrationTests` |
 
 **Untested:** After-dispatch hook failure with `CompleteDespiteHookFailure`; unreachable namespace and circuit-breaker for outbox dispatch; Service Bus sessions or duplicate-detection configuration.
 

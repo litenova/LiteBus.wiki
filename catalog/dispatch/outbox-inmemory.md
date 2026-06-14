@@ -66,17 +66,15 @@
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (InMemory Theory case) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportOutboxDispatcher.DispatchAsync` (InMemory)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Transport.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
 
 **Untested:** Two logical services with outbox on A and inbox ingress on B (covered in ingress suites); hook failure with `CompleteDespiteHookFailure` under InMemory publish.
 

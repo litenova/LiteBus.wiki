@@ -81,9 +81,12 @@ Implementations: all axis storage adapters (layer 4).
 | --- | --- | --- | --- | --- | --- |
 | `LiteBus.Inbox` | `litebus.inbox.processor.leases_acquired` | Counter | Rows claimed per pass | none | Lease role on composite |
 | `LiteBus.Inbox` | `litebus.inbox.processor.succeeded` / `failed` / `dead_lettered` | Counter | Terminal persist outcomes | none | State writer role on composite |
-| `LiteBus.Inbox` | `litebus.inbox.processor.persist_skipped` / `persist_rejected` | Counter | Lease lost during persist | none | State writer concurrency |
-| `LiteBus.Outbox` | `litebus.outbox.processor.leases_acquired` | Counter | Rows claimed per pass | none | Lease role on composite |
-| `LiteBus.Outbox` | `litebus.outbox.processor.published` / `failed` / `dead_lettered` | Counter | Terminal persist outcomes | none | State writer role on composite |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_skipped` / `persist_rejected` | Counter | Lease lost during persist | State writer concurrency |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_failed` | Counter | Terminal persist threw after successful dispatch | State writer role on composite |
+| `LiteBus.Outbox` | `litebus.outbox.processor.leases_acquired` | Counter | Rows claimed per pass | Lease role on composite |
+| `LiteBus.Outbox` | `litebus.outbox.processor.published` / `failed` / `dead_lettered` | Counter | Terminal persist outcomes | State writer role on composite |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_skipped` / `persist_rejected` | Counter | Lease lost during persist | State writer concurrency |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_failed` | Counter | Terminal persist threw after successful publish | State writer role on composite |
 
 See `storage.role.lease` and `storage.role.state-writer` for full instrument tables.
 

@@ -73,15 +73,15 @@ Validated in CI with the official Service Bus emulator; production namespaces re
 | --- | --- |
 | `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
 | `Constructor_ShouldRejectEmptyConnectionString` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` |
-| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
+| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Inbox.Ingress.AzureServiceBus.IntegrationTests` |
 
 ### Untested
 

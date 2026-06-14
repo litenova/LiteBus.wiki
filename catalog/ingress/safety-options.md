@@ -72,8 +72,8 @@ Oversized or unauthorized deliveries appear in unstructured or structured consum
 | `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
 | `HandleDeliveryAsync_WhenTransientFailureAndRequeueEnabled_ShouldReturnToQueue` | `LiteBus.Inbox.Ingress.UnitTests` |
 | `ShouldRequeue_WhenRequeueOnFailureFalse_ShouldReturnFalseForTransientFailure` | `LiteBus.Inbox.Ingress.UnitTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.DurableTransport.IntegrationTests` (AWS, InMemory) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
 | `OutboxToInbox_ShouldPublishProcessAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` (uses `TrustApplicationHeaders = true`) |
 
 ### Untested

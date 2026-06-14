@@ -60,6 +60,9 @@ Storage, dispatch, and ingress register inside `AddInboxModule` through `Use*` e
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
+
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>(

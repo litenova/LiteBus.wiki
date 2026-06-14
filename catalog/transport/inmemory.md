@@ -72,16 +72,16 @@
 | `PublishAndConsume_ShouldDeliverMessageToConsumer` | `LiteBus.Transport.InMemory.UnitTests` |
 | `ReturnToQueue_ShouldRedeliverMessage` | `LiteBus.Transport.InMemory.UnitTests` |
 | `HandlerThrow_ShouldRequeueMessageByDefault` | `LiteBus.Transport.InMemory.UnitTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
 
 ### Untested
 

@@ -261,7 +261,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: In-memory broker ingress module
 - **Behavior**: Full module wiring with in-memory transport
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `KafkaInboxIngressEndToEndIntegrationTests.PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`
 
@@ -270,7 +270,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Kafka ingress end-to-end
 - **Behavior**: Publish through Kafka into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AwsSqsInboxIngressEndToEndIntegrationTests.PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`
 
@@ -279,7 +279,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: AWS SQS ingress end-to-end
 - **Behavior**: Publish through SQS into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AzureServiceBusInboxIngressEndToEndIntegrationTests.PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`
 
@@ -288,7 +288,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Azure Service Bus ingress end-to-end
 - **Behavior**: Publish through Service Bus into ingress module
 - **Expected outcome**: Command executed
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept`
 
@@ -297,7 +297,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: **`RequeueOnFailure`** with simulated transient store failure
 - **Behavior**: Ingress consumer retry loop
 - **Expected outcome**: Row eventually accepted
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `InMemoryIngressRequeueBehaviorIntegrationTests.RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite`
 
@@ -306,7 +306,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Requeue disabled poison path
 - **Behavior**: Invalid delivery with **`RequeueOnFailure`** false
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `InMemoryIngressHeaderEdgeCaseIntegrationTests.MissingContractName_ShouldDiscardWithoutStoreWrite`
 
@@ -315,7 +315,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Header edge case on in-memory ingress
 - **Behavior**: Delivery without contract header
 - **Expected outcome**: Discarded; no row
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `KafkaInboxIngressFailureIntegrationTests.UnknownContract_ShouldNotWriteToStore`
 
@@ -324,7 +324,7 @@ Consumer handler failures do not increment the breaker; ack/requeue policy appli
 - **Description**: Kafka failure path for unknown contract
 - **Behavior**: Publish with unregistered contract
 - **Expected outcome**: No store row
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AmqpInboxIngressModuleRegistrationTests.UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler`
 

@@ -139,7 +139,7 @@ Register inbox/outbox meters through `AddLiteBusInboxMetrics()` / `AddLiteBusOut
 
 | Test method | Project | Broker case |
 | --- | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
 | `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.Dispatch.AwsSqs.UnitTests` | AWS SQS public API surface |
 
 **Untested:** Duplicate `IInboxDispatcher` registration in the dependency registry when bypassing builder guards.
@@ -148,7 +148,7 @@ Register inbox/outbox meters through `AddLiteBusInboxMetrics()` / `AddLiteBusOut
 
 | Test method | Project | Broker case |
 | --- | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` | InMemory, AMQP, Azure, AWS SQS, Kafka (Theory data) |
 | `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | AMQP module wiring |
 
 ### `RegisterDispatcher` / LB1014

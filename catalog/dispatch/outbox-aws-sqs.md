@@ -65,16 +65,16 @@ Registers `TransportOutboxDispatchModule` with `AwsSqsTransportModule`. Processo
 
 | Test method | Project |
 | --- | --- |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS Theory case) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportOutboxDispatcher.DispatchAsync` (SQS)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
+| `ProcessPendingAsync_WhenTopicMissing_ShouldUseContractNameAsRoute` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Outbox.Dispatch.AwsSqs.IntegrationTests` |
 
 **Untested:** Crash after successful SQS publish before terminal persist (InMemory outbox covers at-least-once persist skip); SNS fan-out.
 

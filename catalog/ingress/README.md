@@ -74,7 +74,7 @@ Primary test projects referenced across capability pages:
 | `LiteBus.Outbox.Dispatch.Kafka.IntegrationTests` | Kafka outbox dispatch and failure scenarios |
 | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | Cross-broker ingress behavior (idempotency, headers, requeue) without Docker |
 | `LiteBus.Storage.PostgreSql.IntegrationTests` | PostgreSQL plus AMQP ingress registration and E2E |
-| `LiteBus.Transport.InMemory.IntegrationTests` | Manual handler accept through in-memory transport |
+| `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | Manual handler accept through in-memory transport |
 
 ### Axis out-of-scope
 

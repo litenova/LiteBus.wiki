@@ -69,16 +69,16 @@ Optional live-namespace tests in `AzureServiceBusOptionalIntegrationTests` when 
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (Azure Theory case) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportInboxDispatcher.DispatchAsync` (Service Bus)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` (emulator) |
-| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` (optional live namespace) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Inbox.Dispatch.AzureServiceBus.IntegrationTests` (emulator) |
+| `ProcessPendingAsync_WithLiveConnection_ShouldPublishToAzureServiceBusQueue` | `LiteBus.Inbox.Dispatch.AzureServiceBus.IntegrationTests` (optional live namespace) |
 
-**Untested:** Unreachable namespace and circuit-breaker open in `DurableTransport.IntegrationTests`; dispatch failure retry scheduling with emulator only; `ITenantRoutingStrategy` for Azure.
+**Untested:** Unreachable namespace and circuit-breaker open in Azure dispatch integration tests; dispatch failure retry scheduling with emulator only; `ITenantRoutingStrategy` for Azure.
 
 ### Out-of-scope
 

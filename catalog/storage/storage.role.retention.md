@@ -159,6 +159,42 @@ Delete APIs return affected row counts directly; no dedicated retention throughp
 - **Expected outcome**: Same outcomes as abstract contract
 - **Remarks**: `LiteBus.Storage.PostgreSql.IntegrationTests`
 
+#### `EfCoreInboxRetentionStorePostgreSqlContractTests` (inherits `InboxRetentionStoreContractTests`)
+
+- **Use case**: EF Core inbox retention contract on PostgreSQL
+- **Test kind**: Contract (integration)
+- **Description**: Retention delete semantics on EF inbox store with Npgsql provider
+- **Behavior**: Inherited retention contract tests
+- **Expected outcome**: Same outcomes as abstract contract
+- **Remarks**: `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+
+#### `EfCoreInboxRetentionStoreSqlServerContractTests` (inherits `InboxRetentionStoreContractTests`)
+
+- **Use case**: EF Core inbox retention contract on SQL Server
+- **Test kind**: Contract (integration)
+- **Description**: Retention delete semantics on EF inbox store with SQL Server provider
+- **Behavior**: Inherited retention contract tests
+- **Expected outcome**: Same outcomes as abstract contract
+- **Remarks**: `LiteBus.Inbox.Storage.EntityFrameworkCore.IntegrationTests`
+
+#### `EfCoreOutboxRetentionStorePostgreSqlContractTests` (inherits `OutboxRetentionStoreContractTests`)
+
+- **Use case**: EF Core outbox retention contract on PostgreSQL
+- **Test kind**: Contract (integration)
+- **Description**: Retention delete semantics on EF outbox store with Npgsql provider
+- **Behavior**: Inherited retention contract tests
+- **Expected outcome**: Same outcomes as abstract contract
+- **Remarks**: `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
+#### `EfCoreOutboxRetentionStoreSqlServerContractTests` (inherits `OutboxRetentionStoreContractTests`)
+
+- **Use case**: EF Core outbox retention contract on SQL Server
+- **Test kind**: Contract (integration)
+- **Description**: Retention delete semantics on EF outbox store with SQL Server provider
+- **Behavior**: Inherited retention contract tests
+- **Expected outcome**: Same outcomes as abstract contract
+- **Remarks**: `LiteBus.Outbox.Storage.EntityFrameworkCore.IntegrationTests`
+
 #### `PostgreSqlInboxHostingIntegrationTests.CleanupBackgroundService_ShouldPurgeCompletedRowsPastRetention`
 
 - **Use case**: Cleanup background service purges completed inbox rows

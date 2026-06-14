@@ -77,15 +77,15 @@ Consumer logs and broker telemetry reflect discard vs requeue; `ingress.ack_fail
 | `HandleDeliveryAsync_WhenStorageFull_ShouldDiscardWithoutRequeue` | `LiteBus.Inbox.Ingress.UnitTests` |
 | `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
 | `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, Azure, AWS) |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, Azure, AWS) |
-| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Composition.UnitTests` (Kafka, Azure, AWS) |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Composition.UnitTests` (Kafka, Azure, AWS) |
+| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
 | `UnknownContract_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
 | `InvalidJson_ShouldNackWithoutRequeueAndSkipPostgreSqlStore` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.DurableTransport.IntegrationTests` (AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
 
 ### Untested
 

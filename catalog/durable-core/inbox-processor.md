@@ -136,6 +136,18 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **When emitted**: Terminal persist skipped because active lease no longer matches
 - **Operational note**: Expected under concurrent reclaim; row retries on next visibility
 
+### `litebus.inbox.processor.persist_failed`
+
+- **Kind**: Counter (`LiteBusInboxTelemetry.ProcessorPersistFailedInstrumentName`)
+- **When emitted**: Terminal persist throws after successful handler dispatch (exception is logged; pass continues)
+- **Operational note**: Row remains leased until expiry and may redispatch; pair with `litebus.inbox.processor.succeeded` and handler idempotency
+
+### `litebus.inbox.diagnostics.unavailable`
+
+- **Kind**: Counter (`LiteBusInboxTelemetry.DiagnosticsUnavailableInstrumentName`)
+- **When emitted**: Queue depth diagnostic probe fails against the backing store
+- **Operational note**: Observable `litebus.inbox.queue.depth` may be stale while this counter rises; investigate store connectivity
+
 ### `litebus.inbox.processor.dispatch_duration`
 
 - **Kind**: Histogram in milliseconds (`LiteBusInboxTelemetry.ProcessorDispatchDurationInstrumentName`)
@@ -301,6 +313,24 @@ Inbox processor instrumentation uses meter `LiteBus.Inbox` (`LiteBusInboxTelemet
 - **Behavior**: Multiple rows exceeding max attempts in one pass
 - **Expected outcome**: Each row dead-lettered in store
 - **Remarks**: `LiteBus.Inbox.UnitTests`
+
+#### `InboxProcessorPersistFailedTelemetryTests.PipelinedProcessor_when_persist_throws_should_increment_persist_failed_metric`
+
+- **Use case**: When terminal persist throws after successful dispatch, the persist_failed counter increments
+- **Test kind**: Unit
+- **Description**: Swallowed persist exception telemetry
+- **Behavior**: `MarkCompleted` throws after handler success
+- **Expected outcome**: `litebus.inbox.processor.persist_failed` incremented
+- **Remarks**: `LiteBus.Inbox.UnitTests`
+
+#### `InMemoryInboxAtLeastOnceIntegrationTests.ProcessPendingAsync_WhenPersistSkippedAfterDispatch_ShouldRedispatchOnRetry`
+
+- **Use case**: When terminal persist is skipped after successful dispatch, retry redispatches the command
+- **Test kind**: Integration
+- **Description**: At-least-once execution window after dispatch
+- **Behavior**: Simulated persist skip after handler success
+- **Expected outcome**: Handler invoked twice on lease reclaim
+- **Remarks**: `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests`
 
 #### `PostgreSqlInboxEndToEndTests.ProcessPendingAsync_ShouldExecuteScheduledCommandThroughPostgreSqlStore`
 

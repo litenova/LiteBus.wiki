@@ -98,9 +98,9 @@ No dedicated header-mapping counter or meter. Mapping failures surface as dispat
 | Test method | Project |
 | --- | --- |
 | `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue` | `LiteBus.Composition.UnitTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic` | `LiteBus.Composition.UnitTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Composition.UnitTests` |
 | `DispatchAsync_ShouldPublishEnvelopeThroughTransport` | `LiteBus.Inbox.Dispatch.UnitTests` |
 
 ### `OutboxTransportEnvelopeMapper.BuildHeaders`

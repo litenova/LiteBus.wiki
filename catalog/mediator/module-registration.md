@@ -101,6 +101,42 @@ No runtime metrics or logs at registration time.
 
 ### Covered use cases
 
+#### `CommandModulePrerequisiteGuardTests.AddCommandModule_WithoutMessageModule_ShouldThrowLiteBusConfigurationException`
+
+- **Use case**: When `AddCommandModule` runs without `AddMessageModule`, compose fails with a clear error
+- **Test kind**: Unit
+- **Description**: Registration order guard for command module
+- **Behavior**: `AddLiteBus` with command module only
+- **Expected outcome**: `LiteBusConfigurationException` mentioning `AddMessageModule`
+- **Remarks**: `tests/LiteBus.CommandModule.UnitTests`
+
+#### `QueryModulePrerequisiteGuardTests.AddQueryModule_WithoutMessageModule_ShouldThrowLiteBusConfigurationException`
+
+- **Use case**: When `AddQueryModule` runs without `AddMessageModule`, compose fails with a clear error
+- **Test kind**: Unit
+- **Description**: Registration order guard for query module
+- **Behavior**: `AddLiteBus` with query module only
+- **Expected outcome**: `LiteBusConfigurationException` mentioning `AddMessageModule`
+- **Remarks**: `tests/LiteBus.QueryModule.UnitTests`
+
+#### `EventModulePrerequisiteGuardTests.AddEventModule_WithoutMessageModule_ShouldThrowLiteBusConfigurationException`
+
+- **Use case**: When `AddEventModule` runs without `AddMessageModule`, compose fails with a clear error
+- **Test kind**: Unit
+- **Description**: Registration order guard for event module
+- **Behavior**: `AddLiteBus` with event module only
+- **Expected outcome**: `LiteBusConfigurationException` mentioning `AddMessageModule`
+- **Remarks**: `tests/LiteBus.EventModule.UnitTests`
+
+#### `MessageModuleRegistrationGuardTests.AddMessageModule_WhenCalledTwice_ShouldThrowLiteBusConfigurationException`
+
+- **Use case**: When `AddMessageModule` is called twice, compose fails
+- **Test kind**: Unit
+- **Description**: Single message module invariant
+- **Behavior**: Duplicate `AddMessageModule` in one configuration
+- **Expected outcome**: `LiteBusConfigurationException`
+- **Remarks**: `tests/LiteBus.MessageModule.UnitTests`
+
 #### `CommandModuleTests.Send_CreateProductCommand_ShouldGoThroughHandlersCorrectly`
 
 - **Use case**: When `RegisterFromAssembly` scans a command assembly, handlers and messages are wired for mediation.
@@ -177,7 +213,6 @@ No runtime metrics or logs at registration time.
 
 | Use case | Supported? | Gap | Suggested test kind | Priority |
 | --- | --- | --- | --- | --- |
-| When `AddMessageModule` is omitted before `AddCommandModule`, compose fails with a clear error | Yes | Invariant documented; no dedicated negative registration-order test | Unit | Medium |
 | When open generic handlers live in a different assembly than messages, explicit `Register(typeof(Handler<>))` still closes them | Yes | Closing order tested in `MessageRegistryTests`; cross-assembly explicit registration not isolated | Unit | Low |
 | When Autofac `AddLiteBus` is used, handler registration matches Microsoft DI | Yes | Microsoft DI fixtures dominate module tests | Integration | Low |
 

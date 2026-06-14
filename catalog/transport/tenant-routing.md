@@ -50,7 +50,7 @@ Consumers: `TransportInboxDispatcher`, `TransportOutboxDispatcher` (dispatch axi
 
 ### Covered
 
-No dedicated tests in `LiteBus.Transport*` or `LiteBus.DurableTransport.IntegrationTests` reference `ITenantRoutingStrategy`.
+No dedicated tests in `LiteBus.Transport*` or `LiteBus.Composition.UnitTests` reference `ITenantRoutingStrategy`.
 
 ### Untested
 

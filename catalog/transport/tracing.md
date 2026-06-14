@@ -91,7 +91,7 @@ When a publish span is active, `TransportCircuitBreakerTelemetry` may add events
 
 ### Covered
 
-No dedicated tests in `LiteBus.Transport*` or `LiteBus.DurableTransport.IntegrationTests` assert span names, tags, or activity source registration.
+No dedicated tests in `LiteBus.Transport*` or `LiteBus.Composition.UnitTests` assert span names, tags, or activity source registration.
 
 ### Untested
 

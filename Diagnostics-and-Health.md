@@ -18,6 +18,7 @@ LiteBus registers framework-neutral diagnostic probes through the module manifes
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddInboxModule(inbox =>
     {
         inbox.UsePostgreSqlStorage(connectionString);
@@ -39,7 +40,7 @@ Probes implement `IDiagnosticCheck` with `Task<DiagnosticResult> CheckAsync(Canc
 | `FailHealthWhenNoProbes` | `LiteBusManagementOptions` | `true` |
 | Meter names | Public constants on axis telemetry types | Stable consumer contract |
 
-See [Architecture](Architecture.md) § telemetry for instrument names. Renames are breaking changes.
+See [Architecture](Architecture.md) for telemetry instrument names, including `litebus.inbox.processor.persist_failed`, `litebus.outbox.processor.persist_failed`, and `litebus.*.diagnostics.unavailable` when terminal persist or queue depth probes fail. Renames are breaking changes.
 
 ## Guarantees and non-guarantees
 

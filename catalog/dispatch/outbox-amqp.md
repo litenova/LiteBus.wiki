@@ -74,7 +74,7 @@ Same shape as inbox transport options; outbox route resolution also reads `Outbo
 | Test method | Project |
 | --- | --- |
 | `UseAmqpDispatch_WithAmqpTransportModule_ShouldRegisterTransportOutboxDispatcher` | `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (AMQP Theory case) |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportOutboxDispatcher.DispatchAsync` (AMQP broker)
 

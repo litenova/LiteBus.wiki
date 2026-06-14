@@ -57,9 +57,9 @@ Dispatch and ingress extensions register the matching transport module when `IMe
 | `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.Kafka.UnitTests` |
 | `Build_SecondTransportModule_ShouldThrow` | `LiteBus.Transport.AwsSqs.UnitTests` |
 | `Build_ShouldRejectDuplicateTransportRegistration` | `LiteBus.Transport.AzureServiceBus.UnitTests` |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` |
-| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.DurableTransport.IntegrationTests` |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `OutboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
 
 ### Untested
 

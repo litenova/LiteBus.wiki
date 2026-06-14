@@ -83,7 +83,7 @@ Register AMQP metrics via `AddLiteBusAmqpMetrics()` from `LiteBus.Transport.Amqp
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (AMQP Theory case) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportInboxDispatcher.DispatchAsync` (AMQP broker)
 
@@ -92,7 +92,7 @@ Register AMQP metrics via `AddLiteBusAmqpMetrics()` from `LiteBus.Transport.Amqp
 | `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToAmqpQueue` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | RabbitMQ and LavinMQ subclasses |
 | `ProcessPendingAsync_ShouldPublishToAmqpAndMarkPostgreSqlEnvelopeCompleted` | `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | PostgreSQL + RabbitMQ |
 
-**Untested:** AMQP unreachable broker and circuit-breaker failure in `DurableTransport.IntegrationTests`; custom `ResolveRoute` beyond contract-name default; `Persistent`/`Mandatory` flag combinations.
+**Untested:** AMQP unreachable broker and circuit-breaker failure in broker-specific dispatch integration tests; custom `ResolveRoute` beyond contract-name default; `Persistent`/`Mandatory` flag combinations.
 
 ### Out-of-scope
 

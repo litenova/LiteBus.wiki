@@ -93,10 +93,10 @@ When `ITransportCircuitBreaker` is registered, the consumer records success and 
 | `UnknownContract_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
 | `InvalidJson_ShouldNackWithoutRequeueAndSkipStore` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
 | `StoreFull_ShouldNackWithoutRequeueWhenCapacityExceeded` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` (AMQP, Azure, AWS, InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.DurableTransport.IntegrationTests` (AWS, InMemory) |
-| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.DurableTransport.IntegrationTests` (Kafka) |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (AMQP, Azure, AWS, InMemory) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS, InMemory) |
+| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Composition.UnitTests` (Kafka) |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
 
 Manifest registration of `TransportInboxIngressConsumer` is asserted inside end-to-end tests (`PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand`, `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand`).
 

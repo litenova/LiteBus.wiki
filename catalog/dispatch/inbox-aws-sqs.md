@@ -72,13 +72,13 @@ SQS message attributes carry LiteBus headers mapped from envelope metadata.
 | Test method | Project |
 | --- | --- |
 | `InboxModuleBuilderAwsDispatchExtensions_should_expose_use_aws_sqs_dispatch` | `LiteBus.Inbox.Dispatch.AwsSqs.UnitTests` |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS Theory case) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportInboxDispatcher.DispatchAsync` (SQS)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.DurableTransport.IntegrationTests` (LocalStack) |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue` | `LiteBus.Inbox.Dispatch.AwsSqs.IntegrationTests` (LocalStack) |
 
 **Untested:** Inbox dispatch failure when queue URL or credentials are invalid (outbox `AwsSqsDispatchFailureIntegrationTests` covers outbox only); FIFO deduplication; custom `ResolveRoute`.
 

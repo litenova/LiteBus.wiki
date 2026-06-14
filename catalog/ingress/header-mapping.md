@@ -71,14 +71,14 @@ Contract header validation (missing name, non-positive version) throws before ma
 | `ToInboxAcceptMetadata_WhenBrokerIdMissingAndRequired_ShouldThrow` | `LiteBus.Inbox.Ingress.UnitTests` |
 | `AcceptAsync_WhenMessageIdHeaderInvalid_ShouldLeaveInboxIdUnset` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
 | `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.DurableTransport.IntegrationTests` (InMemory, Kafka, AWS) |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
 | `DuplicateBrokerDelivery_ShouldExecuteHandlerOnce` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory, Kafka, AWS) |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory, Kafka, AWS) |
-| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, AWS) |
-| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
+| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka, AWS) |
+| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Composition.UnitTests` (Kafka, AWS) |
+| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
 
 ### Untested
 

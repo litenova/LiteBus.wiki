@@ -12,7 +12,7 @@ LiteBus durable messaging persists commands and events before execution or publi
 | **Observability** | Per-instrument detail: name, kind, when emitted, tags, enablement, operational notes |
 | **Test coverage** | One block per automated test method (use case, kind, description, behavior, outcome, remarks); untested and out-of-scope gaps remain as tables |
 
-**Test coverage research:** Tests under `tests/LiteBus.Inbox*`, `tests/LiteBus.Outbox*`, `tests/LiteBus.Enterprise*`, `tests/LiteBus.Storage*`, and `tests/LiteBus.DurableTransport*`.
+**Test coverage research:** Tests under `tests/LiteBus.Inbox*`, `tests/LiteBus.Outbox*`, `tests/LiteBus.Enterprise*`, `tests/LiteBus.Storage*`, and `tests/LiteBus.Inbox.Dispatch.*, tests/LiteBus.Outbox.Dispatch.*, tests/LiteBus.Inbox.Ingress.*`.
 
 **Maturity legend**
 

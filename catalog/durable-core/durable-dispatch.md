@@ -228,7 +228,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Test transport inbox dispatch
 - **Behavior**: Processor pass with in-memory dispatch
 - **Expected outcome**: Message delivered to in-memory destination
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `InMemoryOutboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishEnvelopeToInMemoryDestination`
 
@@ -237,7 +237,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Test transport outbox dispatch
 - **Behavior**: Processor pass with in-memory dispatch
 - **Expected outcome**: Event delivered
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `KafkaInboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishLeasedEnvelopeToKafkaTopic`
 
@@ -246,7 +246,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Kafka inbox dispatch (beta)
 - **Behavior**: Processor pass with Kafka dispatcher
 - **Expected outcome**: Message on Kafka topic
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `KafkaOutboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishEnvelopeToKafkaTopic`
 
@@ -255,7 +255,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Kafka outbox dispatch (beta)
 - **Behavior**: Processor pass with Kafka dispatcher
 - **Expected outcome**: Event on Kafka topic
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AwsSqsInboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishLeasedEnvelopeToSqsQueue`
 
@@ -264,7 +264,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: AWS SQS inbox dispatch (beta)
 - **Behavior**: Processor pass with SQS dispatcher
 - **Expected outcome**: Message on SQS queue
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AwsSqsOutboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishEnvelopeToSqsQueue`
 
@@ -273,7 +273,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: AWS SQS outbox dispatch (beta)
 - **Behavior**: Processor pass with SQS dispatcher
 - **Expected outcome**: Event on SQS queue
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AzureServiceBusInboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishLeasedEnvelopeToServiceBusQueue`
 
@@ -282,7 +282,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Azure Service Bus inbox dispatch (beta)
 - **Behavior**: Processor pass with Azure dispatcher
 - **Expected outcome**: Message on Service Bus queue
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AzureServiceBusOutboxDispatchIntegrationTests.ProcessPendingAsync_ShouldPublishEnvelopeToServiceBusQueue`
 
@@ -291,7 +291,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Azure Service Bus outbox dispatch (beta)
 - **Behavior**: Processor pass with Azure dispatcher
 - **Expected outcome**: Event on Service Bus queue
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AwsSqsDispatchFailureIntegrationTests.ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter`
 
@@ -300,7 +300,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Unreachable broker during SQS dispatch
 - **Behavior**: Processor pass with broker failure
 - **Expected outcome**: Failed status with future **`visible_after`**
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `AwsSqsDispatchFailureIntegrationTests.ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish`
 
@@ -309,7 +309,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Open circuit breaker during outbox dispatch
 - **Behavior**: Processor pass with open breaker
 - **Expected outcome**: No publish attempt
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `BrokerDispatchIngressRegistrationIntegrationTests.InboxDispatchExtensions_ShouldRegisterTransportDispatcher`
 
@@ -318,7 +318,7 @@ Each extension registers a transport child module when **`IMessageTransport`** i
 - **Description**: Module builder registration theory over brokers
 - **Behavior**: **`Use*Dispatch`** on inbox module for InMemory, AMQP, Azure, SQS, Kafka
 - **Expected outcome**: **`IInboxDispatcher`** registered
-- **Remarks**: `LiteBus.DurableTransport.IntegrationTests`
+- **Remarks**: `LiteBus.Composition.UnitTests`
 
 #### `OutboxTransportEnvelopeMapperTests.BuildHeaders_ShouldMapAllMetadataFields`
 

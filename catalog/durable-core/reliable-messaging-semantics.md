@@ -32,7 +32,7 @@ Duplicate delivery is expected at every boundary after the initial durable write
 
 ### Registration
 
-- Writers and processors register through **`AddInboxModule`** / **`AddOutboxModule`** with storage and exactly one dispatcher each.
+- Writers and processors register through **`AddMessageModule`** then **`AddInboxModule`** / **`AddOutboxModule`** with storage and exactly one dispatcher each.
 - Ingress registers through inbox module **`Use*Ingress`** adapters when external intake is required.
 
 ### Configuration
@@ -111,6 +111,14 @@ Reliability semantics surface through processor state, pass counters, lease-loss
 - **How to enable**: Respective axis `AddLiteBus*Metrics()`
 - **Operational note**: Non-zero rate under parallel workers is expected; combined with republish/re-dispatch confirms at-least-once semantics
 
+### `litebus.inbox.processor.persist_failed` / `litebus.outbox.processor.persist_failed`
+
+- **Kind**: Counter (`LiteBusInboxTelemetry.ProcessorPersistFailedInstrumentName` / `LiteBusOutboxTelemetry.ProcessorPersistFailedInstrumentName`)
+- **When emitted**: Terminal persist throws after successful dispatch or broker publish
+- **Tags/dimensions**: None
+- **How to enable**: Respective axis `AddLiteBus*Metrics()`
+- **Operational note**: Logged exception; row stays leased or pending and may retry, producing duplicate side effects without idempotency
+
 ### `ingress.ack_failed_after_accept`
 
 - **Kind**: Counter (`LiteBusInboxIngressTelemetry.AckFailedAfterAcceptInstrumentName`)
@@ -146,6 +154,15 @@ Reliability semantics surface through processor state, pass counters, lease-loss
 - **Behavior**: Second broker delivery with same idempotency semantics
 - **Expected outcome**: Handler invoked once
 - **Remarks**: Idempotency at ingress
+
+#### `InMemoryInboxAtLeastOnceIntegrationTests.ProcessPendingAsync_WhenPersistSkippedAfterDispatch_ShouldRedispatchOnRetry`
+
+- **Use case**: Inbox redispatch after persist skip
+- **Test kind**: Integration
+- **Description**: Simulated crash window after handler success before terminal persist
+- **Behavior**: Processor pass with persist skip after successful dispatch
+- **Expected outcome**: Second handler invocation on retry
+- **Remarks**: At-least-once execution; `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests`
 
 #### `InMemoryOutboxAtLeastOnceIntegrationTests.ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry`
 

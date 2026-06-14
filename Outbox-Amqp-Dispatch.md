@@ -13,12 +13,13 @@ For in-process replay into LiteBus event handlers, use `UseInProcessDispatch()` 
 ```csharp
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddOutboxModule(outbox =>
     {
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.UseInMemoryStorage(); // or UsePostgreSqlStorage / UseEntityFrameworkCoreStorage
         outbox.UseAmqpDispatch(
-            o => o.Topic = "orders.order-submitted", new AmqpConnectionOptions
+            o => o.DefaultDestination = "orders.order-submitted", new AmqpConnectionOptions
             {
                 Uri = new Uri(configuration.GetConnectionString("Amqp"!)
             }));

@@ -120,9 +120,9 @@ Fine-grained interfaces remain for callers that depend on one concern. Composite
 
 | Composite role | Extends | Used by |
 | --- | --- | --- |
-| `IInboxProcessingStore` | `IInboxStore`, `IInboxLeaseStore`, `IInboxStateWriter` | `PipelinedInboxProcessor`, `IInbox.AcceptAsync` |
+| `IInboxProcessingStore` | `IInboxLeaseStore`, `IInboxStateWriter` | `PipelinedInboxProcessor` |
 | `IInboxOperationsStore` | dead-letter, retention, diagnostics, query, purge roles | `IInboxManager`, retention and cleanup services |
-| `IOutboxProcessingStore` | `IOutboxStore`, `IOutboxLeaseStore`, `IOutboxStateWriter` | `PipelinedOutboxProcessor`, `IOutbox.EnqueueAsync` |
+| `IOutboxProcessingStore` | `IOutboxLeaseStore`, `IOutboxStateWriter` | `PipelinedOutboxProcessor` |
 | `IOutboxOperationsStore` | dead-letter, retention, diagnostics, query, purge roles | `IOutboxManager`, retention and cleanup services |
 
 PostgreSQL and EF Core stores implement all roles on one implementation class. InMemory stores do the same for tests.
@@ -146,6 +146,12 @@ Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBu
 | --- | --- | --- |
 | `LiteBus.Inbox` | `litebus.inbox.queue.depth` | Observable gauge; tag `litebus.inbox.status` |
 | `LiteBus.Inbox` | `litebus.inbox.processor.state` | `0` Running, `1` Paused, `2` Draining |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_skipped` | Skipped terminal persist when lease owner no longer matches |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_failed` | Terminal persist threw after successful handler dispatch |
+| `LiteBus.Inbox` | `litebus.inbox.diagnostics.unavailable` | Queue depth probe failed against the backing store |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_skipped` | Skipped terminal persist when lease owner no longer matches |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_failed` | Terminal persist threw after successful broker publish |
+| `LiteBus.Outbox` | `litebus.outbox.diagnostics.unavailable` | Queue depth probe failed against the backing store |
 | `LiteBus.Inbox` | `litebus.inbox.processor.*` | Counters for passes, succeeded, failed, dead_lettered, loop_errors |
 | `LiteBus.Outbox` | `litebus.outbox.queue.depth` | Observable gauge; tag `litebus.outbox.status` |
 | `LiteBus.Outbox` | `litebus.outbox.processor.state` | Same encoding as inbox processor state |
@@ -177,16 +183,16 @@ Register one transport module per process. Each module registers `IMessageTransp
 
 ```csharp
 inbox.UseAmqpDispatch(
-    o => o.Topic = "orders.commands",
+    o => o.DefaultDestination = "orders.commands",
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 
 outbox.UseAmqpDispatch(
-    o => o.Topic = "orders.events",
+    o => o.DefaultDestination = "orders.events",
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 
 // In-memory transport for pipeline tests without an external broker
-inbox.UseInMemoryDispatch(o => o.Topic = "commands");
-outbox.UseInMemoryDispatch(o => o.Topic = "events");
+inbox.UseInMemoryDispatch(o => o.DefaultDestination = "commands");
+outbox.UseInMemoryDispatch(o => o.DefaultDestination = "events");
 ```
 
 ### Kafka at-least-once semantics
@@ -403,8 +409,9 @@ v6 uses one `IMessageRegistry` per `IModuleConfiguration` instance created durin
 inbox.UsePayloadEncryption(myEncryptor);
 outbox.UsePayloadEncryption(myEncryptor);
 
+inbox.UseProcessorOptions(new InboxProcessorOptions { TenantId = "tenant-a" });
 inbox.UseAmqpDispatch(
-    o => { o.Topic = "commands"; o.TenantId = "tenant-a"; },
+    o => o.DefaultDestination = "commands",
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 ```
 
@@ -414,9 +421,9 @@ Fine-grained store interfaces remain public. Processors and managers depend on c
 
 | Composite | Combines | Used by |
 | --- | --- | --- |
-| `IInboxProcessingStore` | accept, lease, state writer | `IInboxProcessor` |
+| `IInboxProcessingStore` | lease, state writer | `IInboxProcessor` |
 | `IInboxOperationsStore` | dead-letter, retention, diagnostics, query, purge | `IInboxManager` |
-| `IOutboxProcessingStore` | enqueue, lease, state writer | `IOutboxProcessor` |
+| `IOutboxProcessingStore` | lease, state writer | `IOutboxProcessor` |
 | `IOutboxOperationsStore` | dead-letter, retention, diagnostics, query, purge | `IOutboxManager` |
 
 ## Module composition
@@ -451,4 +458,4 @@ Documented in [Roadmap](Roadmap.md): built-in idempotency consumer middleware, p
 
 ## Next
 
-Follow package boundaries in the [Dependency Graph](Dependency-Graph). For upgrade steps, read [Migration Guide v6](Migration-Guide-v6).
+Follow package boundaries in the [Dependency Graph](Dependency-Graph.md). For upgrade steps, read [Migration Guide v6](Migration-Guide-v6.md).

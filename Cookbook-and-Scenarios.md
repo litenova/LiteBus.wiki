@@ -137,6 +137,7 @@ If the open generic handlers are in the same assembly you're scanning, `Register
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         // Discovers both open generic and concrete handlers
@@ -150,6 +151,7 @@ If they're in a **different assembly** (e.g., a shared infrastructure library), 
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         // From external library
@@ -224,6 +226,7 @@ If the open generic validator is in the same assembly you're scanning, `Register
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly); // picks up FluentValidationPreHandler<> too
@@ -239,6 +242,7 @@ If the handler is in a **different assembly**, register it explicitly:
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         module.Register(typeof(FluentValidationPreHandler<>)); // from external library
@@ -314,6 +318,7 @@ var dataSource = NpgsqlDataSource.Create(connectionString);
 
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
 
     builder.Modules.AddInboxModule(inbox =>
@@ -353,7 +358,7 @@ builder.Services.AddLiteBus(builder =>
         outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
         outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
         outbox.UseAmqpDispatch(
-            o => o.Topic = "orders.order-submitted", new AmqpConnectionOptions
+            o => o.DefaultDestination = "orders.order-submitted", new AmqpConnectionOptions
             {
                 Uri = new Uri(configuration.GetConnectionString("Amqp"!)
             }));
@@ -381,6 +386,7 @@ await outbox.EnqueueAsync(
 ```csharp
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommand).Assembly));
 
     builder.Modules.AddInboxModule(inbox =>
@@ -449,6 +455,7 @@ await unitOfWork.CommitAsync(cancellationToken);
 ```csharp
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddEventModule(e => e.RegisterFromAssembly(typeof(OrderSubmittedHandler).Assembly));
 
     builder.Modules.AddOutboxModule(outbox =>
@@ -468,6 +475,7 @@ builder.Services.AddLiteBus(builder =>
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
     builder.Modules.AddInboxModule(inbox =>
     {
@@ -497,6 +505,10 @@ builder.Services.AddLiteBus(builder =>
         Uri = new Uri(configuration.GetConnectionString("Amqp")!)
     });
 
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ProcessPaymentCommandHandler).Assembly));
+    builder.Modules.AddEventModule(e => e.RegisterFromAssembly(typeof(PaymentProcessedEventHandler).Assembly));
+
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
@@ -510,7 +522,7 @@ builder.Services.AddLiteBus(builder =>
     {
         outbox.Contracts.Register<PaymentProcessed>("payments.payment-processed", 1);
         outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-        outbox.UseAmqpDispatch(o => o.Topic = "payments.events", amqp);
+        outbox.UseAmqpDispatch(o => o.DefaultDestination = "payments.events", amqp);
         outbox.EnableOutboxProcessor();
     });
 });

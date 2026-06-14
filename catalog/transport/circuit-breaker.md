@@ -102,8 +102,8 @@ When `Activity.Current` is set, the same transitions add activity events `litebu
 | `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.Amqp.UnitTests` |
 | `GetConnectionAsync_WithUnreachableBroker_Throws` | `LiteBus.Transport.Amqp.IntegrationTests` |
 | `PublishAsync_WhenCancelled_ThrowsOperationCanceledException` | `LiteBus.Transport.Amqp.IntegrationTests` |
-| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS, Kafka) |
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS, Kafka) |
+| `ProcessPendingAsync_WhenBrokerUnreachable_ShouldMarkFailedWithVisibleAfter` | `LiteBus.Composition.UnitTests` (AWS SQS, Kafka) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Composition.UnitTests` (AWS SQS, Kafka) |
 
 ### Untested
 

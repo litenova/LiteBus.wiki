@@ -37,6 +37,8 @@ Outbox processor and publish paths emit counters and gauges documented in Archit
 | `ProcessorPersistRejectedInstrumentName` | `litebus.outbox.processor.persist_rejected` |
 | `ProcessorLeasesAcquiredInstrumentName` | `litebus.outbox.processor.leases_acquired` |
 | `ProcessorDispatchDurationInstrumentName` | `litebus.outbox.processor.dispatch_duration` (histogram, ms) |
+| `ProcessorPersistFailedInstrumentName` | `litebus.outbox.processor.persist_failed` |
+| `DiagnosticsUnavailableInstrumentName` | `litebus.outbox.diagnostics.unavailable` |
 | `CleanupErrorInstrumentName` | `litebus.outbox.cleanup.errors` |
 
 Runtime counters on the same meter: `litebus.outbox.processor.passes`, `published`, `failed`, `dead_lettered`, `loop_errors`.
@@ -86,6 +88,8 @@ Subscribe via `AddLiteBusOutboxInstrumentation()`.
 | `litebus.outbox.processor.loop_errors` | Counter | Unhandled loop exceptions |
 | `litebus.outbox.processor.lease_lost` | Counter | Lease renewal failure during publish |
 | `litebus.outbox.processor.persist_skipped` | Counter | Terminal persist skipped |
+| `litebus.outbox.processor.persist_failed` | Counter | Terminal persist threw after successful publish |
+| `litebus.outbox.diagnostics.unavailable` | Counter | Queue depth probe failed against backing store |
 | `litebus.outbox.processor.persist_rejected` | Counter | Terminal persist rejected |
 | `litebus.outbox.processor.leases_acquired` | Counter | Messages leased per pass |
 | `litebus.outbox.processor.dispatch_duration` | Histogram (ms) | Publish dispatch duration |

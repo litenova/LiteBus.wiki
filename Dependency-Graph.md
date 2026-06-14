@@ -246,6 +246,7 @@ Additional rules:
 ```csharp
 builder.Services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(Program).Assembly));
     builder.Modules.AddQueryModule(q => q.RegisterFromAssembly(typeof(Program).Assembly));
     builder.Modules.AddEventModule(e => e.RegisterFromAssembly(typeof(Program).Assembly));
@@ -283,7 +284,7 @@ builder.Modules.AddOutboxModule(outbox =>
 builder.Modules.AddOutboxModule(outbox =>
 {
     outbox.UseAmqpDispatch(
-        options => options.Topic = "orders.events", new AmqpConnectionOptions
+        options => options.DefaultDestination = "orders.events", new AmqpConnectionOptions
         {
             Uri = new Uri(configuration.GetConnectionString("Amqp"!)
         }));
@@ -317,4 +318,4 @@ PostgreSQL and AMQP integration tests require Docker. CI skips them gracefully w
 
 ## Next
 
-See [Architecture](Architecture) for Storage / Dispatch / Ingress flow diagrams, or [Migration Guide v6](Migration-Guide-v6) for v5 to v6 renames.
+See [Architecture](Architecture.md) for Storage / Dispatch / Ingress flow diagrams, or [Migration Guide v6](Migration-Guide-v6.md) for v5 to v6 renames.

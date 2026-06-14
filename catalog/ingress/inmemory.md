@@ -74,20 +74,20 @@ Structured logs EventId 3002, 3003, 3004 apply when the shared consumer runs.
 
 | Test method | Project |
 | --- | --- |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Transport.InMemory.IntegrationTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.DurableTransport.IntegrationTests` |
-| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `StoreFull_ShouldNotIncreasePendingRowsBeyondCapacity` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.DurableTransport.IntegrationTests` (InMemory case) |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `UnknownContract_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `InvalidJson_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `StoreFull_ShouldNotIncreasePendingRowsBeyondCapacity` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `InvalidMessageId_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `WrongClrShape_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
 
 ### Untested
 

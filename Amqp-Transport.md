@@ -26,6 +26,9 @@ var connection = new AmqpConnectionOptions
     Password = "guest"
 };
 
+builder.Modules.AddMessageModule(_ => { });
+builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(ShipOrderCommandHandler).Assembly));
+
 builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<ShipOrderCommand>("orders.commands.ship", 1);
@@ -79,7 +82,7 @@ Handler exceptions propagate to ingress, which applies `RequeueOnFailure` throug
 | --- | --- |
 | Publish/consume round-trip | `LiteBus.Transport.Amqp.IntegrationTests` |
 | Ingress end-to-end | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| Durable ingress matrix | `LiteBus.DurableTransport.IntegrationTests` AMQP suites |
+| Durable ingress matrix | `LiteBus.Composition.UnitTests` AMQP suites |
 
 ## Related docs
 

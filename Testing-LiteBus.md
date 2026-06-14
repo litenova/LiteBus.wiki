@@ -92,6 +92,7 @@ public class CommandIntegrationTests
         // Configure LiteBus with all relevant handlers
         services.AddLiteBus(registry =>
         {
+            registry.AddMessageModule(_ => { });
             registry.AddCommandModule(module =>
             {
                 module.Register<CreateProductCommandValidator>(); // Pre-handler
@@ -175,6 +176,7 @@ public class OpenGenericHandlerIntegrationTests
 
         services.AddLiteBus(registry =>
         {
+            registry.AddMessageModule(_ => { });
             registry.AddCommandModule(module =>
             {
                 // Register the open generic
@@ -232,6 +234,7 @@ public class AppWebApplicationFactory : WebApplicationFactory<Program>, IDisposa
 
             services.AddLiteBus(registry =>
             {
+                registry.AddMessageModule(_ => { });
                 registry.AddCommandModule(module => module.Register<SignUpUserCommandHandler>());
             });
 
@@ -258,6 +261,7 @@ Inbox and outbox tests follow the same pattern: register the core module, InMemo
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
     builder.Modules.AddInboxModule(inbox =>
     {
@@ -279,6 +283,7 @@ await processor.ProcessPendingAsync(CancellationToken.None);
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
     builder.Modules.AddOutboxModule(outbox =>
     {

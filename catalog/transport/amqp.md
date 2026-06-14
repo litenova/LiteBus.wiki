@@ -93,7 +93,7 @@ Breaker protects `AmqpConnectionManager` publish and connection-open paths. Inte
 | `RecordFailure_until_threshold_ShouldOpenCircuitAndExposeFailureCount` | `LiteBus.Transport.Amqp.UnitTests` |
 | `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.Amqp.UnitTests` |
 | `AmqpTransportConfigurationException_exposes_message` | `LiteBus.Transport.Amqp.UnitTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
 
 RabbitMQ and LavinMQ fixture classes inherit the shared `AmqpTransportIntegrationTests` methods above.
 

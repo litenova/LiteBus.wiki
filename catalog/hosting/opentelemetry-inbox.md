@@ -37,6 +37,8 @@ Instrument names (stable public constants) include queue depth gauges, processor
 | `ProcessorPersistRejectedInstrumentName` | `litebus.inbox.processor.persist_rejected` |
 | `ProcessorLeasesAcquiredInstrumentName` | `litebus.inbox.processor.leases_acquired` |
 | `ProcessorDispatchDurationInstrumentName` | `litebus.inbox.processor.dispatch_duration` (histogram, ms) |
+| `ProcessorPersistFailedInstrumentName` | `litebus.inbox.processor.persist_failed` |
+| `DiagnosticsUnavailableInstrumentName` | `litebus.inbox.diagnostics.unavailable` |
 | `CleanupErrorInstrumentName` | `litebus.inbox.cleanup.errors` |
 
 Runtime counters on the same meter (not duplicated as constants on `LiteBusInboxTelemetry`): `litebus.inbox.processor.passes`, `succeeded`, `failed`, `dead_lettered`, `loop_errors`.
@@ -89,6 +91,8 @@ Subscribe via `AddLiteBusInboxInstrumentation()`.
 | `litebus.inbox.processor.loop_errors` | Counter | Unhandled loop exceptions |
 | `litebus.inbox.processor.lease_lost` | Counter | Lease renewal failure during dispatch |
 | `litebus.inbox.processor.persist_skipped` | Counter | Terminal persist skipped (lease lost) |
+| `litebus.inbox.processor.persist_failed` | Counter | Terminal persist threw after successful dispatch |
+| `litebus.inbox.diagnostics.unavailable` | Counter | Queue depth probe failed against backing store |
 | `litebus.inbox.processor.persist_rejected` | Counter | Terminal persist rejected |
 | `litebus.inbox.processor.leases_acquired` | Counter | Envelopes leased per pass |
 | `litebus.inbox.processor.dispatch_duration` | Histogram (ms) | Handler dispatch duration |

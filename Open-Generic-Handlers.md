@@ -78,6 +78,7 @@ public sealed class CommandMetricsPostHandler<TCommand> : ICommandPostHandler<TC
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         module.RegisterFromAssembly(typeof(Program).Assembly);
@@ -90,6 +91,7 @@ If the open generic handler lives in a different assembly, such as a shared libr
 ```csharp
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         module.Register(typeof(CommandLoggingPreHandler<>));

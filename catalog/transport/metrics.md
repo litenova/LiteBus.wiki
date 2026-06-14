@@ -188,7 +188,7 @@ See `transport.circuit-breaker` for breaker behavior and activity events on `Act
 
 | `RecordSuccess_after_failures_ShouldCloseCircuit` | `LiteBus.Transport.Amqp.UnitTests` |
 
-| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS, Kafka) |
+| `ProcessPendingAsync_WhenCircuitBreakerOpen_ShouldNotPublish` | `LiteBus.Composition.UnitTests` (AWS SQS, Kafka) |
 
 
 

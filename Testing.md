@@ -12,6 +12,7 @@ The InMemory storage packages implement all store roles in one thread-safe class
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.Register<ProcessPaymentCommandHandler>());
     builder.Modules.AddInboxModule(inbox =>
     {
@@ -29,6 +30,7 @@ Resolve `IInbox`, call `AcceptAsync`, then resolve `IInboxProcessor` and call `P
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
     builder.Modules.AddOutboxModule(outbox =>
     {
@@ -58,6 +60,9 @@ PostgreSQL storage integration tests use Testcontainers with `postgres:16-alpine
 ```csharp
 services.AddLiteBus(builder =>
 {
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddCommandModule(c => c.Register<MyCommandHandler>());
+
     builder.Modules.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<MyCommand>("my.command", 1);
@@ -73,7 +78,7 @@ AMQP dispatch and ingress tests use Testcontainers with RabbitMQ and LavinMQ ima
 
 ## Durable Transport Integration Tests
 
-`LiteBus.DurableTransport.IntegrationTests` is the unified broker matrix for InMemory, Kafka, AWS SQS, and Azure Service Bus (emulator plus optional live namespace). Registration-only cases and fast InMemory wire tests are tagged `TransportFast`. Kafka and LocalStack scenarios use `TransportDocker`. Azure emulator and optional live tests use `TransportAzure`.
+`LiteBus.Composition.UnitTests` is the unified broker matrix for InMemory, Kafka, AWS SQS, and Azure Service Bus (emulator plus optional live namespace). Registration-only cases and fast InMemory wire tests are tagged `TransportFast`. Kafka and LocalStack scenarios use `TransportDocker`. Azure emulator and optional live tests use `TransportAzure`.
 
 ### Ack policy (ingress)
 
@@ -90,13 +95,13 @@ All other failures honor `RequeueOnFailure` (default `true`). Unit coverage: `Li
 
 ```bash
 # Fast subset (no Docker)
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportFast"
+dotnet test tests/LiteBus.Composition.UnitTests --filter "Category=TransportFast"
 
 # Kafka + LocalStack SQS (Docker required)
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportDocker"
+dotnet test tests/LiteBus.Composition.UnitTests --filter "Category=TransportDocker"
 
 # Azure Service Bus emulator + optional live overlay (Docker required for emulator)
-dotnet test tests/LiteBus.DurableTransport.IntegrationTests --filter "Category=TransportAzure"
+dotnet test tests/LiteBus.Composition.UnitTests --filter "Category=TransportAzure"
 ```
 
 Optional live Azure tests additionally require `LITEBUS_TEST_AZURE_SERVICEBUS_CONNECTION_STRING` and `LITEBUS_TEST_AZURE_SERVICEBUS_QUEUE`.
@@ -128,11 +133,13 @@ Optional live Azure tests additionally require `LITEBUS_TEST_AZURE_SERVICEBUS_CO
 
 | Project | Role |
 |---------|------|
-| `LiteBus.DurableTransport.IntegrationTests` | Unified broker matrix |
-| `LiteBus.DurableTransport.IntegrationTesting` | Shared messages, traits, `FlakyInbox`, polling helpers |
+| `LiteBus.Composition.UnitTests` | Unified broker matrix |
+| `LiteBus.Transport.IntegrationTesting` | Shared messages, traits, `FlakyInbox`, polling helpers |
 | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` | AMQP ingress E2E, failures, batch accept |
-| `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | AMQP inbox/outbox dispatch |
-| `LiteBus.Transport.InMemory.IntegrationTests` | **Deprecated**; ported to `DurableTransport/InMemory/` |
+| `LiteBus.Inbox.Dispatch.Amqp.IntegrationTests` | AMQP inbox dispatch |
+| `LiteBus.Outbox.Dispatch.Amqp.IntegrationTests` | AMQP outbox dispatch |
+| `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` | In-memory inbox dispatch and at-least-once semantics |
+| `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` | In-memory outbox dispatch and at-least-once semantics |
 
 ## Next
 

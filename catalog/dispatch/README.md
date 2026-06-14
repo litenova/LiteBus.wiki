@@ -53,9 +53,9 @@ Each capability page includes:
 
 Primary test projects:
 
-- `tests/LiteBus.Inbox.Dispatch.*`
-- `tests/LiteBus.Outbox.Dispatch.*`
-- `tests/LiteBus.DurableTransport.IntegrationTests` (broker dispatch suites)
+- `tests/LiteBus.Inbox.Dispatch.*.IntegrationTests` and `tests/LiteBus.Outbox.Dispatch.*.IntegrationTests` (per-broker dispatch)
+- `tests/LiteBus.Inbox.Ingress.*.IntegrationTests` (per-broker ingress)
+- `tests/LiteBus.Composition.UnitTests` (registration matrix without live brokers)
 
 ## Related docs
 

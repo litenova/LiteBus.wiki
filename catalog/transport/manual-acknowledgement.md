@@ -71,10 +71,10 @@ Each adapter maps these calls to its native API. The Architecture resilience mat
 | `ToTransportMessage_DiscardAsync_ShouldNotSeek` | `LiteBus.Transport.Kafka.UnitTests` |
 | `ToTransportMessage_ShouldExposeAckDelegates` | `LiteBus.Transport.AwsSqs.UnitTests` |
 | `ComputeRequeueVisibilityTimeout_shouldHonorReceiveCount` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` (InMemory, AMQP, AWS SQS, Azure) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS) |
-| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.DurableTransport.IntegrationTests` (Kafka) |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Composition.UnitTests` (InMemory, AMQP, AWS SQS, Azure) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Composition.UnitTests` (AWS SQS) |
+| `TransientAcceptFailure_ShouldRedeliverSameOffsetWithoutRestart` | `LiteBus.Composition.UnitTests` (Kafka) |
 
 ### Untested
 

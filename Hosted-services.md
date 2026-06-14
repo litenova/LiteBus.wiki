@@ -26,6 +26,9 @@ When handlers need a per-request `DbContext` or other scoped service, register h
 ## Inbox processor
 
 ```csharp
+builder.Modules.AddMessageModule(_ => { });
+builder.Modules.AddCommandModule(c => c.Register<MyCommandHandler>());
+
 builder.Modules.AddInboxModule(inbox =>
 {
     inbox.Contracts.Register<MyCommand>("my.command", 1);
@@ -40,6 +43,9 @@ builder.Modules.AddInboxModule(inbox =>
 ## Outbox processor
 
 ```csharp
+builder.Modules.AddMessageModule(_ => { });
+builder.Modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
+
 builder.Modules.AddOutboxModule(outbox =>
 {
     outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
@@ -159,6 +165,10 @@ await inbox.AcceptAsync(
 services.AddLiteBus(builder =>
 {
     builder.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
+
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(typeof(MyCommandHandler).Assembly));
+    builder.Modules.AddEventModule(e => e.RegisterFromAssembly(typeof(OrderSubmittedEventHandler).Assembly));
 
     builder.Modules.AddInboxModule(inbox =>
     {

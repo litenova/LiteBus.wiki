@@ -81,7 +81,7 @@ PostgreSQL inbox/outbox/saga tables use schema version **1** only. No in-place u
 | --- | --- |
 | Contract store semantics | `LiteBus.Storage.Testing` |
 | Concurrent lease / persist | PostgreSQL + EF integration tests |
-| Ingress requeue | Broker integration tests under `LiteBus.DurableTransport.IntegrationTests` |
+| Ingress requeue | Broker integration tests under `LiteBus.Composition.UnitTests` |
 
 ## Related docs
 

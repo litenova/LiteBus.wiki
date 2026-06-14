@@ -116,6 +116,42 @@ When **`ProcessorOptions.TenantId`** is set, lease batches exclude other tenants
 
 ### Covered use cases
 
+#### `InboxStoreContractTests.LeasePendingAsync_WhenTenantFilterDoesNotMatchStoredTenant_ShouldNotLeaseRow`
+
+- **Use case**: When lease request tenant filter does not match stored tenant, the row is not leased.
+- **Test kind**: Contract
+- **Description**: Cross-tenant lease isolation on inbox stores.
+- **Behavior**: Pending row for tenant A; lease with tenant B filter.
+- **Expected outcome**: Empty lease batch.
+- **Remarks**: Shared inbox store contract suite (`LiteBus.Storage.Testing`)
+
+#### `InboxStoreContractTests.QueryAsync_WhenTenantFilterDoesNotMatchStoredTenant_ShouldExcludeOtherTenantRows`
+
+- **Use case**: When query filter tenant does not match stored rows, other tenants are excluded.
+- **Test kind**: Contract
+- **Description**: Cross-tenant query isolation on inbox stores.
+- **Behavior**: Rows for multiple tenants; query with single-tenant filter.
+- **Expected outcome**: Only matching tenant rows returned.
+- **Remarks**: Shared inbox store contract suite (`LiteBus.Storage.Testing`)
+
+#### `OutboxStoreContractTests.LeasePendingAsync_WhenTenantFilterDoesNotMatchStoredTenant_ShouldNotLeaseRow`
+
+- **Use case**: When outbox lease tenant filter does not match stored tenant, the row is not leased.
+- **Test kind**: Contract
+- **Description**: Cross-tenant lease isolation on outbox stores.
+- **Behavior**: Pending row for tenant A; lease with tenant B filter.
+- **Expected outcome**: Empty lease batch.
+- **Remarks**: Shared outbox store contract suite (`LiteBus.Storage.Testing`)
+
+#### `OutboxStoreContractTests.QueryAsync_WhenTenantFilterDoesNotMatchStoredTenant_ShouldExcludeOtherTenantRows`
+
+- **Use case**: When outbox query tenant filter does not match stored rows, other tenants are excluded.
+- **Test kind**: Contract
+- **Description**: Cross-tenant query isolation on outbox stores.
+- **Behavior**: Rows for multiple tenants; query with single-tenant filter.
+- **Expected outcome**: Only matching tenant rows returned.
+- **Remarks**: Shared outbox store contract suite (`LiteBus.Storage.Testing`)
+
 #### `TenantLeaseFilterTests.InboxLeaseRequest_FiltersByTenantId`
 
 - **Use case**: When inbox processor options specify a tenant id, lease requests filter to that tenant partition.

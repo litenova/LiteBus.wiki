@@ -71,9 +71,9 @@ No ingress registration activities or log events. Consumer restart and ack-failu
 | --- | --- |
 | `UseAmqpIngress_WithTransportModule_ShouldRegisterIngressHandler` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
 | `UseAmqpIngress_WithConnectionOptions_ShouldBootstrapAmqpTransport` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.DurableTransport.IntegrationTests` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
 | `DisableIngressConsumer_ShouldNotRegisterIngressHostedService` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
 
 ### Untested
 

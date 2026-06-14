@@ -85,11 +85,11 @@ Mapping and contract validation failures throw before accept; the consumer logs 
 | `AcceptAsync_WhenVisibleAfterHeaderInvalid_ShouldIgnoreVisibleAfter` | `LiteBus.Inbox.Ingress.Amqp.UnitTests` |
 | `PublishThroughRabbitMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
 | `PublishThroughLavinMq_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.Amqp.IntegrationTests` |
-| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Transport.InMemory.IntegrationTests` |
+| `PublishThroughKafka_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `PublishThroughServiceBus_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `UseInMemoryIngress_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Composition.UnitTests` |
+| `PublishThroughInMemoryTransport_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` |
 | `PublishThroughRabbitMq_ShouldStoreInPostgreSqlAndDispatchCommand` | `LiteBus.Storage.PostgreSql.IntegrationTests` |
 
 ### Untested

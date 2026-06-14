@@ -130,6 +130,18 @@ Outbox processor instrumentation uses meter `LiteBus.Outbox` (`LiteBusOutboxTele
 - **When emitted**: Terminal persist skipped after lease loss (may follow successful broker publish)
 - **Operational note**: Source of at-least-once republish; see `InMemoryOutboxAtLeastOnceIntegrationTests`
 
+### `litebus.outbox.processor.persist_failed`
+
+- **Kind**: Counter (`LiteBusOutboxTelemetry.ProcessorPersistFailedInstrumentName`)
+- **When emitted**: Terminal persist throws after successful broker publish (exception is logged; pass continues)
+- **Operational note**: Row may republish on retry; consumers must deduplicate
+
+### `litebus.outbox.diagnostics.unavailable`
+
+- **Kind**: Counter (`LiteBusOutboxTelemetry.DiagnosticsUnavailableInstrumentName`)
+- **When emitted**: Queue depth diagnostic probe fails against the backing store
+- **Operational note**: Rising counter with flat `litebus.outbox.queue.depth` suggests probe failures
+
 ### `litebus.outbox.processor.dispatch_duration`
 
 - **Kind**: Histogram in milliseconds (`LiteBusOutboxTelemetry.ProcessorDispatchDurationInstrumentName`)

@@ -22,7 +22,7 @@ Each capability file under this folder follows the same shape:
 | **Observability** | OpenTelemetry meters, gauges, activities, tags, and broker dimensions (circuit breaker detail on `transport.circuit-breaker` and `transport.metrics`) |
 | **Test coverage** | `### Covered` table (test method + project), plus `### Untested` and `### Out-of-scope` |
 
-Primary test sources: `tests/LiteBus.Transport*` and `tests/LiteBus.DurableTransport.IntegrationTests`.
+Primary test sources: `tests/LiteBus.Transport*`, per-broker `tests/LiteBus.Inbox.Dispatch.*` / `tests/LiteBus.Outbox.Dispatch.*`, and `tests/LiteBus.Composition.UnitTests` for registration matrices.
 
 ## Packages
 
@@ -84,8 +84,8 @@ Register with `AddLiteBusTransportMetrics()` (or AMQP alias). Internal counters 
 | `tests/LiteBus.Transport.AzureServiceBus.UnitTests` | Service Bus module registration |
 | `tests/LiteBus.Transport.AwsSqs.UnitTests` | SQS mapper, requeue backoff, module registration |
 | `tests/LiteBus.Transport.InMemory.UnitTests` | In-memory publish, ack, invoker requeue |
-| `tests/LiteBus.Transport.InMemory.IntegrationTests` | In-memory dispatch and ingress transport hops |
-| `tests/LiteBus.DurableTransport.IntegrationTests` | Cross-broker dispatch, ingress, requeue, circuit breaker, and registration matrix |
+| `tests/LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` / `tests/LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` / `tests/LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | In-memory dispatch and ingress transport hops |
+| `tests/LiteBus.Composition.UnitTests` | Cross-broker dispatch and ingress registration matrix (no live broker) |
 
 ## Deep docs
 

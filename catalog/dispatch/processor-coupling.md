@@ -135,7 +135,7 @@ No separate OpenTelemetry meter on `IInboxDispatcher` implementations; all dispa
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_not_redispatch` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_after_dispatch_hook_fails_should_persist_dead_letter_without_published` | `LiteBus.Outbox.UnitTests` |
 | `PipelinedProcessor_when_hook_failure_policy_is_complete_despite_hook_failure_should_mark_published` | `LiteBus.Outbox.UnitTests` |
-| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.DurableTransport.IntegrationTests` |
+| `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` | `LiteBus.Composition.UnitTests` |
 
 **Untested:** `HonorShutdownTokenOnPersist` duplicate-dispatch trade-off under broker dispatch; graceful host shutdown mid-dispatch with real background service drain.
 

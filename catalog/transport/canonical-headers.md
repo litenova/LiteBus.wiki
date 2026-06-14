@@ -63,10 +63,10 @@ Legacy `CorrelationId` (PascalCase) is accepted on ingress only; publishers shou
 | `PublishAsync_WithLiteBusHeaders_PreservesHeaderValues` | `LiteBus.Transport.Amqp.IntegrationTests` |
 | `ToSendMessageRequest_WithBinaryBody_ShouldBase64Encode` | `LiteBus.Transport.AwsSqs.UnitTests` |
 | `ToTransportMessage_WithBase64Body_ShouldDecodeBytes` | `LiteBus.Transport.AwsSqs.UnitTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory, Kafka) |
-| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` (InMemory) |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.DurableTransport.IntegrationTests` (Kafka, AWS SQS) |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory, Kafka) |
+| `MissingContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Composition.UnitTests` (InMemory) |
+| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Composition.UnitTests` (Kafka, AWS SQS) |
 
 ### Untested
 

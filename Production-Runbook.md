@@ -78,7 +78,7 @@ See broker docs: [AMQP](Amqp-Transport.md), [Kafka](Kafka-Transport.md), [AWS SQ
 
 | Scenario | Test home |
 | --- | --- |
-| Drain then stop | `LiteBus.DurableTransport.IntegrationTesting` component hosts |
+| Drain then stop | `LiteBus.Transport.IntegrationTesting` component hosts |
 | Lease reclaim | `LiteBus.Storage.PostgreSql.IntegrationTests` stress tests |
 | NOTIFY reconnect | `PostgreSqlInboxWorkSignalTests`, `PostgreSqlOutboxWorkSignalTests` |
 | Ingress ack after accept | `LiteBus.Inbox.Ingress.UnitTests` |

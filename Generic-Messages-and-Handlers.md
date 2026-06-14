@@ -58,6 +58,7 @@ When registering a generic handler with the dependency injection container, you 
 // In Program.cs
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddCommandModule(module =>
     {
         // Register the open generic type.
@@ -116,6 +117,7 @@ public sealed record ExportCompletedEvent<TPayload>(Guid ExportId);
 
 builder.Services.AddLiteBus(registry =>
 {
+    registry.AddMessageModule(_ => { });
     registry.AddInboxModule(inbox =>
     {
         inbox.Contracts.Register<ArchiveCommand<CustomerSnapshot>>(

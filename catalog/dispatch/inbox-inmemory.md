@@ -69,16 +69,16 @@ Activities remain available for test assertions even without external OTLP expor
 
 | Test method | Project |
 | --- | --- |
-| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.DurableTransport.IntegrationTests` (InMemory Theory case) |
+| `InboxDispatchExtensions_ShouldRegisterTransportDispatcher` | `LiteBus.Composition.UnitTests` |
 
 ### `TransportInboxDispatcher.DispatchAsync` (InMemory)
 
 | Test method | Project |
 | --- | --- |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.DurableTransport.IntegrationTests` |
-| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Transport.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_ShouldPublishLeasedEnvelopeToInMemoryDestination` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
+| `ProcessPendingAsync_WhenPersistSkippedAfterDispatch_ShouldRedispatchOnRetry` | `LiteBus.Inbox.Dispatch.InMemory.IntegrationTests` |
 
-**Untested:** Inbox dispatch failure and retry with InMemory transport (processor path assumed identical to broker adapters); cross-process delivery (unsupported).
+**Untested:** Inbox dispatch failure and retry with InMemory transport beyond at-least-once persist skip (processor path assumed identical to broker adapters); cross-process delivery (unsupported).
 
 ### Out-of-scope
 

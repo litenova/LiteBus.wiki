@@ -61,7 +61,7 @@ flowchart TB
 | `LiteBus.Extensions.AspNetCore.IntegrationTests` | Management HTTP endpoints | Yes | `PostgreSqlFixture` |
 | `LiteBus.Extensions.Diagnostics.HealthChecks.IntegrationTests` | `AddLiteBus` health check aggregation | No | InMemory inbox only |
 | `LiteBus.Extensions.OpenTelemetry.IntegrationTests` | OTel meter/activity subscription | No | SDK smoke only |
-| `LiteBus.Transport.InMemory.IntegrationTests` | Legacy in-memory transport wire tests | No | **Deprecated**; scenarios ported to `Inbox.Ingress.InMemory` and dispatch InMemory projects |
+| `LiteBus.Inbox.Ingress.InMemory.IntegrationTests` | Legacy in-memory transport wire tests | No | **Deprecated**; scenarios ported to `Inbox.Ingress.InMemory` and dispatch InMemory projects |
 
 Supporting libraries (not test executors):
 

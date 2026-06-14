@@ -23,6 +23,7 @@ services.AddLiteBus(builder =>
 
     builder.Contracts.Register<OrderPlaced>("orders.events.placed", 1);
 
+    builder.Modules.AddMessageModule(_ => { });
     builder.Modules.AddCommandModule(c => c.RegisterFromAssembly(assembly));
     builder.Modules.AddQueryModule(q => q.RegisterFromAssembly(assembly));
     builder.Modules.AddEventModule(e => e.RegisterFromAssembly(assembly));

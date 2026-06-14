@@ -87,17 +87,17 @@ EventId 3002, 3003, 3004 from `TransportInboxIngressLogMessages`.
 
 | Test method | Project |
 | --- | --- |
-| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.DurableTransport.IntegrationTests` |
-| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.DurableTransport.IntegrationTests` |
-| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.DurableTransport.IntegrationTests` |
-| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.DurableTransport.IntegrationTests` |
-| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.DurableTransport.IntegrationTests` |
-| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.DurableTransport.IntegrationTests` |
-| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.DurableTransport.IntegrationTests` (AWS SQS case) |
+| `PublishThroughSqs_ShouldAcceptProcessAndDispatchCommand` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `UnknownContract_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `InvalidJson_ShouldNotWriteToStore` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `StoreFull_ShouldDrainQueueAndKeepPrefilledRow` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `RequeueEnabled_WithTransientStoreFailure_ShouldEventuallyAccept` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `RequeueDisabled_WithPoisonMessage_ShouldDrainQueue` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `DuplicateMessageId_ShouldCreateSingleInboxRow` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `MissingContractName_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `WrongContractVersion_ShouldDiscardWithoutStoreWrite` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `InvalidMessageId_ShouldAcceptWithGeneratedInboxId` | `LiteBus.Inbox.Ingress.AwsSqs.IntegrationTests` |
+| `InboxIngressExtensions_ShouldRegisterIngressServices` | `LiteBus.Composition.UnitTests` |
 
 ### Untested
 

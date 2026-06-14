@@ -107,7 +107,7 @@ builder.Modules.AddOutboxModule(outbox =>
     });
 
     outbox.UseAmqpDispatch(
-        o => o.Topic = "orders.events", new AmqpConnectionOptions
+        o => o.DefaultDestination = "orders.events", new AmqpConnectionOptions
         {
             Uri = new Uri(configuration.GetConnectionString("Amqp"!)
         }));
@@ -138,7 +138,7 @@ Outbox publication is **at-least-once**. `PipelinedOutboxProcessor` dispatches t
 
 LiteBus does not implement a two-phase publish acknowledgment (broker ack token persisted before terminal state) in v6. Treat external side effects as idempotent, or wrap dispatch in a custom `IOutboxDispatcher` that records an outbox-side ack before returning success.
 
-The integration test `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` in `LiteBus.DurableTransport.IntegrationTests` demonstrates the crash window: a simulated persist skip after transport publish causes a second publish when the lease is reclaimed.
+The integration test `ProcessPendingAsync_WhenPersistSkippedAfterPublish_ShouldRepublishOnRetry` in `LiteBus.Outbox.Dispatch.InMemory.IntegrationTests` demonstrates the crash window: a simulated persist skip after transport publish causes a second publish when the lease is reclaimed.
 
 `HonorShutdownTokenOnPersist` on `OutboxProcessorOptions` mirrors the inbox option (default `false` uses `CancellationToken.None` on terminal persist).
 

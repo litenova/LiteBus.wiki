@@ -21,7 +21,7 @@ Living matrix for v6 and pre-v6 regression coverage. GA sign-off requires **100%
 | T-03 | Ingress | Ack fails after accept | Inbox.Ingress.UnitTests | — | — | — | Complete |
 | T-04 | EF storage | Inbox SaveChanges rollback | — | Inbox EF Integration | — | — | Complete |
 | T-05 | EF storage | Concurrent PersistAsync same envelope | — | Outbox EF Integration | OutboxStoreContractTests | — | Complete |
-| T-07 | Kafka | Seek on ingress transient failure | Transport.Kafka.UnitTests | DurableTransport Kafka | — | — | Complete |
+| T-07 | Kafka | Seek on ingress transient failure | Transport.Kafka.UnitTests | Inbox.Ingress.Kafka.IntegrationTests | — | — | Complete |
 | T-08 | Processor | Lease lost mid-handler → no duplicate terminal persist | Inbox.UnitTests | PG Integration | — | — | Complete |
 | T-09 | Storage | Duplicate handler under lease reclaim | — | PG lease stress | Inbox/Outbox contract | — | Complete |
 
@@ -87,7 +87,7 @@ Living matrix for v6 and pre-v6 regression coverage. GA sign-off requires **100%
 | --- | --- | --- | --- |
 | Commands / Queries / Events | Command/Query/Event modules | Module unit tests | Complete |
 | Streaming queries | Query-Module.md | QueryModuleTests stream tests | Complete |
-| Kafka / AWS / Azure | Broker transport docs | DurableTransport integration | Complete (Azure emulator-gated) |
+| Kafka / AWS / Azure | Broker transport docs | Per-broker dispatch and ingress integration tests | Complete (Azure emulator-gated) |
 | Management API | Operations-and-Management.md | AspNetCore integration | Complete |
 | Saga Extension | Saga.md | PG orchestration + composition | Complete |
 | Security / tenant | Security-and-Tenancy.md | Enterprise.UnitTests | Complete |
