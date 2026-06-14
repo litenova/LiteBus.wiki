@@ -139,7 +139,7 @@ Most inbox/outbox integration tests follow the same pipeline:
 1. Build `ServiceCollection` → `AddLiteBus(registry => …)`.
 2. Register contracts, storage (`UseInMemoryStorage` or PostgreSQL/EF), and dispatch/ingress adapter.
 3. **Ingress path:** publish to broker → wait for consumer → assert store/handler state.
-4. **Dispatch path:** `IInbox.AcceptAsync` or `IOutbox.AddAsync` → `ProcessPendingAsync` → assert broker message or handler side effect.
+4. **Dispatch path:** `IInbox.AcceptAsync` or `IOutbox.EnqueueAsync` → `ProcessPendingAsync` → assert broker message or handler side effect.
 5. Assert on **observable outcomes** (row status, headers on wire, handler invocation), not on internal types.
 
 ---

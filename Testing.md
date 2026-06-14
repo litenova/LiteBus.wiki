@@ -84,7 +84,7 @@ Sample v6 composition smoke (`LiteBusV6CompositionSmokeTests`) lives in `LiteBus
 
 ### Ack policy (ingress)
 
-`TransportInboxIngressConsumer` and `AmqpInboxConsumer` discard (do not requeue) when acceptance throws:
+`TransportInboxIngressConsumer` discards (does not requeue) when acceptance throws:
 
 - `MessageContractNotRegisteredException`
 - `InboxDispatchException` (missing or invalid transport headers)

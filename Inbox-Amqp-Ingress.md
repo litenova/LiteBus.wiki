@@ -7,7 +7,7 @@ RabbitMQ and LavinMQ both speak AMQP 0.9.1 through `LiteBus.Transport.Amqp`.
 ## Flow
 
 1. Upstream publisher sends JSON with LiteBus AMQP headers.
-2. `AmqpInboxConsumer` runs the subscription loop.
+2. `TransportInboxIngressConsumer` runs the subscription loop.
 3. `AmqpInboxIngressHandler` deserializes and calls `IInbox.AcceptAsync`.
 4. Consumer acknowledges after store acceptance.
 5. `PipelinedInboxProcessor` leases and dispatches through `IInboxDispatcher`.
@@ -30,7 +30,10 @@ builder.Services.AddLiteBus(builder =>
             ingress.UseOptions(new AmqpInboxIngressOptions
             {
                 QueueName = "commands.inbox",
-                Connection = { Uri = new Uri(configuration.GetConnectionString("Amqp")!) }
+                Connection = new AmqpConnectionOptions
+                {
+                    Uri = new Uri(configuration.GetConnectionString("Amqp")!)
+                }
             });
         });
         inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
@@ -38,7 +41,7 @@ builder.Services.AddLiteBus(builder =>
 });
 ```
 
-Register `AmqpTransportModule` (or another transport) before ingress when the ingress path requires shared transport services.
+Ingress bootstraps `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection` when `IMessageConsumer` is not already registered. Register a transport module explicitly when dispatch and ingress must share a preconfigured consumer.
 
 ## Headers
 

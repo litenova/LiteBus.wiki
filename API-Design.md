@@ -196,14 +196,18 @@ Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rena
 
 | Area | Legacy | Target |
 | --- | --- | --- |
-| In-process dispatch | `UseInProcessDispatch`, `UseInProcessDispatch` | `UseInProcessDispatch` |
-| EF Core storage | `UseEntityFrameworkCoreStorage`, `EfCore*StoreOptions` | `UseEntityFrameworkCoreStorage`, `EntityFrameworkCore*StoreOptions` |
-| AWS SQS | `LiteBus.Transport.AwsSqs`, `*.Dispatch.Aws`, `*.Ingress.Aws` | `LiteBus.Transport.AwsSqs`, `*.Dispatch.AwsSqs`, `*.Ingress.AwsSqs` |
+| Durable outbox writer | `IOutboxWriter.AddAsync` | `IOutbox.EnqueueAsync` with `OutboxEnqueueItem` |
+| In-process dispatch | `UseInProcessDispatcher()` | `UseInProcessDispatch()` |
+| EF Core storage | `UseEfCoreStorage(...)`, `EfCore*StoreOptions` | `UseEntityFrameworkCoreStorage(...)`, `EntityFrameworkCore*StoreOptions` |
+| AWS SQS packages | `*.AwsSqsSqs` NuGet IDs | `*.AwsSqs` (for example `LiteBus.Transport.AwsSqs`, `LiteBus.Inbox.Dispatch.AwsSqs`, `LiteBus.Inbox.Ingress.AwsSqs`) |
 | ASP.NET management | `*QueryParameters`, `*PurgeParameters` | `*QueryBinding`, `*PurgeBinding` |
-| Mediation pipeline bag | `MessageMediationRequest<T,TResult>` | `MessageMediationRequest<T,TResult>` |
-| Event settings nested types | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` |
-| Transport telemetry classes | `LiteBusTransportTelemetry` | `LiteBusTransportTelemetry` |
-| Testing doubles | `Fake*` in `LiteBus.Testing` | `Test*` |
+| Mediation pipeline bag | `MessageMediationRequest` with embedded `CancellationToken` | `MessageMediationRequest<TMessage, TResult>`; pass `CancellationToken` only on `Mediate` |
+| Handler exceptions | `MultipleCommandHandlerFoundException`, `MultipleMessageHandlerFoundException`, `MultipleQueryHandlerFoundException` | `MultipleHandlerFoundException` |
+| Outbox item body | `OutboxEnqueueItem.Event`, untyped `EventType` | `Message`, `MessageType` |
+| Batch construction helpers | `InboxAcceptItems`, `OutboxEnqueueItems` | *(removed)* — static factories on `InboxAcceptItem` / `OutboxEnqueueItem` |
+| Saga module extensions | `InboxModuleBuilderExtensions` (saga packages) | `InboxModuleBuilderSagaExtensions`, `InboxModuleBuilderPostgreSqlSagaExtensions` |
+| Event mediation settings | Nested bags on `EventMediationSettings` | `EventRoutingSettings`, `EventExecutionSettings`, `EventHandlerFilter` |
+| Testing doubles | `Fake*` in `LiteBus.Testing` | `Test*` (for example `TestCommandMediator`, `TestInboxStore`) |
 
 ## Ergonomics
 
@@ -214,14 +218,13 @@ Compose-time extension and NuGet ID targets for the v6 naming pass. Until a rena
 
 ## Alignment backlog (v6)
 
-The following surfaces remain on the pre-GA backlog:
+The following surface remains on the pre-GA backlog:
 
 | Surface | Target direction |
 | --- | --- |
-| `ILeaseRenewable.RenewLeaseAsync(...)` scalar parameters | `RenewLeaseAsync(LeaseRenewalRequest, …)` |
-| `IAsyncMessageErrorHandler.HandleError(...)` parallel parameters | `HandleError(MessageErrorContext<TMessage, TResult>)` |
+| `IAsyncMessageErrorHandler<TMessage>.HandleErrorAsync(...)` parallel parameters | `HandleErrorAsync(MessageErrorContext<TMessage, object?>, CancellationToken)` |
 
-Shipped in v6: `ISagaStore.SaveAsync(SagaSaveItem<TState>, …)`, `SagaCompleteItem`, `SagaSaveItem.From`, `SagaCorrelation.SagaDefinitionId`, and tenant-scoped saga primary keys. See [Saga](Saga.md) and [Changelog](../Changelog.md).
+Shipped in v6: `ILeaseRenewable.RenewLeaseAsync(LeaseRenewalRequest, …)` on inbox and outbox lease stores; `IMessageErrorHandler.HandleError(MessageErrorContext)` on the synchronous error-handler path; `ISagaStore.SaveAsync(SagaSaveItem<TState>, …)`, `SagaCompleteItem`, `SagaSaveItem.From`, `SagaCorrelation.SagaDefinitionId`, and tenant-scoped saga primary keys. See [Saga](Saga.md) and [Changelog](../Changelog.md).
 
 Track broader roadmap items in [Roadmap](Roadmap.md).
 

@@ -13,7 +13,7 @@ Pre-GA renames (`UseInProcessDispatch`, `*.AwsSqs` package IDs, EF Core public s
 | Core implementations | 2 | `Runtime`, `Messaging`, `Commands`, `Events`, `Queries`, `Inbox`, `Outbox`, `Saga`, `Transport`, `Transport.Amqp`, `Transport.AzureServiceBus`, `Transport.AwsSqs`, `Transport.InMemory`, `Transport.Kafka` |
 | Shared storage infrastructure | 3 | `Storage.PostgreSql`, `Storage.EntityFrameworkCore` |
 | Integration adapters | 4 | `Inbox.Storage.*`, `Inbox.Dispatch.*`, `Inbox.Ingress.*`, `Outbox.Storage.*`, `Outbox.Dispatch.*`, `Saga.Storage.*` |
-| Hosting / composition | 5 | `Runtime.Extensions.Microsoft.DI`, `Runtime.Extensions.Autofac`, `Runtime.Extensions.*.Hosting`, `*.Extensions.Microsoft.DependencyInjection`, `*.Extensions.Autofac`, `Extensions.All`, `Extensions.Microsoft.DependencyInjection`, `Extensions.Diagnostics.HealthChecks`, `Saga.InboxIntegration`, `Inbox.Extensions.OpenTelemetry`, `Outbox.Extensions.OpenTelemetry`, `Transport.Extensions.OpenTelemetry`, `Extensions.AspNetCore` |
+| Hosting / composition | 5 | `Runtime.Extensions.Microsoft.DI`, `Runtime.Extensions.Autofac`, `Runtime.Extensions.*.Hosting`, `*.Extensions.Microsoft.DependencyInjection`, `*.Extensions.Autofac`, `Extensions.All`, `Extensions.Microsoft.DependencyInjection`, `Extensions.Diagnostics.HealthChecks`, `Saga.InboxIntegration`, `Inbox.Extensions.OpenTelemetry`, `Outbox.Extensions.OpenTelemetry`, `Transport.Extensions.OpenTelemetry`, `Extensions.AspNetCore`, `LiteBus.Testing` |
 
 Only the `LiteBus` aggregate meta-package (NuGet ID `LiteBus`, assembly `LiteBus`) bundles core mediators and durable orchestration. The module registry and host manifest live in `LiteBus.Runtime` (NuGet ID `LiteBus.Runtime`). Do not confuse the meta-package with the runtime assembly. Storage, dispatch, ingress, transport brokers, and OpenTelemetry packages remain opt-in.
 
@@ -68,9 +68,8 @@ Outbox.Dispatch.AzureServiceBus -> Outbox.Dispatch, Transport.AzureServiceBus
 Outbox.Dispatch.AwsSqs -> Outbox.Dispatch, Transport.AwsSqs
 Outbox.Dispatch.Kafka -> Outbox.Dispatch, Transport.Kafka
 Outbox.Dispatch.InMemory -> Outbox.Dispatch, Transport.InMemory
-Inbox.Ingress / Inbox.Ingress.* -> Messaging.Abstractions (contract + serializer)
-Inbox.Ingress.Amqp -> Inbox.Ingress, Transport.Amqp (no Inbox core reference)
-Inbox.Ingress.AzureServiceBus / Inbox.Ingress.AwsSqs / Inbox.Ingress.Kafka / Inbox.Ingress.InMemory -> Inbox.Ingress, matching Transport.*
+Inbox.Ingress -> Inbox.Abstractions, Messaging.Abstractions, Runtime.Abstractions, Transport.Abstractions, Transport
+Inbox.Ingress.* -> Inbox.Abstractions, Inbox.Ingress, Messaging.Abstractions, Runtime.Abstractions, matching Transport.* (no Inbox core reference)
 
 Extensions.All -> semantic *.Extensions.Microsoft.DependencyInjection packages
 Extensions.Microsoft.DependencyInjection -> Extensions.All (convenience meta-package; no API surface)
@@ -82,9 +81,11 @@ Runtime.Extensions.Hosting -> Runtime.Abstractions
 Runtime.Extensions.Microsoft.Hosting / Runtime.Extensions.Autofac.Hosting -> Runtime.Extensions.Hosting
 
 LiteBus.Analyzers (Roslyn, no runtime dependency)
+
+LiteBus.Testing -> Commands, Events, Queries, Inbox, Outbox, Messaging, Runtime hosting extensions (published test harness; not an IModule)
 ```
 
-Semantic modules and durable core packages depend on Messaging and Runtime.Abstractions. Storage packages depend on abstractions and their store SDK. Dispatch packages depend on abstractions and their execution target (Messaging core when payload protection or trace helpers are required). Ingress packages depend on inbox abstractions and transport helpers; AMQP ingress does not reference the inbox core assembly because child modules are registered through `InboxModuleBuilder` composite ordering.
+Semantic modules and durable core packages depend on Messaging and Runtime.Abstractions. Storage packages depend on abstractions and their store SDK. Dispatch packages depend on abstractions and their execution target (Messaging core when payload protection or trace helpers are required). Ingress packages depend on `Inbox.Abstractions`, `Messaging.Abstractions`, `Runtime.Abstractions`, shared `Transport` header mapping, and broker-specific `Transport.*` modules; broker ingress packages do not reference the inbox core assembly because child modules are registered through `InboxModuleBuilder` composite ordering.
 
 ## Runtime.Abstractions edges
 
@@ -133,19 +134,19 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Inbox.Storage.PostgreSql` | Npgsql inbox store (all three store roles), optional `PostgreSqlInboxSchemaInitializer` | `Inbox.Abstractions`, `Storage.PostgreSql` | `Npgsql` |
 | `LiteBus.Inbox.Storage.EntityFrameworkCore` | EF Core inbox store | `Inbox.Abstractions` | EF Core |
 | `LiteBus.Inbox.Storage.InMemory` | Thread-safe in-memory inbox store | `Inbox.Abstractions` | none |
-| `LiteBus.Inbox.Dispatch.InProcess` | `UseInProcessDispatch` via `ICommandMediator` | `Inbox.Abstractions`, `Inbox`, `Commands.Abstractions`, `Messaging` | none |
-| `LiteBus.Inbox.Dispatch` | Shared `TransportInboxDispatcher` and envelope mapping | `Inbox.Abstractions`, `Inbox`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
+| `LiteBus.Inbox.Dispatch.InProcess` | `UseInProcessDispatch` via `ICommandMediator` | `Inbox.Abstractions`, `Commands.Abstractions`, `Messaging` | none |
+| `LiteBus.Inbox.Dispatch` | Shared `TransportInboxDispatcher` and envelope mapping | `Inbox.Abstractions`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
 | `LiteBus.Inbox.Dispatch.Amqp` | `UseAmqpDispatch` — AMQP transport inbox dispatch | `Inbox.Dispatch`, `Transport.Amqp` | none |
 | `LiteBus.Inbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` | `Inbox.Dispatch`, `Transport.AzureServiceBus` | none |
 | `LiteBus.Inbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` | `Inbox.Dispatch`, `Transport.AwsSqs` | none |
 | `LiteBus.Inbox.Dispatch.Kafka` | `UseKafkaDispatch` | `Inbox.Dispatch`, `Transport.Kafka` | none |
 | `LiteBus.Inbox.Dispatch.InMemory` | `UseInMemoryDispatch` — in-memory transport inbox dispatch | `Inbox.Dispatch`, `Transport.InMemory` | none |
-| `LiteBus.Inbox.Ingress` | Map transport deliveries to `IInbox.AcceptAsync` | `Inbox.Abstractions`, `Messaging.Abstractions`, `Transport.Abstractions`, `Transport` | none |
-| `LiteBus.Inbox.Ingress.Amqp` | `UseAmqpIngress` — AMQP inbox ingress | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.Amqp`, `Transport`, `Runtime.Abstractions` | `Microsoft.Extensions.Logging.Abstractions` |
-| `LiteBus.Inbox.Ingress.AzureServiceBus` | `UseAzureServiceBusIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.AzureServiceBus`, `Transport`, `Runtime.Abstractions` | none |
-| `LiteBus.Inbox.Ingress.AwsSqs` | `UseAwsSqsIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.AwsSqs`, `Transport`, `Runtime.Abstractions` | none |
-| `LiteBus.Inbox.Ingress.Kafka` | `UseKafkaIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.Kafka`, `Transport`, `Runtime.Abstractions` | none |
-| `LiteBus.Inbox.Ingress.InMemory` | `UseInMemoryIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Transport.InMemory`, `Transport`, `Runtime.Abstractions` | none |
+| `LiteBus.Inbox.Ingress` | Map transport deliveries to `IInbox.AcceptAsync` | `Inbox.Abstractions`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.Abstractions`, `Transport` | `Microsoft.Extensions.Logging.Abstractions` |
+| `LiteBus.Inbox.Ingress.Amqp` | `UseAmqpIngress` — AMQP inbox ingress | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.Amqp` | `Microsoft.Extensions.Logging.Abstractions` |
+| `LiteBus.Inbox.Ingress.AzureServiceBus` | `UseAzureServiceBusIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.AzureServiceBus` | none |
+| `LiteBus.Inbox.Ingress.AwsSqs` | `UseAwsSqsIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.AwsSqs` | none |
+| `LiteBus.Inbox.Ingress.Kafka` | `UseKafkaIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.Kafka` | none |
+| `LiteBus.Inbox.Ingress.InMemory` | `UseInMemoryIngress` | `Inbox.Abstractions`, `Inbox.Ingress`, `Messaging.Abstractions`, `Runtime.Abstractions`, `Transport.InMemory` | none |
 | `LiteBus.Outbox.Abstractions` | Outbox contracts, envelopes, store roles, dispatcher contract | `Messaging.Abstractions`, `Runtime.Abstractions` | none |
 | `LiteBus.Outbox` | `OutboxWriter`, `OutboxProcessor`, module | `Outbox.Abstractions`, `Messaging`, `Orchestration.Abstractions`, `Runtime.Abstractions` | none |
 | `LiteBus.Saga.Abstractions` | Saga instance contracts and store interfaces | `Commands.Abstractions`, `Messaging.Abstractions` | none |
@@ -155,8 +156,8 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Outbox.Storage.PostgreSql` | Npgsql outbox store, optional `PostgreSqlOutboxSchemaInitializer` | `Outbox.Abstractions`, `Storage.PostgreSql` | `Npgsql` |
 | `LiteBus.Outbox.Storage.EntityFrameworkCore` | EF Core outbox store | `Outbox.Abstractions` | EF Core |
 | `LiteBus.Outbox.Storage.InMemory` | Thread-safe in-memory outbox store | `Outbox.Abstractions` | none |
-| `LiteBus.Outbox.Dispatch.InProcess` | `UseInProcessDispatch` via `IEventMediator` | `Outbox.Abstractions`, `Outbox`, `Events.Abstractions`, `Messaging` | none |
-| `LiteBus.Outbox.Dispatch` | Shared `TransportOutboxDispatcher` and envelope mapping | `Outbox.Abstractions`, `Outbox`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
+| `LiteBus.Outbox.Dispatch.InProcess` | `UseInProcessDispatch` via `IEventMediator` | `Outbox.Abstractions`, `Events.Abstractions`, `Messaging` | none |
+| `LiteBus.Outbox.Dispatch` | Shared `TransportOutboxDispatcher` and envelope mapping | `Outbox.Abstractions`, `Messaging`, `Transport.Abstractions`, `Transport` | none |
 | `LiteBus.Outbox.Dispatch.Amqp` | `UseAmqpDispatch` — AMQP transport outbox dispatch | `Outbox.Dispatch`, `Transport.Amqp` | none |
 | `LiteBus.Outbox.Dispatch.AzureServiceBus` | `UseAzureServiceBusDispatch` | `Outbox.Dispatch`, `Transport.AzureServiceBus` | none |
 | `LiteBus.Outbox.Dispatch.AwsSqs` | `UseAwsSqsDispatch` | `Outbox.Dispatch`, `Transport.AwsSqs` | none |
@@ -177,6 +178,7 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `LiteBus.Runtime.Extensions.Autofac.Hosting` | Autofac registration for manifest host adapters | `Runtime.Extensions.Hosting`, Autofac | none |
 | `LiteBus.*.Extensions.Autofac` | Module registration for Autofac | Module package, Autofac runtime adapter | Autofac |
 | `LiteBus` | Aggregate meta-package (core modules; storage/dispatch remain opt-in) | Commands, Queries, Events, Messaging, Inbox, Outbox, abstractions | none |
+| `LiteBus.Testing` | Published test harness: `Test*` mediators and stores, `InboxOutboxTestHost`, processor pass helpers | `Commands`, `Events`, `Queries`, `Inbox`, `Outbox`, `Messaging`, `Runtime.Abstractions`, `Runtime.Extensions.Microsoft.Hosting`, `Extensions.Microsoft.DependencyInjection`, in-memory storage packages | `AwesomeAssertions`, `Microsoft.Extensions.DependencyInjection`, `Microsoft.Extensions.Hosting.Abstractions`, `Newtonsoft.Json` |
 
 ## Dependency Rules
 
@@ -187,7 +189,7 @@ Orchestration and saga abstractions do **not** reference `Runtime.Abstractions` 
 | `Inbox` / `Outbox` core | Abstractions, Messaging, Runtime.Abstractions | Commands, Events, Npgsql, EF, RabbitMQ, any Dispatch/Ingress |
 | `*.Storage.*` | Abstractions, store SDK, `Storage.PostgreSql` when PG | Dispatch, Ingress, Commands, Events |
 | `*.Dispatch.*` | Abstractions, axis core (`Inbox` / `Outbox` for `IRequires` ordering), `Messaging` when payload protection or trace helpers are required, `Transport.Abstractions` for transport dispatch | Storage, Ingress, broker SDKs |
-| `*.Ingress.*` | Abstractions, `Messaging.Abstractions`, `Transport.Abstractions`, `Transport` for header mapping; `Transport.Amqp` for AMQP ingress | Inbox core, Storage, Dispatch |
+| `*.Ingress.*` | `Inbox.Abstractions`, `Messaging.Abstractions`, `Runtime.Abstractions`, shared `Inbox.Ingress` and broker `Transport.*` (base `Inbox.Ingress` also references `Transport` for header mapping) | Inbox core, Storage, Dispatch |
 | `LiteBus.Transport` | `Transport.Abstractions` | Inbox, Outbox, broker SDKs |
 | `LiteBus.Transport.Amqp` | `Transport.Abstractions`, `Transport` | Inbox, Outbox abstractions |
 | `*.Extensions.OpenTelemetry` | Matching core package (`Inbox`, `Outbox`, or `Transport`) | Storage, dispatch, ingress |
@@ -256,47 +258,70 @@ builder.Services.AddLiteBus(builder =>
 ### Inbox composition
 
 ```csharp
-builder.Modules.AddInboxModule(inbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
-    inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
-    inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    inbox.UseInProcessDispatch();
-    inbox.EnableInboxProcessor();
+    builder.Modules.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<ProcessPaymentCommand>("payments.process-payment", 1);
+        inbox.UseProcessorOptions(new InboxProcessorOptions { BatchSize = 50 });
+        inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+        inbox.UseInProcessDispatch();
+        inbox.EnableInboxProcessor();
+    });
 });
 ```
 
 ### Outbox composition
 
 ```csharp
-builder.Modules.AddOutboxModule(outbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
-    outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    outbox.UseInProcessDispatch();
-    outbox.EnableOutboxProcessor();
+    builder.Modules.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.order-submitted", 1);
+        outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+        outbox.UseInProcessDispatch();
+        outbox.EnableOutboxProcessor();
+    });
 });
 ```
 
 ### Transport dispatch and ingress
 
 ```csharp
-builder.Modules.AddOutboxModule(outbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    outbox.UseAmqpDispatch(
-        options => options.DefaultDestination = "orders.events", new AmqpConnectionOptions
-        {
-            Uri = new Uri(configuration.GetConnectionString("Amqp"!)
-        }));
-});
+    builder.Modules.AddOutboxModule(outbox =>
+    {
+        outbox.UseAmqpDispatch(
+            options =>
+            {
+                options.DefaultDestination = "orders.events";
+            },
+            new AmqpConnectionOptions
+            {
+                Uri = new Uri(configuration.GetConnectionString("Amqp")!)
+            });
+    });
 
-builder.Modules.AddInboxModule(inbox =>
-{
-    inbox.UseAmqpIngress(ingress => ingress.Queue = "commands.inbox");
+    builder.Modules.AddInboxModule(inbox =>
+    {
+        inbox.UseAmqpIngress(ingress =>
+        {
+            ingress.UseOptions(new AmqpInboxIngressOptions
+            {
+                QueueName = "commands.inbox",
+                Connection = new AmqpConnectionOptions
+                {
+                    Uri = new Uri(configuration.GetConnectionString("Amqp")!)
+                }
+            });
+        });
+    });
 });
 ```
 
-`UseAmqpDispatch` registers `AmqpTransportModule` with the dispatcher. `UseAmqpIngress` bootstraps AMQP transport from ingress connection options when `IMessageConsumer` is not already registered.
+`UseAmqpDispatch` embeds `AmqpTransportModule` in the dispatch child module and always builds it during dispatcher registration. `UseAmqpIngress` bootstraps `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection` only when `IMessageConsumer` is not already registered. In a combined inbox host, dispatch child modules run before ingress children, so dispatch typically registers the shared AMQP consumer first.
 
 ## Test Dependencies
 

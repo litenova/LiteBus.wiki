@@ -82,9 +82,10 @@ Broker dispatch packages (`*.Dispatch.Amqp`, `*.Dispatch.InMemory`) register the
 
 | Package | Role |
 | --- | --- |
-| `LiteBus.Analyzers` | Roslyn rules for duplicate handlers, query impurity, missing contracts, inbox misuse |
+| `LiteBus.Analyzers` | Roslyn rules for duplicate handlers, query impurity, missing contracts, inbox misuse, processor/dispatcher configuration, transactional EF setup, and attributed contract registration |
+| `LiteBus.Extensions.Diagnostics.HealthChecks` | ASP.NET Core `IHealthCheck` adapter for probes registered on `LiteBusHostManifest` (`AddLiteBus` on `IHealthChecksBuilder`) |
 
-Analyzer rules include LB1001 through LB1017. See [Analyzers](Analyzers.md) for the full inventory (duplicate handlers, missing handlers, query impurity, inbox result commands, contract registration, orphan tags, transactional storage and dispatcher configuration).
+Analyzer rules include LB1001 through LB1017 (LB1002 is intentionally unused). See [Analyzers](Analyzers.md) for the full inventory (duplicate handlers, missing handlers, query impurity, inbox result commands, contract registration, orphan tags, transactional storage and dispatcher configuration, LB1014 processor-without-dispatcher, LB1015–LB1016 transactional EF/interceptor guards, LB1017 attributed contract registration).
 
 ### Saga orchestration (implemented)
 
@@ -118,10 +119,6 @@ The v5 `IIdempotentCommand` marker was removed. Idempotency keys belong in inbox
 
 These items extend the v6 reliability platform. Scope is CQRS infrastructure only; LiteBus does not ship consumer domain types, aggregates, or application-specific business LiteBus.
 
-### v6 naming consistency (complete)
-
-Extension names, package IDs, durable item properties, and related public types are aligned for v6.0.0 GA. Rename tables: [Migration Guide v6](Migration-Guide-v6.md). Shared packages follow `LiteBus.{Area}.{Technology}` (for example `LiteBus.Storage.PostgreSql`, `LiteBus.Transport.Amqp`, `LiteBus.Transport.AwsSqs`). In-process mediator dispatch uses `UseInProcessDispatch()` on both inbox and outbox module builders (`*.Dispatch.InProcess`). Inbox PostgreSQL and EF Core stores default to `litebus_inbox_messages` with primary key column `message_id`, aligned with outbox storage naming.
-
 ### Storage and persistence
 
 - **Deep storage dedup (`RelationalMessageStore<T>`)** — collapse duplicated inbox/outbox PostgreSQL and EF Core store logic into shared relational cores under `LiteBus.Storage.* /Stores/`; thin axis facades only. High priority for long-term maintenance; planned post v6.0 Core GA. See [Roadmap: deep storage dedup](Roadmap-Deep-Storage-Dedup.md).
@@ -145,7 +142,7 @@ Extension names, package IDs, durable item properties, and related public types 
 ### Observability
 
 - Additional OpenTelemetry activities on dispatch and ingress paths beyond the stable meters documented in [Architecture](Architecture).
-- ASP.NET Core `IHealthCheck` adapter package (applications can map `IDiagnosticCheck` and `LiteBusHostManifest` today). Storage and broker probes remain application-owned via `AddDiagnosticCheck<T>()`.
+- Storage and broker probes beyond manifest diagnostics remain application-owned via `AddDiagnosticCheck<T>()` on module builders; map results through `LiteBus.Extensions.Diagnostics.HealthChecks` or custom `IHealthCheck` wiring.
 
 ### Developer experience
 
@@ -154,7 +151,7 @@ Extension names, package IDs, durable item properties, and related public types 
 - Published `LiteBus.Testing` package with fake mediators, inbox/outbox test doubles, and assertion helpers.
 - Source generators and AOT-friendly registration as an opt-in alternative to reflection-based discovery.
 - Contract catalog CLI and JSON Schema export for envelope contract documentation and CI validation.
-- Additional analyzers for processor enabled without a registered dispatcher and other registration guardrails.
+- Additional analyzers for registration guardrails not yet covered (LB1014 already reports processor enabled without a dispatcher).
 
 ## Compatibility
 

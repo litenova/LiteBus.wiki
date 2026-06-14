@@ -172,11 +172,8 @@ On graceful shutdown, in-flight envelopes may remain in `Processing` until the l
 Saga integrates through `inbox.EnableSaga(...)` from `LiteBus.Saga.InboxIntegration`. Saga hooks implement `IProcessorEnvelopeHook` from `LiteBus.Orchestration.Abstractions`; the inbox core maps `InboxEnvelope` through an adapter. Saga does not reference inbox types on its public surface.
 
 ```csharp
-inbox.EnableSaga(registry =>
-{
-    registry.Register<OrderSagaState>("process-order");
-    inbox.UsePostgreSqlSagaStorage(pg => pg.UseDataSource(dataSource));
-});
+inbox.EnableSaga(saga => saga.MapState<OrderSagaState>("process-order"));
+inbox.UsePostgreSqlSagaStorage(pg => pg.UseDataSource(dataSource));
 ```
 
 ## Retry and dead letter

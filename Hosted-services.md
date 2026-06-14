@@ -26,15 +26,18 @@ When handlers need a per-request `DbContext` or other scoped service, register h
 ## Inbox processor
 
 ```csharp
-builder.Modules.AddMessageModule(_ => { });
-builder.Modules.AddCommandModule(c => c.Register<MyCommandHandler>());
-
-builder.Modules.AddInboxModule(inbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    inbox.Contracts.Register<MyCommand>("my.command", 1);
-    inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    inbox.UseInProcessDispatch();
-    inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddCommandModule(c => c.Register<MyCommandHandler>());
+
+    builder.Modules.AddInboxModule(inbox =>
+    {
+        inbox.Contracts.Register<MyCommand>("my.command", 1);
+        inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+        inbox.UseInProcessDispatch();
+        inbox.EnableInboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    });
 });
 ```
 
@@ -43,15 +46,18 @@ builder.Modules.AddInboxModule(inbox =>
 ## Outbox processor
 
 ```csharp
-builder.Modules.AddMessageModule(_ => { });
-builder.Modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
-
-builder.Modules.AddOutboxModule(outbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
-    outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    outbox.UseInProcessDispatch();
-    outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    builder.Modules.AddMessageModule(_ => { });
+    builder.Modules.AddEventModule(e => e.Register<OrderSubmittedEventHandler>());
+
+    builder.Modules.AddOutboxModule(outbox =>
+    {
+        outbox.Contracts.Register<OrderSubmitted>("orders.events.submitted", 1);
+        outbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+        outbox.UseInProcessDispatch();
+        outbox.EnableOutboxProcessor(host => host.PollInterval = TimeSpan.FromSeconds(1));
+    });
 });
 ```
 
@@ -83,7 +89,9 @@ Disable host schema work with `postgres.DisableSchemaInitialization()` when DDL 
 
 ## AMQP inbox ingress
 
-`UseAmqpIngress` registers `AmqpInboxConsumer` by default. Use `ingress.DisableIngressConsumer()` or `ingress.HostOptions.Enabled = false` to register the handler without a consumer loop. Register a transport module before ingress; ingress does not bootstrap transport.
+`UseAmqpIngress` registers `TransportInboxIngressConsumer` by default. Use `ingress.DisableIngressConsumer()` or `ingress.HostOptions.Enabled = false` to register the handler without a consumer loop.
+
+During module `Build()`, `AmqpInboxIngressModule` calls `EnsureTransportRegistered`. When `IMessageConsumer` is not already in the dependency registry, it builds `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection`. When a consumer is already registered (for example by `UseAmqpDispatch` in the same inbox configuration), ingress skips transport bootstrap and reuses the existing consumer. Set `AmqpInboxIngressOptions.Connection` on ingress-only hosts, or register `AmqpTransportModule` before `UseAmqpIngress` when dispatch and ingress must share explicit connection settings.
 
 ## Manual execution
 

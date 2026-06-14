@@ -1,6 +1,6 @@
 # Migration Guide v6
 
-Greenfield v6 replaces v5 writer APIs, module composition, and PostgreSQL schema v1. This guide covers **both** the original v6 break from v5 and the **pre-GA naming pass** documented under [Changelog](../Changelog.md) `## Unreleased`. Renames ship incrementally before v6.0.0 GA; until your package version includes a row below, the **Current** column still applies at compile time.
+Greenfield v6 replaces v5 writer APIs, module composition, and PostgreSQL schema v1. This guide covers **both** the original v6 break from v5 and the **pre-GA naming pass** documented under [Changelog](../Changelog.md) `## Unreleased`. Shipping libraries and `src/` already use v6 names; the tables below help **application code**, samples, and tests that still reference legacy identifiers from pre-rename package versions or copied v5 material.
 
 **Related:** [API design](API-Design.md) (suffix taxonomy, CLR kind rules, inbox/outbox `Message` model), [v6 feature index](v6-Feature-Index.md), [Dependency graph](Dependency-Graph.md).
 
@@ -39,9 +39,9 @@ Entity Framework Core model configuration maps the same composite index. Regener
 
 ---
 
-## Pre-GA naming pass (in progress)
+## Pre-GA naming pass (complete in shipping libraries)
 
-The tables below list **legacy → v6** renames still in flight before GA. Replace **legacy** identifiers in application code, samples, and tests. Library surfaces keep current v6 names until the matching row ships in a release.
+The rename pass is **complete** in shipping packages: `src/` contains no legacy identifiers from the tables below. Use the tables when upgrading **your** solution from v5, from pre-rename NuGet versions, or from copied samples that still use legacy names.
 
 ### Mediation and handlers
 
@@ -110,9 +110,11 @@ Extension method names (`UseAwsSqsDispatch`, `UseAwsSqsIngress`) are unchanged.
 
 ### Testing doubles (`LiteBus.Testing`)
 
-| Legacy | v6 |
-| --- | --- |
-| `FakeCommandMediator`, `FakeQueryMediator`, other `Fake*` types | `TestCommandMediator`, `TestQueryMediator`, matching `Test*` names |
+| Legacy | v6 | Notes |
+| --- | --- | --- |
+| `FakeCommandMediator`, `FakeQueryMediator`, other `Fake*` mediator/store/transport types in `LiteBus.Testing` | `TestCommandMediator`, `TestQueryMediator`, matching `Test*` names | Applies to **library test doubles** in the `LiteBus.Testing` package only |
+
+**Not in scope:** sample **message** types in test projects (for example `FakeCommand`, `FakeParentCommand` under `tests/**/FakeCommand/` folders) are ordinary command fixtures used to exercise the mediation pipeline. They are unrelated to `LiteBus.Testing` and do not need renaming.
 
 ---
 
@@ -126,21 +128,21 @@ Extension method names (`UseAwsSqsDispatch`, `UseAwsSqsIngress`) are unchanged.
 
 ---
 
-## Verification checklist (maintainers)
+## Application migration checklist
 
-Before v6.0.0 GA, `src/` and `tests/` must contain **zero** occurrences of **legacy** identifiers from the tables above. In particular, search for and remove:
+When upgrading a consumer solution, search application code, samples, and copied test helpers (not shipping library sources) for **legacy** identifiers from the tables above. In particular, replace:
 
 - `UseInProcessDispatcher` (use `UseInProcessDispatch`)
 - `UseEfCoreStorage` (use `UseEntityFrameworkCoreStorage`)
-- `FakeCommand`, `FakeQueryMediator`, and other `Fake*` test doubles (use `Test*` names)
+- `FakeCommandMediator`, `FakeQueryMediator`, and other legacy `LiteBus.Testing` `Fake*` doubles (use `Test*` names; do **not** rename unrelated test message fixtures such as `FakeCommand`)
 - `*QueryParameters` / `*PurgeParameters` on public ASP.NET types (use `*Binding`)
 - `item.Event` / untyped outbox `EventType` (use `Message` / `MessageType`)
 - `MultipleCommandHandlerFoundException`, `MultipleMessageHandlerFoundException`, `MultipleQueryHandlerFoundException`
-- NuGet or project references ending in `AwsSqsSqs` (use `AwsSqs` package IDs)
+- NuGet or project references ending in `AwsSqsSqs` or `*.Aws` transport/dispatch/ingress IDs (use `*.AwsSqs` package IDs)
 
-Current v6 names such as `MessageMediationRequest<TMessage, TResult>`, `UseInProcessDispatch`, `UseEntityFrameworkCoreStorage`, and `InboxAcceptMetadata.Immediate` are expected in shipping libraries and must remain.
+Current v6 names such as `MessageMediationRequest<TMessage, TResult>`, `UseInProcessDispatch`, `UseEntityFrameworkCoreStorage`, `LeaseRenewalRequest`, `SagaSaveItem<TState>`, `MessageErrorContext`, and `InboxAcceptMetadata.Immediate` are expected in shipping libraries.
 
-Run `dotnet build LiteBus.slnx` and the full test matrix after each rename batch.
+Run `dotnet build` on your solution after applying renames.
 
 ---
 

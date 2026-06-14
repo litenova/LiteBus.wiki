@@ -140,28 +140,42 @@ Schema version 1 includes `completed_at`, `published_at`, and operational histor
 
 ### OpenTelemetry metric catalog
 
-Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, and `LiteBusTransportTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages. Transport circuit breaker gauges are recorded on the shared `LiteBus.Transport` meter with the `litebus.transport.broker` dimension identifying the active adapter (`amqp`, `kafka`, `sqs`, `azure_service_bus`, `inmemory`). `AddLiteBusAmqpMetrics()` registers the same shared meter for backward compatibility.
+Instrument names are stable public constants on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusInboxIngressTelemetry`, and `LiteBusTransportTelemetry`. Register meters with `AddLiteBusInboxMetrics()`, `AddLiteBusOutboxMetrics()`, and `AddLiteBusTransportMetrics()` from the matching `*.Extensions.OpenTelemetry` packages. Ingress counters use the same `LiteBus.Inbox` meter as inbox processor metrics, so `AddLiteBusInboxMetrics()` exports both. Transport circuit breaker gauges are recorded on the shared `LiteBus.Transport` meter with the `litebus.transport.broker` dimension identifying the active adapter (`amqp`, `kafka`, `sqs`, `azure_service_bus`, `inmemory`). `AddLiteBusAmqpMetrics()` registers the same shared meter for backward compatibility.
+
+| Meter | Instrument | Public constant | Description |
+| --- | --- | --- | --- |
+| `LiteBus.Inbox` | `litebus.inbox.queue.depth` | `LiteBusInboxTelemetry.QueueDepthInstrumentName` | Observable gauge; tag `litebus.inbox.status` |
+| `LiteBus.Inbox` | `litebus.inbox.processor.state` | `LiteBusInboxTelemetry.ProcessorStateInstrumentName` | `0` Running, `1` Paused, `2` Draining |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_skipped` | `LiteBusInboxTelemetry.ProcessorPersistSkippedInstrumentName` | Skipped terminal persist when lease owner no longer matches |
+| `LiteBus.Inbox` | `litebus.inbox.processor.persist_failed` | `LiteBusInboxTelemetry.ProcessorPersistFailedInstrumentName` | Terminal persist threw after successful handler dispatch |
+| `LiteBus.Inbox` | `litebus.inbox.diagnostics.unavailable` | `LiteBusInboxTelemetry.DiagnosticsUnavailableInstrumentName` | Queue depth probe failed against the backing store |
+| `LiteBus.Inbox` | `ingress.ack_failed_after_accept` | `LiteBusInboxIngressTelemetry.AckFailedAfterAcceptInstrumentName` | Broker acknowledgement failed after a successful inbox accept |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_skipped` | `LiteBusOutboxTelemetry.ProcessorPersistSkippedInstrumentName` | Skipped terminal persist when lease owner no longer matches |
+| `LiteBus.Outbox` | `litebus.outbox.processor.persist_failed` | `LiteBusOutboxTelemetry.ProcessorPersistFailedInstrumentName` | Terminal persist threw after successful broker publish |
+| `LiteBus.Outbox` | `litebus.outbox.diagnostics.unavailable` | `LiteBusOutboxTelemetry.DiagnosticsUnavailableInstrumentName` | Queue depth probe failed against the backing store |
+| `LiteBus.Outbox` | `litebus.outbox.queue.depth` | `LiteBusOutboxTelemetry.QueueDepthInstrumentName` | Observable gauge; tag `litebus.outbox.status` |
+| `LiteBus.Outbox` | `litebus.outbox.processor.state` | `LiteBusOutboxTelemetry.ProcessorStateInstrumentName` | Same encoding as inbox processor state |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `LiteBusTransportTelemetry.CircuitBreakerOpenInstrumentName` | `1` when open, `0` when closed; tag `litebus.transport.broker` |
+| `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | `LiteBusTransportTelemetry.CircuitBreakerFailureCountInstrumentName` | Current consecutive failure count; tag `litebus.transport.broker` |
+| `LiteBus.Transport.AzureServiceBus` | (reserved) | | Adapter meter identity for custom instrumentation |
+| `LiteBus.Transport.AwsSqs` | (reserved) | | Adapter meter identity for custom instrumentation |
+| `LiteBus.Transport.Kafka` | (reserved) | | Adapter meter identity for custom instrumentation |
+| `LiteBus.Transport.InMemory` | (reserved) | | Adapter meter identity for test and CI transports |
+
+Processor pass counters below are recorded by internal processor instrumentation (`InboxProcessorTelemetry`, `OutboxProcessorTelemetry`). Names are stable for metric export but are not public constants; dashboards may reference them, yet renames are not governed by the public instrument contract until promoted to `LiteBusInboxTelemetry` or `LiteBusOutboxTelemetry`.
 
 | Meter | Instrument | Description |
 | --- | --- | --- |
-| `LiteBus.Inbox` | `litebus.inbox.queue.depth` | Observable gauge; tag `litebus.inbox.status` |
-| `LiteBus.Inbox` | `litebus.inbox.processor.state` | `0` Running, `1` Paused, `2` Draining |
-| `LiteBus.Inbox` | `litebus.inbox.processor.persist_skipped` | Skipped terminal persist when lease owner no longer matches |
-| `LiteBus.Inbox` | `litebus.inbox.processor.persist_failed` | Terminal persist threw after successful handler dispatch |
-| `LiteBus.Inbox` | `litebus.inbox.diagnostics.unavailable` | Queue depth probe failed against the backing store |
-| `LiteBus.Outbox` | `litebus.outbox.processor.persist_skipped` | Skipped terminal persist when lease owner no longer matches |
-| `LiteBus.Outbox` | `litebus.outbox.processor.persist_failed` | Terminal persist threw after successful broker publish |
-| `LiteBus.Outbox` | `litebus.outbox.diagnostics.unavailable` | Queue depth probe failed against the backing store |
-| `LiteBus.Inbox` | `litebus.inbox.processor.*` | Counters for passes, succeeded, failed, dead_lettered, loop_errors |
-| `LiteBus.Outbox` | `litebus.outbox.queue.depth` | Observable gauge; tag `litebus.outbox.status` |
-| `LiteBus.Outbox` | `litebus.outbox.processor.state` | Same encoding as inbox processor state |
-| `LiteBus.Outbox` | `litebus.outbox.processor.*` | Counters for passes, published, failed, dead_lettered, loop_errors |
-| `LiteBus.Transport` | `litebus.transport.circuit_breaker.open` | `1` when open, `0` when closed; tag `litebus.transport.broker` |
-| `LiteBus.Transport` | `litebus.transport.circuit_breaker.failure_count` | Current consecutive failure count; tag `litebus.transport.broker` |
-| `LiteBus.Transport.AzureServiceBus` | (reserved) | Adapter meter identity for custom instrumentation |
-| `LiteBus.Transport.AwsSqs` | (reserved) | Adapter meter identity for custom instrumentation |
-| `LiteBus.Transport.Kafka` | (reserved) | Adapter meter identity for custom instrumentation |
-| `LiteBus.Transport.InMemory` | (reserved) | Adapter meter identity for test and CI transports |
+| `LiteBus.Inbox` | `litebus.inbox.processor.passes` | One increment per processor pass |
+| `LiteBus.Inbox` | `litebus.inbox.processor.succeeded` | Envelopes marked completed during a pass |
+| `LiteBus.Inbox` | `litebus.inbox.processor.failed` | Envelopes scheduled for retry during a pass |
+| `LiteBus.Inbox` | `litebus.inbox.processor.dead_lettered` | Envelopes moved to dead letter during a pass |
+| `LiteBus.Inbox` | `litebus.inbox.processor.loop_errors` | Unhandled exceptions caught by the processor background loop |
+| `LiteBus.Outbox` | `litebus.outbox.processor.passes` | One increment per processor pass |
+| `LiteBus.Outbox` | `litebus.outbox.processor.published` | Messages marked published during a pass |
+| `LiteBus.Outbox` | `litebus.outbox.processor.failed` | Messages scheduled for retry during a pass |
+| `LiteBus.Outbox` | `litebus.outbox.processor.dead_lettered` | Messages moved to dead letter during a pass |
+| `LiteBus.Outbox` | `litebus.outbox.processor.loop_errors` | Unhandled exceptions caught by the processor background loop |
 
 Breaking change (v6): `litebus.amqp.circuit_breaker.*` instruments on the `LiteBus.Transport.Amqp` meter were removed. Use `litebus.transport.circuit_breaker.*` on `LiteBus.Transport` with `litebus.transport.broker="amqp"`.
 
@@ -183,16 +197,22 @@ Register one transport module per process. Each module registers `IMessageTransp
 
 ```csharp
 inbox.UseAmqpDispatch(
-    o => o.DefaultDestination = "orders.commands",
+    options =>
+    {
+        options.DefaultDestination = "orders.commands";
+    },
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 
 outbox.UseAmqpDispatch(
-    o => o.DefaultDestination = "orders.events",
+    options =>
+    {
+        options.DefaultDestination = "orders.events";
+    },
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 
 // In-memory transport for pipeline tests without an external broker
-inbox.UseInMemoryDispatch(o => o.DefaultDestination = "commands");
-outbox.UseInMemoryDispatch(o => o.DefaultDestination = "events");
+inbox.UseInMemoryDispatch(options => { options.DefaultDestination = "commands"; });
+outbox.UseInMemoryDispatch(options => { options.DefaultDestination = "events"; });
 ```
 
 ### Kafka at-least-once semantics
@@ -219,7 +239,13 @@ Minimum acknowledgement and recovery behavior implemented by each adapter. Raw `
 | Inbox ingress | Maps transport deliveries to inbox accept. Transient failures can requeue at the broker when `RequeueOnFailure` is enabled. Poison and contract failures are discarded or dead-lettered according to `IngressAckPolicy` and inbox processor retry limits. |
 | Application guidance | Use inbox ingress when you need idempotency, store-backed retries, and dead-lettering. Use raw consumers only when the application owns retry caps, poison queues, and idempotent handlers. |
 
-Broker dispatch extensions register transport with the dispatcher. AMQP ingress bootstraps `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection` when `IMessageConsumer` is not already registered.
+### AMQP transport bootstrap
+
+`UseAmqpDispatch` always builds `AmqpTransportModule` as part of its dispatch child module. That registers `IMessageTransport` and `IMessageConsumer` for outbound publish from the inbox or outbox processor.
+
+`UseAmqpIngress` (`AmqpInboxIngressModule`) inspects the dependency registry during `Build()`. When `IMessageConsumer` is not already registered, it builds `AmqpTransportModule` from `AmqpInboxIngressOptions.Connection`. When a consumer is already present (for example because `UseAmqpDispatch` ran in the same `AddInboxModule` callback), ingress reuses the existing registration and does not register transport again. Configure `AmqpInboxIngressOptions.Connection` when ingress runs without a broker dispatch extension, or register `AmqpTransportModule` explicitly when dispatch and ingress must share a preconfigured consumer.
+
+Inbox composite child order is storage, then dispatcher, then ingress. A host that registers both `UseAmqpDispatch` and `UseAmqpIngress` typically satisfies the ingress consumer prerequisite through dispatch.
 
 ### Dispatch tracing
 
@@ -298,7 +324,7 @@ Idempotency keys are scoped per tenant across in-memory, EF Core, and PostgreSQL
 
 ### Instrument stability
 
-Public `const` instrument and activity names on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusTransportTelemetry`, and adapter meter types are consumer contract. Renames or removals are breaking changes.
+Public `const` instrument and activity names on `LiteBusInboxTelemetry`, `LiteBusOutboxTelemetry`, `LiteBusInboxIngressTelemetry`, `LiteBusTransportTelemetry`, and adapter meter types are consumer contract. Renames or removals are breaking changes. Processor pass counters listed in the internal-only catalog above are stable implementation details until promoted to public constants on the matching telemetry type.
 
 ## Ingress Axis
 
@@ -306,7 +332,7 @@ Ingress adapters accept messages from external transports and write them through
 
 ```text
 AMQP queue
-  -> AmqpInboxConsumer (BackgroundService)
+  -> TransportInboxIngressConsumer (IBackgroundService)
   -> TransportInboxIngressHandler maps TransportMessage headers + body to InboxAcceptItem
     -> IInbox.AcceptAsync(InboxAcceptItem)
     -> ack/nack on store acceptance
@@ -382,9 +408,10 @@ Saga integrates through `inbox.EnableSaga()` from `LiteBus.Saga.InboxIntegration
 | `LiteBus.Saga.Storage.PostgreSql` | 4 | PostgreSQL saga instance persistence |
 
 ```csharp
-inbox.EnableSaga(saga =>
+builder.Modules.AddInboxModule(inbox =>
 {
-    saga.MapState<OrderSagaState>("orders.saga.advance");
+    inbox.Contracts.Register<AdvanceOrderSagaCommand>("orders.saga.advance", 1);
+    inbox.EnableSaga(saga => saga.MapState<OrderSagaState>("orders.saga.advance"));
     inbox.UsePostgreSqlSagaStorage(pg => pg.UseDataSource(dataSource));
 });
 ```
@@ -411,7 +438,10 @@ outbox.UsePayloadEncryption(myEncryptor);
 
 inbox.UseProcessorOptions(new InboxProcessorOptions { TenantId = "tenant-a" });
 inbox.UseAmqpDispatch(
-    o => o.DefaultDestination = "commands",
+    options =>
+    {
+        options.DefaultDestination = "commands";
+    },
     new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
 ```
 
@@ -428,22 +458,28 @@ Fine-grained store interfaces remain public. Processors and managers depend on c
 
 ## Module composition
 
-Parent modules with storage, dispatch, or ingress children implement `ICompositeModule`. Sub-modules validate a parent context marker (for example `InboxCoreRegisteredMarker`) as their first `Build()` step.
+Parent modules with storage, dispatch, or ingress children implement `ICompositeModule`. `DeclareChildren` runs during `Register()` before any `Build()`. The builder action runs inside `DeclareChildren`. Child modules are inserted depth-first through `Register()`, then `BuildOrder()` topologically sorts modules that declare `IRequires<T>` prerequisites. `InboxModule` and `OutboxModule` set `InboxCoreRegisteredMarker` / `OutboxCoreRegisteredMarker` on the module configuration context during `Build()`. Storage and dispatch adapters call `InboxModuleRegistrationGuard` / `OutboxModuleRegistrationGuard` at the start of `Build()` so they fail fast when registered outside `AddInboxModule` / `AddOutboxModule`. Ingress adapters register only through the parent `InboxModuleBuilder` (`RegisterIngress`); they rely on composite parent-first registration rather than axis core markers. Duplicate registration of the same module type throws `LiteBusConfigurationException` at compose time.
 
 Register adapters inside the parent builder:
 
 ```csharp
-registry.AddInboxModule(inbox =>
+builder.Services.AddLiteBus(builder =>
 {
-    inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
-    inbox.UseAmqpDispatch(
-        o => o.DefaultDestination = "commands",
-        new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
-    inbox.EnableInboxProcessor();
+    builder.Modules.AddInboxModule(inbox =>
+    {
+        inbox.UsePostgreSqlStorage(pg => pg.UseDataSource(dataSource));
+        inbox.UseAmqpDispatch(
+            options =>
+            {
+                options.DefaultDestination = "commands";
+            },
+            new AmqpConnectionOptions { Uri = new Uri(configuration["Amqp:Uri"]!) });
+        inbox.EnableInboxProcessor();
+    });
 });
 ```
 
-Do not add top-level `IModuleRegistry` shortcuts that skip the parent builder or context markers. v6 removed flat storage and dispatcher registrars; use nested `Use*` extensions only.
+Do not add top-level `IModuleRegistry` shortcuts that bypass the parent builder. v6 removed flat storage and dispatcher registrars; use nested `Use*` extensions only.
 
 ### Deferred capabilities (not shipped)
 
