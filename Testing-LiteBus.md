@@ -319,7 +319,7 @@ See [Testing](Testing.md) for InMemory processor recipes and quick CI filters. F
 
 ## PostgreSQL Integration Tests (Docker Required)
 
-`LiteBus.Storage.PostgreSql.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
+`LiteBus.Storage.IntegrationTests` uses Testcontainers to start `postgres:16-alpine`. Docker must be running before you execute the full solution test suite.
 
 ```bash
 dotnet test LiteBus.slnx
